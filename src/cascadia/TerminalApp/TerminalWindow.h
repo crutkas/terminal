@@ -87,6 +87,7 @@ namespace winrt::TerminalApp::implementation
 
         bool ShouldImmediatelyHandoffToElevated();
         void HandoffToElevated();
+        void PrespawnStartupConnection();
 
         bool FocusMode() const;
         bool Fullscreen() const;
@@ -175,6 +176,7 @@ namespace winrt::TerminalApp::implementation
 
         wil::com_ptr<CommandlineArgs> _appArgs{ nullptr };
         winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection _startupConnection{ nullptr };
+        std::optional<PrespawnedConnection> _prespawnedConnection;
         bool _hasCommandLineArguments{ false };
         bool _gotSettingsStartupActions{ false };
         std::vector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs> _settingsStartupArgs{};

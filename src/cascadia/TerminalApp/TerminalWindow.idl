@@ -62,6 +62,10 @@ namespace TerminalApp
 
         Boolean ShouldImmediatelyHandoffToElevated();
         void HandoffToElevated();
+        // Starts the first tab's shell in parallel with XAML startup when the
+        // window will open a single plain terminal tab. Call after
+        // SetStartupCommandline and WindowName.
+        void PrespawnStartupConnection();
 
         Microsoft.Terminal.Settings.Model.WindowLayout GetWindowLayout();
         void PersistState();

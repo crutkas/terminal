@@ -21,6 +21,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         static safe_void_coroutine final_release(std::unique_ptr<ConptyConnection> connection);
 
         void Start();
+        void Prestart();
         void WriteInput(const winrt::array_view<const char16_t> buffer);
         void Resize(uint32_t rows, uint32_t columns);
         void ResetSize();
@@ -71,6 +72,10 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         hstring _startingDirectory{};
         hstring _startingTitle{};
         bool _initialVisibility{ true };
+        bool _prestarted{ false };
+        bool _closeRequested{ false };
+        til::CoordType _prestartRows{ 0 };
+        til::CoordType _prestartCols{ 0 };
         Windows::Foundation::Collections::ValueSet _environment{ nullptr };
         hstring _clientName{}; // The name of the process hosted by this ConPTY connection (as of launch).
 

@@ -397,6 +397,41 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         return _startupInfo.showWindow;
     }
 
+    // Launches the pseudoconsole and client early so that it can start up in
+    // parallel with the UI. Output stays buffered in the pipe until Start()
+    // spins up the output thread. Failures are only logged; Start() will then
+    // retry the launch and report the error to the user as usual.
+    void ConptyConnection::Prestart()
+    {
+        const std::lock_guard guard{ _startMutex };
+        if (_pipe || _prestarted || _closeRequested || _isStateAtOrBeyond(ConnectionState::Connecting))
+        {
+            return;
+        }
+
+        try
+        {
+            WT_STARTUP_MARK("prespawnStart");
+            const til::size dimensions{ _cols, _rows };
+            auto pipe = Utils::CreateOverlappedPipe(PIPE_ACCESS_DUPLEX, 128 * 1024);
+            THROW_IF_FAILED(ConptyCreatePseudoConsole(til::unwrap_coord_size(dimensions), pipe.client.get(), pipe.client.get(), _flags, &_hPC));
+            _pipe = std::move(pipe.server);
+
+            _LaunchAttachedClient();
+            _prestartRows = _rows;
+            _prestartCols = _cols;
+            _prestarted = true;
+            WT_STARTUP_MARK("prespawnLaunched");
+        }
+        catch (...)
+        {
+            LOG_CAUGHT_EXCEPTION();
+            _piClient.reset();
+            _hPC.reset();
+            _pipe.reset();
+        }
+    }
+
     void ConptyConnection::Start()
     try
     {
@@ -408,7 +443,27 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
         // If we do not have pipes already, then this is a fresh connection... not an inbound one that is a received
         // handoff from an already-started PTY process.
-        if (!_pipe)
+        if (_prestarted)
+        {
+            // Prestart() already launched the client; finish the setup it deferred.
+            _prestarted = false;
+            if (_rows != _prestartRows || _cols != _prestartCols)
+            {
+                THROW_IF_FAILED(ConptyResizePseudoConsole(_hPC.get(), til::unwrap_coord_size(dimensions)));
+            }
+
+            if (_initialParentHwnd != 0)
+            {
+                THROW_IF_FAILED(ConptyReparentPseudoConsole(_hPC.get(), reinterpret_cast<HWND>(_initialParentHwnd)));
+            }
+
+            if (_initialVisibility)
+            {
+                THROW_IF_FAILED(ConptyShowHidePseudoConsole(_hPC.get(), _initialVisibility));
+            }
+            WT_STARTUP_MARK("prespawnAdopted");
+        }
+        else if (!_pipe)
         {
             auto pipe = Utils::CreateOverlappedPipe(PIPE_ACCESS_DUPLEX, 128 * 1024);
             THROW_IF_FAILED(ConptyCreatePseudoConsole(til::unwrap_coord_size(dimensions), pipe.client.get(), pipe.client.get(), _flags, &_hPC));
@@ -678,6 +733,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         // Wait for a concurrent Start() to finish, but don't hold the lock while joining the output thread.
         {
             const std::lock_guard guard{ _startMutex };
+            _closeRequested = true;
         }
         _transitionToState(ConnectionState::Closing);
 

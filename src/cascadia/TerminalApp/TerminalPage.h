@@ -67,6 +67,19 @@ namespace winrt::TerminalApp::implementation
         CloseAll
     };
 
+    // A ConPTY connection for the first tab, launched while the window is still
+    // being built. Only consumed by the pane created for `args`, and only if the
+    // settings it was created from still produce the same process.
+    struct PrespawnedConnection
+    {
+        winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings settings{ nullptr };
+        winrt::Microsoft::Terminal::Settings::Model::NewTerminalArgs args{ nullptr };
+        winrt::guid profile{};
+        winrt::hstring commandline;
+        winrt::hstring startingDirectory;
+        winrt::Microsoft::Terminal::TerminalConnection::ConptyConnection connection{ nullptr };
+    };
+
     struct RenameWindowRequestedArgs : RenameWindowRequestedArgsT<RenameWindowRequestedArgs>
     {
         WINRT_PROPERTY(winrt::hstring, ProposedName);
@@ -191,6 +204,12 @@ namespace winrt::TerminalApp::implementation
 
         void SetStartupActions(std::vector<Microsoft::Terminal::Settings::Model::ActionAndArgs> actions);
         void SetStartupConnection(winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection connection);
+        void SetPrespawnedConnection(PrespawnedConnection prespawn);
+        static std::optional<PrespawnedConnection> PrespawnConnection(const Microsoft::Terminal::Settings::Model::CascadiaSettings& settings,
+                                                                      const TerminalApp::WindowProperties& windowProperties,
+                                                                      const std::vector<Microsoft::Terminal::Settings::Model::ActionAndArgs>& startupActions,
+                                                                      const til::size launchSize,
+                                                                      const bool isElevated);
 
         static std::vector<Microsoft::Terminal::Settings::Model::ActionAndArgs> ConvertExecuteCommandlineToActions(const Microsoft::Terminal::Settings::Model::ExecuteCommandlineArgs& args);
 
@@ -324,6 +343,7 @@ namespace winrt::TerminalApp::implementation
 
         std::vector<Microsoft::Terminal::Settings::Model::ActionAndArgs> _startupActions;
         winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection _startupConnection{ nullptr };
+        std::optional<PrespawnedConnection> _prespawnedConnection;
 
         std::shared_ptr<Toast> _windowIdToast{ nullptr };
         std::shared_ptr<Toast> _actionSavedToast{ nullptr };
@@ -377,6 +397,10 @@ namespace winrt::TerminalApp::implementation
         std::wstring _evaluatePathForCwd(std::wstring_view path);
 
         winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection _CreateConnectionFromSettings(Microsoft::Terminal::Settings::Model::Profile profile, Microsoft::Terminal::Control::IControlSettings settings, const bool inheritCursor);
+        winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection _takePrespawnedConnection(const Microsoft::Terminal::Settings::Model::NewTerminalArgs& newTerminalArgs,
+                                                                                                    const Microsoft::Terminal::Settings::Model::Profile& profile,
+                                                                                                    const Microsoft::Terminal::Control::IControlSettings& settings);
+        void _discardPrespawnedConnection();
         winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection _duplicateConnectionForRestart(const TerminalApp::TerminalPaneContent& paneContent);
         void _restartPaneConnection(const TerminalApp::TerminalPaneContent&, const winrt::Windows::Foundation::IInspectable&);
 

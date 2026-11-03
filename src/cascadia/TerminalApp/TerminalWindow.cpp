@@ -175,6 +175,20 @@ namespace winrt::TerminalApp::implementation
         else if (_appArgs)
         {
             _root->SetStartupActions(_appArgs->ParsedArgs().GetStartupActions());
+            if (_prespawnedConnection)
+            {
+                _root->SetPrespawnedConnection(std::move(*_prespawnedConnection));
+                _prespawnedConnection.reset();
+            }
+        }
+
+        if (_prespawnedConnection)
+        {
+            [](winrt::Microsoft::Terminal::TerminalConnection::ConptyConnection c) -> safe_void_coroutine {
+                co_await winrt::resume_background();
+                c.Close();
+            }(std::move(_prespawnedConnection->connection));
+            _prespawnedConnection.reset();
         }
 
         return _root->Initialize(hwnd);
@@ -1314,6 +1328,29 @@ namespace winrt::TerminalApp::implementation
         {
             _root->HandoffToElevated(_settings);
             return;
+        }
+    }
+
+    void TerminalWindow::PrespawnStartupConnection()
+    {
+        if (_root || _prespawnedConnection || _startupConnection || !_initialContentArgs.empty() ||
+            !_appArgs || _appArgs->ExitCode() != 0 ||
+            (!_hasCommandLineArguments && _gotSettingsStartupActions) ||
+            (_cachedLayout.has_value() && *_cachedLayout) || LoadPersistedLayoutIdx())
+        {
+            return;
+        }
+
+        const auto appLogic = AppLogic::Current();
+        const auto isElevated = appLogic && appLogic->IsRunningElevated();
+        _prespawnedConnection = TerminalPage::PrespawnConnection(_settings,
+                                                                 *_WindowProperties,
+                                                                 _appArgs->ParsedArgs().GetStartupActions(),
+                                                                 _appArgs->ParsedArgs().GetSize().value_or(til::size{}),
+                                                                 isElevated);
+        if (_prespawnedConnection)
+        {
+            WT_STARTUP_MARK("prespawnQueued");
         }
     }
 

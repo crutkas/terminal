@@ -710,6 +710,7 @@ namespace winrt::TerminalApp::implementation
                 ProcessStartupActions(std::move(_startupActions));
             }
             WT_STARTUP_MARK("tabsCreated");
+            _discardPrespawnedConnection();
 
             _CompleteInitialization();
         }
@@ -1662,6 +1663,184 @@ namespace winrt::TerminalApp::implementation
             TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
 
         return connection;
+    }
+
+    // Method Description:
+    // - Starts the ConPTY + shell for the window's first tab before the XAML
+    //   page exists, so the child process boots in parallel with UI startup.
+    //   Only handles the plain "one new terminal tab" case; anything fancier
+    //   (Azure, elevation, session restore, non-terminal content) returns
+    //   nullopt and goes through the normal path.
+    // - The ConPTY branch of _CreateConnectionFromSettings must stay in sync
+    //   with this function.
+    std::optional<PrespawnedConnection> TerminalPage::PrespawnConnection(const CascadiaSettings& settings,
+                                                                         const TerminalApp::WindowProperties& windowProperties,
+                                                                         const std::vector<ActionAndArgs>& startupActions,
+                                                                         const til::size launchSize,
+                                                                         const bool isElevated)
+    try
+    {
+        if (!settings || !windowProperties || startupActions.empty())
+        {
+            return std::nullopt;
+        }
+
+        const auto& first = startupActions.front();
+        if (!first || first.Action() != ShortcutAction::NewTab)
+        {
+            return std::nullopt;
+        }
+        const auto newTabArgs = first.Args().try_as<NewTabArgs>();
+        if (!newTabArgs)
+        {
+            return std::nullopt;
+        }
+        const auto contentArgs = newTabArgs.ContentArgs();
+        const auto args = contentArgs.try_as<NewTerminalArgs>();
+        if (contentArgs && !args)
+        {
+            return std::nullopt;
+        }
+        if (args && (args.ContentId() != 0 || args.SessionId() != winrt::guid{}))
+        {
+            return std::nullopt;
+        }
+
+        const auto profile = settings.GetProfileForArgs(args);
+        if (!profile || profile.ConnectionType() == TerminalConnection::AzureConnection::ConnectionType())
+        {
+            return std::nullopt;
+        }
+
+        const auto windowSettings = settings.WindowSettings(windowProperties.WindowName());
+        const auto controlSettings = Settings::TerminalSettings::CreateWithNewTerminalArgs(settings, windowSettings, args);
+        const auto defaultSettings = controlSettings.DefaultSettings();
+        if ((defaultSettings->Elevate() && !isElevated) || defaultSettings->SessionId() != winrt::guid{})
+        {
+            return std::nullopt;
+        }
+
+        // Boot the child at the size the window will be laid out for (`--size`
+        // wins over initialRows/Cols, as in GetLaunchDimensions) so it doesn't
+        // draw its first prompt at the wrong width. Start() still resizes to
+        // the real layout size if they differ.
+        const auto rows = launchSize.height > 0 ? gsl::narrow_cast<uint32_t>(launchSize.height) : gsl::narrow_cast<uint32_t>(defaultSettings->InitialRows());
+        const auto cols = launchSize.width > 0 ? gsl::narrow_cast<uint32_t>(launchSize.width) : gsl::narrow_cast<uint32_t>(defaultSettings->InitialCols());
+
+        const auto startingDirectory = Utils::EvaluateStartingDirectory(windowProperties.VirtualWorkingDirectory(), defaultSettings->StartingDirectory());
+        auto valueSet = TerminalConnection::ConptyConnection::CreateSettings(defaultSettings->Commandline(),
+                                                                             startingDirectory,
+                                                                             defaultSettings->StartingTitle(),
+                                                                             defaultSettings->ReloadEnvironmentVariables(),
+                                                                             windowProperties.VirtualEnvVars(),
+                                                                             defaultSettings->EnvironmentVariables(),
+                                                                             rows,
+                                                                             cols,
+                                                                             winrt::guid(),
+                                                                             profile.Guid());
+
+        std::wstring_view textMeasurement;
+        switch (windowSettings.TextMeasurement())
+        {
+        case TextMeasurement::Graphemes:
+            textMeasurement = L"graphemes";
+            break;
+        case TextMeasurement::Wcswidth:
+            textMeasurement = L"wcswidth";
+            break;
+        case TextMeasurement::Console:
+            textMeasurement = L"console";
+            break;
+        default:
+            break;
+        }
+        if (!textMeasurement.empty())
+        {
+            valueSet.Insert(L"textMeasurement", winrt::Windows::Foundation::PropertyValue::CreateString(textMeasurement));
+        }
+        if (windowSettings.AmbiguousWidth() == AmbiguousWidth::Wide)
+        {
+            valueSet.Insert(L"ambiguousIsWide", winrt::Windows::Foundation::PropertyValue::CreateBoolean(true));
+        }
+
+        TerminalConnection::ConptyConnection connection;
+        connection.Initialize(valueSet);
+
+        TraceLoggingWrite(
+            g_hTerminalAppProvider,
+            "ConnectionCreated",
+            TraceLoggingDescription("Event emitted upon the creation of a connection"),
+            TraceLoggingGuid(profile.ConnectionType(), "ConnectionTypeGuid", "The type of the connection"),
+            TraceLoggingGuid(profile.Guid(), "ProfileGuid", "The profile's GUID"),
+            TraceLoggingGuid(connection.SessionId(), "SessionGuid", "The WT_SESSION's GUID"),
+            TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
+            TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
+
+        [](TerminalConnection::ConptyConnection c) -> safe_void_coroutine {
+            co_await winrt::resume_background();
+            c.Prestart();
+        }(connection);
+
+        return PrespawnedConnection{
+            .settings = settings,
+            .args = args,
+            .profile = profile.Guid(),
+            .commandline = defaultSettings->Commandline(),
+            .startingDirectory = winrt::hstring{ startingDirectory },
+            .connection = std::move(connection),
+        };
+    }
+    catch (...)
+    {
+        LOG_CAUGHT_EXCEPTION();
+        return std::nullopt;
+    }
+
+    void TerminalPage::SetPrespawnedConnection(PrespawnedConnection prespawn)
+    {
+        _prespawnedConnection = std::move(prespawn);
+    }
+
+    TerminalConnection::ITerminalConnection TerminalPage::_takePrespawnedConnection(const NewTerminalArgs& newTerminalArgs,
+                                                                                    const Profile& profile,
+                                                                                    const IControlSettings& settings)
+    {
+        if (!_prespawnedConnection || _prespawnedConnection->args != newTerminalArgs)
+        {
+            return nullptr;
+        }
+
+        auto prespawn = std::move(*_prespawnedConnection);
+        _prespawnedConnection.reset();
+
+        if (prespawn.settings == _settings &&
+            prespawn.profile == profile.Guid() &&
+            prespawn.commandline == settings.Commandline() &&
+            std::wstring_view{ prespawn.startingDirectory } == _evaluatePathForCwd(settings.StartingDirectory()))
+        {
+            WT_STARTUP_MARK("prespawnConsumed");
+            return prespawn.connection;
+        }
+
+        [](TerminalConnection::ConptyConnection c) -> safe_void_coroutine {
+            co_await winrt::resume_background();
+            c.Close();
+        }(std::move(prespawn.connection));
+        return nullptr;
+    }
+
+    void TerminalPage::_discardPrespawnedConnection()
+    {
+        if (!_prespawnedConnection)
+        {
+            return;
+        }
+        auto connection = std::move(_prespawnedConnection->connection);
+        _prespawnedConnection.reset();
+        [](TerminalConnection::ConptyConnection c) -> safe_void_coroutine {
+            co_await winrt::resume_background();
+            c.Close();
+        }(std::move(connection));
     }
 
     TerminalConnection::ITerminalConnection TerminalPage::_duplicateConnectionForRestart(const TerminalApp::TerminalPaneContent& paneContent)
@@ -3898,10 +4077,22 @@ namespace winrt::TerminalApp::implementation
         const auto sessionId = controlSettings.DefaultSettings()->SessionId();
         const auto hasSessionId = sessionId != winrt::guid{};
 
-        auto connection = existingConnection ? existingConnection : _CreateConnectionFromSettings(profile, *controlSettings.DefaultSettings(), hasSessionId);
+        TerminalConnection::ITerminalConnection connection{ nullptr };
         if (existingConnection)
         {
+            connection = existingConnection;
             connection.Resize(controlSettings.DefaultSettings()->InitialRows(), controlSettings.DefaultSettings()->InitialCols());
+        }
+        else
+        {
+            if (!hasSessionId)
+            {
+                connection = _takePrespawnedConnection(newTerminalArgs, profile, *controlSettings.DefaultSettings());
+            }
+            if (!connection)
+            {
+                connection = _CreateConnectionFromSettings(profile, *controlSettings.DefaultSettings(), hasSessionId);
+            }
         }
 
         TerminalConnection::ITerminalConnection debugConnection{ nullptr };

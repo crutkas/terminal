@@ -173,6 +173,9 @@ void AppHost::_HandleCommandlineArgs(const winrt::TerminalApp::WindowRequestedAr
 
     _windowLogic.WindowName(windowArgs.WindowName());
     _windowLogic.WindowId(windowArgs.Id());
+
+    // Boot the first tab's shell while XAML is still starting up.
+    _windowLogic.PrespawnStartupConnection();
 }
 
 // Method Description:
