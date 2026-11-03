@@ -30,7 +30,7 @@ PRECOMPILED_INCLUDE     = ..\precomp.h
 
 SOURCES= \
     ..\cursor.cpp    \
-    ..\ImageSlice.cpp \
+    ..\Image.cpp \
     ..\OutputCell.cpp \
     ..\OutputCellIterator.cpp \
     ..\OutputCellRect.cpp \

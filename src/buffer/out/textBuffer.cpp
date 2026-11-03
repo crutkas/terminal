@@ -34,6 +34,30 @@ constexpr bool allWhitespace(const std::wstring_view& text) noexcept
     return true;
 }
 
+static uint32_t imageCellRefImageId(const ROW& row, const til::CoordType column) noexcept
+{
+    const auto metadata = row.GetImageCellRef(column);
+    if (!metadata)
+    {
+        return 0;
+    }
+
+    const auto foreground = row.GetAttrByColumn(column).GetForeground();
+    const auto low = foreground.IsRgb() ?
+                         (static_cast<uint32_t>(GetRValue(foreground.GetRGB())) << 16) |
+                             (static_cast<uint32_t>(GetGValue(foreground.GetRGB())) << 8) |
+                             GetBValue(foreground.GetRGB()) :
+                     foreground.IsIndex256() ? static_cast<uint32_t>(foreground.GetIndex()) :
+                                               0u;
+    return low | (static_cast<uint32_t>(metadata->imageIdHighByte) << 24);
+}
+
+static uint64_t imageCellRefLayerId(const ROW& row, const til::CoordType column) noexcept
+{
+    const auto metadata = row.GetImageCellRef(column);
+    return metadata ? metadata->layerId : 0;
+}
+
 static std::atomic<uint64_t> s_lastMutationIdInitialValue;
 
 // Routine Description:
@@ -146,6 +170,7 @@ __declspec(noinline) void TextBuffer::_commit(const std::byte* row)
 // You can use this (or rather the Reset() method) to fully clear the TextBuffer.
 void TextBuffer::_decommit() noexcept
 {
+    _images.Clear();
     _destroy();
     VirtualFree(_buffer.get(), 0, MEM_DECOMMIT);
     _commitWatermark = _buffer.get();
@@ -242,7 +267,23 @@ const ROW& TextBuffer::GetRowByOffset(const til::CoordType index) const
 ROW& TextBuffer::GetMutableRowByOffset(const til::CoordType index)
 {
     _lastMutationId++;
-    return _getRow(index);
+    auto& row = _getRow(index);
+    if (_mutationJournal)
+    {
+        _mutationJournal->SaveRow(*this, row, index);
+    }
+    return row;
+}
+
+const ImageCollection& TextBuffer::GetImages() const noexcept
+{
+    return _images;
+}
+
+ImageCollection& TextBuffer::GetMutableImages() noexcept
+{
+    _lastMutationId++;
+    return _images;
 }
 
 // Returns a row filled with whitespace and the current attributes, for you to freely use.
@@ -275,6 +316,78 @@ ROW& TextBuffer::GetScratchpadRow(const TextAttribute& attributes)
 void TextBuffer::CopyProperties(const TextBuffer& OtherBuffer) noexcept
 {
     GetCursor().CopyProperties(OtherBuffer.GetCursor());
+}
+
+TextBuffer::MutationState TextBuffer::CreateMutationState() const
+{
+    return {
+        .images = _images.Snapshot(),
+        .cursor = _cursor.GetState(),
+        .currentAttributes = _currentAttributes,
+        .firstRow = _firstRow,
+        .lastMutationId = _lastMutationId,
+    };
+}
+
+void TextBuffer::RestoreMutationState(MutationState&& state) noexcept
+{
+    _images = std::move(state.images);
+    _cursor.RestoreState(state.cursor);
+    _currentAttributes = state.currentAttributes;
+    _firstRow = state.firstRow;
+    _lastMutationId = state.lastMutationId;
+}
+
+void TextBuffer::SetMutationJournal(MutationJournal* const journal) noexcept
+{
+    _mutationJournal = journal;
+}
+
+std::unique_ptr<TextBuffer::ResizeSnapshot> TextBuffer::CreateResizeSnapshot() const
+{
+    auto snapshot = std::make_unique<ResizeSnapshot>();
+    auto copy = std::make_unique<TextBuffer>(GetSize().Dimensions(),
+                                             _initialAttributes,
+                                             _cursor.GetSize(),
+                                             _isActiveBuffer,
+                                             _renderer);
+    copy->_firstRow = _firstRow;
+    for (size_t row = 0; row <= _height; ++row)
+    {
+        auto& source = const_cast<TextBuffer*>(this)->_getRowByOffsetDirect(row);
+        copy->_getRowByOffsetDirect(row).CopyFrom(source);
+    }
+    copy->_images = _images.Snapshot();
+    copy->_hyperlinkMap = _hyperlinkMap;
+    copy->_hyperlinkCustomIdMap = _hyperlinkCustomIdMap;
+    copy->_currentHyperlinkId = _currentHyperlinkId;
+    copy->_currentAttributes = _currentAttributes;
+    copy->_lastMutationId = _lastMutationId;
+    copy->_cursor.CopyProperties(_cursor);
+    snapshot->buffer = std::move(copy);
+    return snapshot;
+}
+
+void TextBuffer::RestoreResizeSnapshot(ResizeSnapshot& snapshot) noexcept
+{
+    auto& source = *snapshot.buffer;
+    std::swap(_images, source._images);
+    std::swap(_hyperlinkMap, source._hyperlinkMap);
+    std::swap(_hyperlinkCustomIdMap, source._hyperlinkCustomIdMap);
+    std::swap(_currentHyperlinkId, source._currentHyperlinkId);
+    std::swap(_buffer, source._buffer);
+    std::swap(_bufferEnd, source._bufferEnd);
+    std::swap(_commitWatermark, source._commitWatermark);
+    std::swap(_initialAttributes, source._initialAttributes);
+    std::swap(_bufferRowStride, source._bufferRowStride);
+    std::swap(_bufferOffsetChars, source._bufferOffsetChars);
+    std::swap(_bufferOffsetCharOffsets, source._bufferOffsetCharOffsets);
+    std::swap(_width, source._width);
+    std::swap(_height, source._height);
+    std::swap(_currentAttributes, source._currentAttributes);
+    std::swap(_firstRow, source._firstRow);
+    std::swap(_lastMutationId, source._lastMutationId);
+    _cursor.CopyProperties(source._cursor);
 }
 
 // Routine Description:
@@ -539,9 +652,10 @@ til::point TextBuffer::NavigateCursor(til::point position, til::CoordType distan
 void TextBuffer::Replace(til::CoordType row, const TextAttribute& attributes, RowWriteState& state)
 {
     auto& r = GetMutableRowByOffset(row);
+    const auto imageColumnBegin = r.AdjustToGlyphStart(state.columnBegin);
     r.ReplaceText(state);
     r.ReplaceAttributes(state.columnBegin, state.columnEnd, attributes);
-    ImageSlice::EraseCells(r, state.columnBegin, state.columnEnd);
+    _images.EraseArea({ imageColumnBegin, row, state.columnEndDirty, row + 1 });
     TriggerRedraw(Viewport::FromExclusive({ state.columnBeginDirty, row, state.columnEndDirty, row + 1 }));
 }
 
@@ -552,6 +666,7 @@ void TextBuffer::Insert(til::CoordType row, const TextAttribute& attributes, Row
 
     scratch.CopyFrom(r);
 
+    const auto imageColumnBegin = r.AdjustToGlyphStart(state.columnBegin);
     r.ReplaceText(state);
     r.ReplaceAttributes(state.columnBegin, state.columnEnd, attributes);
 
@@ -561,6 +676,7 @@ void TextBuffer::Insert(til::CoordType row, const TextAttribute& attributes, Row
         .columnBegin = state.columnEnd,
         .columnLimit = state.columnLimit,
     };
+    const auto restoreImageColumnBegin = r.AdjustToGlyphStart(restoreState.columnBegin);
     r.ReplaceText(restoreState);
 
     // Restore trailing attributes as well.
@@ -570,13 +686,35 @@ void TextBuffer::Insert(til::CoordType row, const TextAttribute& attributes, Row
         const auto& scratchAttr = scratch.Attributes();
         const auto restoreAttr = scratchAttr.slice(gsl::narrow<uint16_t>(state.columnBegin), gsl::narrow<uint16_t>(state.columnBegin + copyAmount));
         rowAttr.replace(gsl::narrow<uint16_t>(restoreState.columnBegin), gsl::narrow<uint16_t>(restoreState.columnEnd), restoreAttr);
-        // If there is any image content, that needs to be copied too.
-        ImageSlice::CopyCells(r, state.columnBegin, r, restoreState.columnBegin, restoreState.columnEnd);
+        r.CopyImageCellRefs(scratch, state.columnBegin, restoreState.columnBegin, restoreState.columnEnd);
+        _images.CopyArea(
+            { state.columnBegin, row, state.columnBegin + copyAmount, row + 1 },
+            { restoreState.columnBegin, row },
+            _images);
     }
-    // Image content at the insert position needs to be erased.
-    ImageSlice::EraseCells(r, state.columnBegin, restoreState.columnBegin);
+    // Image content in dirty cells not repopulated from the shifted source needs to be erased.
+    const std::array eraseAreas{
+        til::rect{
+            std::min(imageColumnBegin, restoreImageColumnBegin),
+            row,
+            restoreState.columnBegin,
+            row + 1,
+        },
+        til::rect{
+            restoreState.columnEnd,
+            row,
+            std::max(state.columnEndDirty, restoreState.columnEndDirty),
+            row + 1,
+        },
+    };
+    _images.EraseAreas(eraseAreas);
 
-    TriggerRedraw(Viewport::FromExclusive({ state.columnBeginDirty, row, restoreState.columnEndDirty, row + 1 }));
+    TriggerRedraw(Viewport::FromExclusive({
+        std::min(state.columnBeginDirty, restoreState.columnBeginDirty),
+        row,
+        std::max(state.columnEndDirty, restoreState.columnEndDirty),
+        row + 1,
+    }));
 }
 
 // Fills an area of the buffer with a given fill character(s) and attributes.
@@ -624,13 +762,20 @@ void TextBuffer::FillRect(const til::rect& rect, const std::wstring_view& fill, 
             .sourceColumnBegin = rect.left,
         };
 
+        std::vector<til::rect> dirtyAreas;
+        dirtyAreas.reserve(rect.height());
         for (auto y = rect.top; y < rect.bottom; ++y)
         {
             auto& r = GetMutableRowByOffset(y);
+            const auto imageColumnBegin = r.AdjustToGlyphStart(rect.left);
             r.CopyTextFrom(state);
             r.ReplaceAttributes(rect.left, rect.right, attributes);
-            ImageSlice::EraseCells(r, rect.left, rect.right);
-            TriggerRedraw(Viewport::FromExclusive({ state.columnBeginDirty, y, state.columnEndDirty, y + 1 }));
+            dirtyAreas.emplace_back(imageColumnBegin, y, state.columnEndDirty, y + 1);
+        }
+        _images.EraseAreas(dirtyAreas);
+        for (const auto area : dirtyAreas)
+        {
+            TriggerRedraw(Viewport::FromExclusive(area));
         }
     }
 }
@@ -709,11 +854,20 @@ OutputCellIterator TextBuffer::WriteLine(const OutputCellIterator givenIt,
 
     //  Get the row and write the cells
     auto& row = GetMutableRowByOffset(target.y);
-    const auto newIt = row.WriteCells(givenIt, target.x, wrap, limitRight);
+    auto columnBeginDirty = target.x;
+    auto columnEndDirty = target.x;
+    std::vector<RowTextDirtyRange> textDirtyRanges;
+    const auto newIt = row.WriteCells(givenIt, target.x, wrap, limitRight, &columnBeginDirty, &columnEndDirty, &textDirtyRanges);
 
     // Take the cell distance written and notify that it needs to be repainted.
-    const auto written = newIt.GetCellDistance(givenIt);
-    const auto paint = Viewport::FromDimensions(target, { written, 1 });
+    const auto paint = Viewport::FromExclusive({ columnBeginDirty, target.y, columnEndDirty, target.y + 1 });
+    std::vector<til::rect> textDirtyAreas;
+    textDirtyAreas.reserve(textDirtyRanges.size());
+    for (const auto range : textDirtyRanges)
+    {
+        textDirtyAreas.emplace_back(range.columnBegin, target.y, range.columnEnd, target.y + 1);
+    }
+    _images.EraseAreas(textDirtyAreas);
     TriggerRedraw(paint);
 
     return newIt;
@@ -729,6 +883,8 @@ void TextBuffer::IncrementCircularBuffer(const TextAttribute& fillAttributes)
 {
     // Prune hyperlinks to delete obsolete references
     _PruneHyperlinks();
+
+    _images.AdvanceRows(1, _height);
 
     // Second, clean out the old "first row" as it will become the "last row" of the buffer after the circle is performed.
     GetMutableRowByOffset(0).Reset(fillAttributes);
@@ -805,6 +961,11 @@ void TextBuffer::_SetFirstRowIndex(const til::CoordType FirstRowIndex) noexcept
 
 void TextBuffer::ScrollRows(const til::CoordType firstRow, til::CoordType size, const til::CoordType delta)
 {
+    _scrollRows(firstRow, size, delta, true);
+}
+
+void TextBuffer::_scrollRows(const til::CoordType firstRow, til::CoordType size, const til::CoordType delta, const bool copyImages)
+{
     if (delta == 0)
     {
         return;
@@ -869,16 +1030,32 @@ void TextBuffer::ScrollRows(const til::CoordType firstRow, til::CoordType size, 
 
     for (; y != end; y += step)
     {
-        CopyRow(y, y + delta, *this);
+        if (copyImages)
+        {
+            CopyRow(y, y + delta, *this);
+        }
+        else
+        {
+            _copyRowData(y, y + delta, *this);
+        }
     }
 }
 
 void TextBuffer::CopyRow(const til::CoordType srcRowIndex, const til::CoordType dstRowIndex, TextBuffer& dstBuffer) const
 {
+    const auto width = std::min<til::CoordType>(_width, dstBuffer._width);
+    _images.CopyArea(
+        { 0, srcRowIndex, width, srcRowIndex + 1 },
+        { 0, dstRowIndex },
+        dstBuffer._images);
+    _copyRowData(srcRowIndex, dstRowIndex, dstBuffer);
+}
+
+void TextBuffer::_copyRowData(const til::CoordType srcRowIndex, const til::CoordType dstRowIndex, TextBuffer& dstBuffer) const
+{
     auto& dstRow = dstBuffer.GetMutableRowByOffset(dstRowIndex);
     const auto& srcRow = GetRowByOffset(srcRowIndex);
     dstRow.CopyFrom(srcRow);
-    ImageSlice::CopyRow(srcRow, dstRow);
 }
 
 Cursor& TextBuffer::GetCursor() noexcept
@@ -918,11 +1095,10 @@ void TextBuffer::SetCurrentLineRendition(const LineRendition lineRendition, cons
     auto& row = GetMutableRowByOffset(rowIndex);
     if (row.GetLineRendition() != lineRendition)
     {
+        _images.EraseArea({ 0, rowIndex, _width, rowIndex + 1 });
         row.SetLineRendition(lineRendition);
         // If the line rendition has changed, the row can no longer be wrapped.
         row.SetWrapForced(false);
-        // And all image content on the row is removed.
-        row.SetImageSlice(nullptr);
         // And if it's no longer single width, the right half of the row should be erased.
         if (lineRendition != LineRendition::SingleWidth)
         {
@@ -993,6 +1169,12 @@ void TextBuffer::Reset() noexcept
     _initialAttributes = _currentAttributes;
 }
 
+void TextBuffer::ResetRow(const til::CoordType row, const TextAttribute& attributes)
+{
+    _images.EraseArea({ 0, row, _width, row + 1 });
+    GetMutableRowByOffset(row).Reset(attributes);
+}
+
 // Arguments:
 // - newFirstRow: The current y-position of the viewport. We'll clear up until here.
 // - rowsToKeep: the number of rows to keep in the buffer.
@@ -1010,6 +1192,13 @@ void TextBuffer::ClearScrollback(const til::CoordType newFirstRow, const til::Co
         return;
     }
 
+    ImageCollection retainedImages;
+    _images.CopyArea(
+        { 0, newFirstRow, _width, newFirstRow + rowsToKeep },
+        {},
+        retainedImages);
+    retainedImages.ClipArea({ 0, 0, _width, rowsToKeep });
+
     ClearMarksInRange(til::point{ 0, 0 }, til::point{ _width, std::max(0, newFirstRow - 1) });
 
     // Our goal is to move the viewport to the absolute start of the underlying memory buffer so that we can
@@ -1020,13 +1209,14 @@ void TextBuffer::ClearScrollback(const til::CoordType newFirstRow, const til::Co
     // operates modulo the buffer height and so the possibly-too-large startAbsolute won't be an issue.
     const auto startAbsolute = _firstRow + newFirstRow;
     _firstRow = 0;
-    ScrollRows(startAbsolute, rowsToKeep, -startAbsolute);
+    _scrollRows(startAbsolute, rowsToKeep, -startAbsolute, false);
 
     const auto end = _estimateOffsetOfLastCommittedRow();
     for (auto y = rowsToKeep; y <= end; ++y)
     {
         GetMutableRowByOffset(y).Reset(_initialAttributes);
     }
+    _images = std::move(retainedImages);
 }
 
 // Routine Description:
@@ -1056,8 +1246,10 @@ void TextBuffer::ResizeTraditional(til::size newSize)
     {
         CopyRow(srcRow, dstRow, newBuffer);
     }
+    newBuffer._images.ClipArea({ 0, 0, newSize.width, newSize.height });
 
     // NOTE: Keep this in sync with _reserve().
+    _images = std::move(newBuffer._images);
     _buffer = std::move(newBuffer._buffer);
     _bufferEnd = newBuffer._bufferEnd;
     _commitWatermark = newBuffer._commitWatermark;
@@ -2719,6 +2911,7 @@ void TextBuffer::Reflow(TextBuffer& oldBuffer, TextBuffer& newBuffer, const View
 {
     const auto& oldCursor = oldBuffer.GetCursor();
     auto& newCursor = newBuffer.GetCursor();
+    const auto oldImages = oldBuffer._images.All();
 
     til::point oldCursorPos = oldCursor.GetPosition();
     til::point newCursorPos;
@@ -2743,9 +2936,29 @@ void TextBuffer::Reflow(TextBuffer& oldBuffer, TextBuffer& newBuffer, const View
     til::CoordType newWidth = newBuffer.GetSize().Width();
     til::CoordType newYLimit = til::CoordTypeMax;
 
-    const auto oldHeight = std::max(lastRowWithText, oldCursorPos.y) + 1;
+    auto imageRowsEnd = til::CoordType{ 0 };
+    for (const auto& image : oldImages)
+    {
+        imageRowsEnd = std::max(imageRowsEnd, std::clamp(image.CellBounds().bottom, til::CoordType{ 0 }, static_cast<til::CoordType>(oldBuffer._height)));
+    }
+    const auto oldHeight = std::max(std::max(lastRowWithText, oldCursorPos.y) + 1, imageRowsEnd);
     const auto newHeight = newBuffer.GetSize().Height();
     const auto newWidthU16 = gsl::narrow_cast<uint16_t>(newWidth);
+
+    struct ImageCellMove
+    {
+        til::point source;
+        til::point destination;
+        uint32_t imageId = 0;
+        uint64_t layerId = 0;
+    };
+    std::vector<ImageCellMove> imageCellMoves;
+    struct ImageSegmentMove
+    {
+        til::rect source;
+        til::point destination;
+    };
+    std::vector<ImageSegmentMove> imageSegmentMoves;
 
     // Copy oldBuffer into newBuffer until oldBuffer has been fully consumed.
     for (; oldY < oldHeight && newY < newYLimit; ++oldY)
@@ -2775,6 +2988,30 @@ void TextBuffer::Reflow(TextBuffer& oldBuffer, TextBuffer& newBuffer, const View
 
             newRow.CopyFrom(oldRow);
             newRow.SetWrapForced(false);
+            const auto copiedColumns = std::min(oldRow.GetReadableColumnCount(), newRow.GetReadableColumnCount());
+            if (copiedColumns > 0)
+            {
+                imageSegmentMoves.push_back({
+                    .source = { 0, oldY, copiedColumns, oldY + 1 },
+                    .destination = { 0, newY },
+                });
+            }
+            for (auto column = 0; column < copiedColumns; ++column)
+            {
+                if (oldRow.GetImageCellRef(column))
+                {
+                    const auto layerId = imageCellRefLayerId(oldRow, column);
+                    if (layerId != 0)
+                    {
+                        imageCellMoves.push_back({
+                            .source = { column, oldY },
+                            .destination = { column, newY },
+                            .imageId = imageCellRefImageId(oldRow, column),
+                            .layerId = layerId,
+                        });
+                    }
+                }
+            }
 
             if (oldY == oldCursorPos.y)
             {
@@ -2798,6 +3035,10 @@ void TextBuffer::Reflow(TextBuffer& oldBuffer, TextBuffer& newBuffer, const View
         // Rows don't store any information for what column the last written character is in.
         // We simply truncate all trailing whitespace in this implementation.
         auto oldRowLimit = oldRow.MeasureRight();
+        for (const auto placement : oldBuffer._images.IntersectingRows(oldY, oldY + 1))
+        {
+            oldRowLimit = std::max(oldRowLimit, std::min(placement->CellBounds().right, oldRow.GetReadableColumnCount()));
+        }
         if (oldY == oldCursorPos.y)
         {
             // REFLOW_JANK_CURSOR_WRAP:
@@ -2863,10 +3104,31 @@ void TextBuffer::Reflow(TextBuffer& oldBuffer, TextBuffer& newBuffer, const View
             };
             newRow.CopyTextFrom(state);
 
-            // If we're at the start of the old row, copy its image content.
-            if (oldX == 0)
+            const auto mappedColumns = std::min(state.sourceColumnEnd - oldX, state.columnEnd - newX);
+            const auto mappedSourceEnd = oldX + std::max(mappedColumns, til::CoordType{ 0 });
+            if (mappedSourceEnd > oldX)
             {
-                ImageSlice::CopyRow(oldRow, newRow);
+                imageSegmentMoves.push_back({
+                    .source = { oldX, oldY, mappedSourceEnd, oldY + 1 },
+                    .destination = { newX, newY },
+                });
+            }
+
+            for (auto sourceColumn = oldX; sourceColumn < mappedSourceEnd; ++sourceColumn)
+            {
+                if (oldRow.GetImageCellRef(sourceColumn))
+                {
+                    const auto layerId = imageCellRefLayerId(oldRow, sourceColumn);
+                    if (layerId != 0)
+                    {
+                        imageCellMoves.push_back({
+                            .source = { sourceColumn, oldY },
+                            .destination = { newX + sourceColumn - oldX, newY },
+                            .imageId = imageCellRefImageId(oldRow, sourceColumn),
+                            .layerId = layerId,
+                        });
+                    }
+                }
             }
 
             const auto& oldAttr = oldRow.Attributes();
@@ -2947,6 +3209,103 @@ void TextBuffer::Reflow(TextBuffer& oldBuffer, TextBuffer& newBuffer, const View
         newCursorPos.y = (newCursorPos.y - newBuffer._firstRow + newHeight) % newHeight;
     }
 
+    const auto firstRetainedRow = newY > newHeight ? newY - newHeight : 0;
+    const til::rect newBounds{ 0, 0, newWidth, newHeight };
+    const auto finalDestination = [&](const til::point destination) -> std::optional<til::point> {
+        if (destination.x < 0 || destination.x >= newWidth ||
+            destination.y < firstRetainedRow || destination.y >= firstRetainedRow + newHeight)
+        {
+            return std::nullopt;
+        }
+        return til::point{ destination.x, destination.y - firstRetainedRow };
+    };
+
+    std::vector<ImagePlacement::Key> placeholderKeys;
+    placeholderKeys.reserve(imageCellMoves.size());
+    for (const auto& move : imageCellMoves)
+    {
+        placeholderKeys.push_back({ move.imageId, move.layerId, ImagePlacement::Key::Protocol::Kitty });
+    }
+    const auto keyLess = [](const auto lhs, const auto rhs) {
+        return std::tie(lhs.protocol, lhs.imageId, lhs.layerId) <
+               std::tie(rhs.protocol, rhs.imageId, rhs.layerId);
+    };
+    std::sort(placeholderKeys.begin(), placeholderKeys.end(), keyLess);
+    placeholderKeys.erase(std::unique(placeholderKeys.begin(), placeholderKeys.end()), placeholderKeys.end());
+    const auto isPlaceholder = [&](const ImagePlacement::Key key) {
+        return std::binary_search(placeholderKeys.begin(), placeholderKeys.end(), key, keyLess);
+    };
+
+    ImageCollection reflowedImages;
+    // Direct placements follow the exact source-cell segments copied by reflow.
+    // Wrapping can split one rectangle into multiple fragments with the same key.
+    for (const auto& move : imageSegmentMoves)
+    {
+        const auto destination = finalDestination(move.destination);
+        if (!destination)
+        {
+            continue;
+        }
+
+        for (const auto placement : oldBuffer._images.IntersectingRows(move.source.top, move.source.bottom))
+        {
+            if (isPlaceholder(placement->Identity()))
+            {
+                continue;
+            }
+
+            if (auto sourceFragment = placement->Crop(move.source))
+            {
+                const auto translated = sourceFragment->Translated(*destination - move.source.origin());
+                if (auto clipped = translated.Crop(newBounds))
+                {
+                    reflowedImages.Add(std::move(*clipped));
+                }
+            }
+        }
+    }
+
+    // Placeholder-backed fragments follow the exact text-cell move. Cropping
+    // the old one-cell fragment before translating retains its source-grid
+    // identity and original sampling transform.
+    for (const auto& move : imageCellMoves)
+    {
+        const auto destination = finalDestination(move.destination);
+        if (!destination)
+        {
+            continue;
+        }
+
+        const auto& destinationRow = newBuffer.GetRowByOffset(destination->y);
+        if (!destinationRow.GetImageCellRef(destination->x) ||
+            imageCellRefImageId(destinationRow, destination->x) != move.imageId ||
+            imageCellRefLayerId(destinationRow, destination->x) != move.layerId)
+        {
+            continue;
+        }
+
+        for (const auto placement : oldBuffer._images.IntersectingRows(move.source.y, move.source.y + 1))
+        {
+            const auto bounds = placement->CellBounds();
+            if (placement->Identity() != ImagePlacement::Key{ move.imageId, move.layerId, ImagePlacement::Key::Protocol::Kitty } ||
+                move.source.x < bounds.left || move.source.x >= bounds.right)
+            {
+                continue;
+            }
+
+            if (auto sourceFragment = placement->Crop({ move.source.x, move.source.y, move.source.x + 1, move.source.y + 1 }))
+            {
+                auto translated = sourceFragment->Translated(*destination - move.source);
+                if (auto clipped = translated.Crop(newBounds))
+                {
+                    reflowedImages.Add(std::move(*clipped));
+                }
+            }
+            break;
+        }
+    }
+
+    newBuffer._images = std::move(reflowedImages);
     newBuffer.CopyProperties(oldBuffer);
     newBuffer.CopyHyperlinkMaps(oldBuffer);
 

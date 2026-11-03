@@ -448,21 +448,6 @@ namespace Microsoft::Console::Render::Atlas
         u16 to = 0;
     };
 
-    struct Bitmap
-    {
-        // Matches ImageSlice::Revision(). A revision of 0 means the bitmap is empty.
-        u64 revision = 0;
-        // The source RGBA data. Its size matches sourceSize exactly.
-        Buffer<u32, 32> source;
-        i32x2 sourceSize{};
-        // Horizontal offset and width of the bitmap after scaling it (in columns).
-        // The height is always the cell height.
-        i32 targetOffset = 0;
-        i32 targetWidth = 0;
-        // This is used to track unused bitmaps, so that we can free them up.
-        bool active = false;
-    };
-
     struct ShapedRow
     {
         void Clear(u16 y, u16 cellHeight) noexcept
@@ -472,7 +457,8 @@ namespace Microsoft::Console::Render::Atlas
             glyphAdvances.clear();
             glyphOffsets.clear();
             colors.clear();
-            bitmap.active = false;
+            images.clear();
+            imageDefaultBackground.clear();
             gridLineRanges.clear();
             lineRendition = LineRendition::SingleWidth;
             dirtyTop = y * cellHeight;
@@ -491,7 +477,8 @@ namespace Microsoft::Console::Render::Atlas
         // Same size as glyphIndices.
         std::vector<u32> colors;
 
-        Bitmap bitmap;
+        std::vector<ImagePlacement> images;
+        std::vector<uint8_t> imageDefaultBackground;
         std::vector<GridLineRange> gridLineRanges;
         LineRendition lineRendition = LineRendition::SingleWidth;
         til::CoordType dirtyTop = 0;
@@ -571,6 +558,7 @@ namespace Microsoft::Console::Render::Atlas
         // A generation of 1 ensures that the backends redraw the background on the first Present().
         // The 1st entry in this array corresponds to the background and the 2nd to the foreground bitmap.
         std::array<til::generation_t, 3> colorBitmapGenerations{ 1, 1, 1 };
+        std::vector<ImageFrameInfo::Surface> imageSurfaces;
         // In columns/rows.
         til::rect cursorRect;
         // The viewport/SwapChain area to be presented. In pixel.

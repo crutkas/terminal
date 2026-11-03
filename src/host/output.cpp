@@ -97,6 +97,8 @@ static void _CopyRectangle(SCREEN_INFORMATION& screenInfo,
     //    erase the source material before it can be copied/moved to the new location.
     {
         const auto target = Viewport::FromDimensions(targetOrigin, source.Dimensions());
+        auto& textBuffer = screenInfo.GetTextBuffer();
+        const auto sourceImages = textBuffer.GetImages().Snapshot();
         const auto walkDirection = Viewport::DetermineWalkDirection(source, target);
 
         auto sourcePos = source.GetWalkOrigin(walkDirection);
@@ -105,17 +107,30 @@ static void _CopyRectangle(SCREEN_INFORMATION& screenInfo,
         // Note that we read two cells from the source before we start writing
         // to the target, so a two-cell DBCS character can't accidentally delete
         // itself when moving one cell horizontally.
+        const auto getImageCellRef = [&](const til::point position) noexcept {
+            if (const auto metadata = textBuffer.GetRowByOffset(position.y).GetImageCellRef(position.x))
+            {
+                return *metadata;
+            }
+            return ImageCellRef{};
+        };
         auto next = OutputCell(*screenInfo.GetCellDataAt(sourcePos));
+        auto nextMetadata = getImageCellRef(sourcePos);
         do
         {
             const auto current = next;
+            const auto currentMetadata = nextMetadata;
             source.WalkInBounds(sourcePos, walkDirection);
             next = OutputCell(*screenInfo.GetCellDataAt(sourcePos));
-            screenInfo.GetTextBuffer().WriteLine(OutputCellIterator({ &current, 1 }), targetPos);
+            nextMetadata = getImageCellRef(sourcePos);
+            textBuffer.WriteLine(OutputCellIterator({ &current, 1 }), targetPos);
+            if (currentMetadata.valid)
+            {
+                textBuffer.GetMutableRowByOffset(targetPos.y).SetImageCellRef(targetPos.x, currentMetadata);
+            }
         } while (target.WalkInBounds(targetPos, walkDirection));
 
-        auto& textBuffer = screenInfo.GetTextBuffer();
-        ImageSlice::CopyBlock(textBuffer, source.ToExclusive(), textBuffer, target.ToExclusive());
+        sourceImages.CopyArea(source.ToExclusive(), targetOrigin, textBuffer.GetMutableImages());
     }
 }
 
@@ -424,9 +439,6 @@ void ScrollRegion(SCREEN_INFORMATION& screenInfo,
     {
         const auto& view = remaining.at(i);
         screenInfo.WriteRect(fillData, view);
-
-        // If the region has image content it needs to be erased.
-        ImageSlice::EraseBlock(screenInfo.GetTextBuffer(), view.ToExclusive());
 
         // If we're scrolling an area that encompasses the full buffer width,
         // then the filled rows should also have their line rendition reset.

@@ -5,7 +5,6 @@
 
 #include <til/rle.h>
 
-#include "ImageSlice.hpp"
 #include "LineRendition.hpp"
 #include "OutputCell.hpp"
 #include "OutputCellIterator.hpp"
@@ -48,6 +47,12 @@ struct RowWriteState
     til::CoordType columnEndDirty = 0; // OUT
 };
 
+struct RowTextDirtyRange
+{
+    til::CoordType columnBegin;
+    til::CoordType columnEnd;
+};
+
 struct RowCopyTextFromState
 {
     // The row to copy text from.
@@ -71,6 +76,22 @@ struct RowCopyTextFromState
     // This is 1 past the last column that was read from.
     til::CoordType sourceColumnEnd = 0; // OUT
 };
+
+// Resolved coordinates of the image cell this text cell stands in for. Stored with
+// the text cell so omitted diacritics can inherit from the immediate-left cell even
+// after separate writes, scrolling, or reflow.
+struct ImageCellRef
+{
+    // Ordered widest-first so this packs without padding. There is one of these
+    // per column of a row that stands in for image cells, so the difference
+    // between a packed and an unpacked layout is a third of that allocation.
+    uint64_t layerId = 0;
+    uint32_t column = 0;
+    uint16_t row = 0;
+    uint8_t imageIdHighByte = 0;
+    bool valid = false;
+};
+static_assert(sizeof(ImageCellRef) == 16);
 
 // This structure is basically an inverse of ROW::_charOffsets. If you have a pointer
 // into a ROW's text this class can tell you what cell that pointer belongs to.
@@ -130,6 +151,10 @@ public:
     ROW(ROW&& other) = default;
     ROW& operator=(ROW&& other) = default;
 
+    class Snapshot;
+    std::shared_ptr<Snapshot> CreateSnapshot() const;
+    void RestoreSnapshot(Snapshot& snapshot) noexcept;
+
     void SetWrapForced(const bool wrap) noexcept;
     bool WasWrapForced() const noexcept;
     void SetDoubleBytePadded(const bool doubleBytePadded) noexcept;
@@ -147,10 +172,10 @@ public:
     til::CoordType AdjustToGlyphEnd(til::CoordType column) const noexcept;
 
     void ClearCell(til::CoordType column);
-    OutputCellIterator WriteCells(OutputCellIterator it, til::CoordType columnBegin, std::optional<bool> wrap = std::nullopt, std::optional<til::CoordType> limitRight = std::nullopt);
+    OutputCellIterator WriteCells(OutputCellIterator it, til::CoordType columnBegin, std::optional<bool> wrap = std::nullopt, std::optional<til::CoordType> limitRight = std::nullopt, til::CoordType* columnBeginDirty = nullptr, til::CoordType* columnEndDirty = nullptr, std::vector<RowTextDirtyRange>* textDirtyRanges = nullptr);
     void SetAttrToEnd(til::CoordType columnBegin, TextAttribute attr);
     void ReplaceAttributes(til::CoordType beginIndex, til::CoordType endIndex, const TextAttribute& newAttr);
-    void ReplaceCharacters(til::CoordType columnBegin, til::CoordType width, const std::wstring_view& chars);
+    void ReplaceCharacters(til::CoordType columnBegin, til::CoordType width, const std::wstring_view& chars, til::CoordType* columnBeginDirty = nullptr, til::CoordType* columnEndDirty = nullptr);
     void ReplaceText(RowWriteState& state);
     void CopyTextFrom(RowCopyTextFromState& state);
 
@@ -158,9 +183,6 @@ public:
     const RowAttributes& Attributes() const noexcept;
     TextAttribute GetAttrByColumn(til::CoordType column) const;
     std::vector<uint16_t> GetHyperlinks() const;
-    ImageSlice* SetImageSlice(ImageSlice::Pointer imageSlice) noexcept;
-    const ImageSlice* GetImageSlice() const noexcept;
-    ImageSlice* GetMutableImageSlice() noexcept;
     uint16_t size() const noexcept;
     til::CoordType GetLastNonSpaceColumn() const noexcept;
     til::CoordType MeasureLeft() const noexcept;
@@ -170,6 +192,10 @@ public:
     DbcsAttribute DbcsAttrAt(til::CoordType column) const noexcept;
     std::wstring_view GetText() const noexcept;
     std::wstring_view GetText(til::CoordType columnBegin, til::CoordType columnEnd) const noexcept;
+    const ImageCellRef* GetImageCellRef(til::CoordType column) const noexcept;
+    void SetImageCellRef(til::CoordType column, const ImageCellRef& metadata);
+    void RestoreImageCellRefNoAlloc(til::CoordType column, const ImageCellRef& metadata) noexcept;
+    void CopyImageCellRefs(const ROW& source, til::CoordType sourceColumnBegin, til::CoordType columnBegin, til::CoordType columnEnd);
     til::CoordType GetLeadingColumnAtCharOffset(ptrdiff_t offset) const noexcept;
     til::CoordType GetTrailingColumnAtCharOffset(ptrdiff_t offset) const noexcept;
     uint16_t GetCharOffset(til::CoordType col) const noexcept;
@@ -191,6 +217,9 @@ public:
 private:
     // WriteHelper exists because other forms of abstracting this functionality away (like templates with lambdas)
     // where only very poorly optimized by MSVC as it failed to inline the templates.
+#ifdef UNIT_TESTING
+    friend class ImageTests;
+#endif
     struct WriteHelper
     {
         explicit WriteHelper(ROW& row, til::CoordType columnBegin, til::CoordType columnLimit, const std::wstring_view& chars) noexcept;
@@ -261,6 +290,7 @@ private:
     void _init() noexcept;
     void _resizeChars(uint16_t colEndDirty, uint16_t chBegDirty, size_t chEndDirty, uint16_t chEndDirtyOld);
     CharToColumnMapper _createCharToColumnMapper(ptrdiff_t offset) const noexcept;
+    void _clearImageCellRefs(til::CoordType columnBegin, til::CoordType columnEnd) noexcept;
 
     // These fields are a bit "wasteful", but it makes all this a bit more robust against
     // programming errors during initial development (which is when this comment was written).
@@ -316,8 +346,9 @@ private:
 
     std::optional<ScrollbarData> _promptData = std::nullopt;
 
-    // Stores any image content covering the row.
-    ImageSlice::Pointer _imageSlice;
+    // Allocated lazily; when present it holds exactly _columnCount entries, so
+    // like _charOffsets it carries no size of its own.
+    std::unique_ptr<ImageCellRef[]> _imageCellRefs;
 };
 
 #ifdef UNIT_TESTING

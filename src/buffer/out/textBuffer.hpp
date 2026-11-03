@@ -50,6 +50,7 @@ filling in the last row, and updating the screen.
 #pragma once
 
 #include "cursor.h"
+#include "Image.hpp"
 #include "Row.hpp"
 #include "TextAttribute.hpp"
 #include "../types/inc/Viewport.hpp"
@@ -68,6 +69,13 @@ namespace Microsoft::Console::Render
 class TextBuffer final
 {
 public:
+    class MutationJournal
+    {
+    public:
+        virtual ~MutationJournal() = default;
+        virtual void SaveRow(TextBuffer& buffer, ROW& row, til::CoordType rowIndex) = 0;
+    };
+
     TextBuffer(const til::size screenBufferSize,
                const TextAttribute defaultAttributes,
                const UINT cursorSize,
@@ -84,11 +92,32 @@ public:
     // Used for duplicating properties to another text buffer
     void CopyProperties(const TextBuffer& OtherBuffer) noexcept;
 
+    struct MutationState
+    {
+        ImageCollection images;
+        Cursor::State cursor;
+        TextAttribute currentAttributes;
+        til::CoordType firstRow = 0;
+        uint64_t lastMutationId = 0;
+    };
+    MutationState CreateMutationState() const;
+    void RestoreMutationState(MutationState&& state) noexcept;
+    void SetMutationJournal(MutationJournal* journal) noexcept;
+
+    class ResizeSnapshot;
+    // ResizeTraditional replaces the backing allocation, so alternate-buffer
+    // resize rollback needs a whole-buffer snapshot. Regular VT mutations use
+    // the bounded row journal above instead.
+    std::unique_ptr<ResizeSnapshot> CreateResizeSnapshot() const;
+    void RestoreResizeSnapshot(ResizeSnapshot& snapshot) noexcept;
+
     // row manipulation
     ROW& GetScratchpadRow();
     ROW& GetScratchpadRow(const TextAttribute& attributes);
     const ROW& GetRowByOffset(til::CoordType index) const;
     ROW& GetMutableRowByOffset(til::CoordType index);
+    const ImageCollection& GetImages() const noexcept;
+    ImageCollection& GetMutableImages() noexcept;
 
     TextBufferCellIterator GetCellDataAt(const til::point at) const;
     TextBufferCellIterator GetCellLineDataAt(const til::point at) const;
@@ -155,6 +184,7 @@ public:
     til::point BufferToScreenPosition(const til::point position) const;
 
     void Reset() noexcept;
+    void ResetRow(til::CoordType row, const TextAttribute& attributes);
     void ClearScrollback(const til::CoordType start, const til::CoordType height);
 
     void ResizeTraditional(const til::size newSize);
@@ -323,7 +353,8 @@ private:
     ROW& _getRow(til::CoordType y) const;
     til::CoordType _estimateOffsetOfLastCommittedRow() const noexcept;
     bool _isRowCommitted(til::CoordType y) const noexcept;
-
+    void _copyRowData(til::CoordType srcRow, til::CoordType dstRow, TextBuffer& dstBuffer) const;
+    void _scrollRows(til::CoordType firstRow, til::CoordType size, til::CoordType delta, bool copyImages);
     void _SetFirstRowIndex(const til::CoordType FirstRowIndex) noexcept;
     void _ExpandTextRow(til::inclusive_rect& selectionRow) const;
     DelimiterClass _GetDelimiterClassAt(const til::point pos, const std::wstring_view wordDelimiters) const;
@@ -342,6 +373,7 @@ private:
     static void _AppendRTFText(std::string& contentBuilder, const std::wstring_view& text);
 
     Microsoft::Console::Render::Renderer* _renderer = nullptr;
+    ImageCollection _images;
 
     std::unordered_map<uint16_t, std::wstring> _hyperlinkMap;
     std::unordered_map<std::wstring, uint16_t> _hyperlinkCustomIdMap;
@@ -410,9 +442,18 @@ private:
 
     Cursor _cursor;
     bool _isActiveBuffer = false;
+    MutationJournal* _mutationJournal = nullptr;
 
 #ifdef UNIT_TESTING
     friend class TextBufferTests;
     friend class UiaTextRangeTests;
+    friend class AdapterTest;
 #endif
+};
+
+class TextBuffer::ResizeSnapshot final
+{
+private:
+    friend class TextBuffer;
+    std::unique_ptr<TextBuffer> buffer;
 };
