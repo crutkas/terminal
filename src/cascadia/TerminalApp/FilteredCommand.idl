@@ -6,7 +6,7 @@ import "HighlightedTextControl.idl";
 
 namespace TerminalApp
 {
-    runtimeclass FilteredCommand : Windows.UI.Xaml.Data.INotifyPropertyChanged
+    runtimeclass FilteredCommand : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         FilteredCommand();
         FilteredCommand(IPaletteItem item);

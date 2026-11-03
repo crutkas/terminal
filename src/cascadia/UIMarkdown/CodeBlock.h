@@ -20,12 +20,12 @@ namespace winrt::Microsoft::Terminal::UI::Markdown::implementation
         til::property_changed_event PropertyChanged;
         til::typed_event<Microsoft::Terminal::UI::Markdown::CodeBlock, RequestRunCommandsArgs> RequestRunCommands;
 
-        WINRT_OBSERVABLE_PROPERTY(Windows::UI::Xaml::Visibility, PlayButtonVisibility, PropertyChanged.raise, Windows::UI::Xaml::Visibility::Collapsed);
+        WINRT_OBSERVABLE_PROPERTY(Microsoft::UI::Xaml::Visibility, PlayButtonVisibility, PropertyChanged.raise, Microsoft::UI::Xaml::Visibility::Collapsed);
 
     private:
         friend struct CodeBlockT<CodeBlock>; // for Xaml to bind events
 
-        void _playPressed(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::Input::TappedRoutedEventArgs& e);
+        void _playPressed(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::TappedRoutedEventArgs& e);
     };
 
     struct RequestRunCommandsArgs : RequestRunCommandsArgsT<RequestRunCommandsArgs>

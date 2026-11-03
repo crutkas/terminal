@@ -44,7 +44,7 @@ winrt::hstring ScopedResourceLoader::GetLocalizedString(const std::wstring_view 
 // - A boolean indicating whether the resource was found
 bool ScopedResourceLoader::HasResourceWithName(const std::wstring_view resourceName) const
 {
-    return _resourceMap.HasKey(resourceName);
+    return _resourceMap && _resourceMap.HasKey(resourceName);
 }
 
 ScopedResourceLoader::ScopedResourceLoader(winrt::Windows::ApplicationModel::Resources::Core::ResourceMap map, winrt::Windows::ApplicationModel::Resources::Core::ResourceContext context) noexcept :

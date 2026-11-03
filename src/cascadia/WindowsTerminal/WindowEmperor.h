@@ -86,6 +86,11 @@ private:
     void _setupAumid(const std::wstring& aumid);
 
     wil::unique_hwnd _window;
+    // WinUI 3 needs a WinAppSDK DispatcherQueue before the Application is
+    // created; XAML-free code (ControlCore, ThrottledFunc, ...) still uses the
+    // system one. Both coexist on this thread and share this message loop.
+    winrt::Microsoft::UI::Dispatching::DispatcherQueueController _winAppSdkDispatcherQueueController{ nullptr };
+    winrt::Windows::System::DispatcherQueueController _systemDispatcherQueueController{ nullptr };
     winrt::TerminalApp::App _app{ nullptr };
     std::vector<std::shared_ptr<::AppHost>> _windows;
     std::vector<winrt::Microsoft::Terminal::Settings::Model::GlobalSummonArgs> _hotkeys;

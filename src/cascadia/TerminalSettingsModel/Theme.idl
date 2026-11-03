@@ -46,20 +46,20 @@ namespace Microsoft.Terminal.Settings.Model
         Microsoft.Terminal.Core.Color Color { get; };
         ThemeColorType ColorType;
 
-        static Microsoft.Terminal.Core.Color ColorFromBrush(Windows.UI.Xaml.Media.Brush brush);
-        Windows.UI.Xaml.Media.Brush Evaluate(Windows.UI.Xaml.ResourceDictionary res,
-                                             Windows.UI.Xaml.Media.Brush terminalBackground,
+        static Microsoft.Terminal.Core.Color ColorFromBrush(Microsoft.UI.Xaml.Media.Brush brush);
+        Microsoft.UI.Xaml.Media.Brush Evaluate(Microsoft.UI.Xaml.ResourceDictionary res,
+                                             Microsoft.UI.Xaml.Media.Brush terminalBackground,
                                              Boolean forTitlebar);
         UInt8 UnfocusedTabOpacity { get; };
     }
 
     runtimeclass SettingsTheme
     {
-        Windows.UI.Xaml.ElementTheme RequestedTheme { get; };
+        Microsoft.UI.Xaml.ElementTheme RequestedTheme { get; };
     }
 
     runtimeclass WindowTheme {
-        Windows.UI.Xaml.ElementTheme RequestedTheme { get; };
+        Microsoft.UI.Xaml.ElementTheme RequestedTheme { get; };
         Boolean UseMica { get; };
         Boolean RainbowFrame { get; };
         Boolean ShowWorkspacesButton { get; };
@@ -81,7 +81,7 @@ namespace Microsoft.Terminal.Settings.Model
 
     [default_interface] runtimeclass Theme : Windows.Foundation.IStringable {
         Theme();
-        Theme(Windows.UI.Xaml.ElementTheme requestedTheme);
+        Theme(Microsoft.UI.Xaml.ElementTheme requestedTheme);
 
         String Name;
 
@@ -98,7 +98,7 @@ namespace Microsoft.Terminal.Settings.Model
         TabTheme Tab { get; };
 
         // A helper for retrieving the RequestedTheme out of the window property
-        Windows.UI.Xaml.ElementTheme RequestedTheme { get; };
+        Microsoft.UI.Xaml.ElementTheme RequestedTheme { get; };
         static Boolean IsSystemInDarkTheme();
 
     }

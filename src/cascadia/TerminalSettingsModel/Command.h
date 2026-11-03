@@ -61,11 +61,11 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
         static winrt::com_ptr<Command> FromSnippetJson(const Json::Value& json);
 
-        static void ExpandCommands(Windows::Foundation::Collections::IMap<winrt::hstring, Model::Command>& commands,
-                                   Windows::Foundation::Collections::IVectorView<Model::Profile> profiles,
-                                   Windows::Foundation::Collections::IVectorView<Model::ColorScheme> schemes);
+        static void ExpandCommands(winrt::Windows::Foundation::Collections::IMap<winrt::hstring, Model::Command>& commands,
+                                   winrt::Windows::Foundation::Collections::IVectorView<Model::Profile> profiles,
+                                   winrt::Windows::Foundation::Collections::IVectorView<Model::ColorScheme> schemes);
 
-        static std::vector<SettingsLoadWarnings> LayerJson(Windows::Foundation::Collections::IMap<winrt::hstring, Model::Command>& commands,
+        static std::vector<SettingsLoadWarnings> LayerJson(winrt::Windows::Foundation::Collections::IMap<winrt::hstring, Model::Command>& commands,
                                                            const Json::Value& json,
                                                            const OriginTag origin);
         Json::Value ToJson() const;
@@ -73,8 +73,8 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
         bool HasNestedCommands() const;
         bool IsNestedCommand() const noexcept;
-        Windows::Foundation::Collections::IMapView<winrt::hstring, Model::Command> NestedCommands() const;
-        void NestedCommands(const Windows::Foundation::Collections::IVectorView<Model::Command>& nested);
+        winrt::Windows::Foundation::Collections::IMapView<winrt::hstring, Model::Command> NestedCommands() const;
+        void NestedCommands(const winrt::Windows::Foundation::Collections::IVectorView<Model::Command>& nested);
 
         bool HasName() const noexcept;
         hstring Name() const noexcept;
@@ -91,8 +91,8 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
         void ResolveMediaResourcesWithBasePath(const winrt::hstring& basePath, const Model::MediaResourceResolver& resolver);
 
-        static Windows::Foundation::Collections::IVector<Model::Command> ParsePowerShellMenuComplete(winrt::hstring json, int32_t replaceLength);
-        static Windows::Foundation::Collections::IVector<Model::Command> HistoryToCommands(Windows::Foundation::Collections::IVector<winrt::hstring> history,
+        static winrt::Windows::Foundation::Collections::IVector<Model::Command> ParsePowerShellMenuComplete(winrt::hstring json, int32_t replaceLength);
+        static winrt::Windows::Foundation::Collections::IVector<Model::Command> HistoryToCommands(winrt::Windows::Foundation::Collections::IVector<winrt::hstring> history,
                                                                                            winrt::hstring currentCommandline,
                                                                                            bool directories,
                                                                                            hstring iconPath);
@@ -104,7 +104,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
     private:
         Json::Value _originalJson;
-        Windows::Foundation::Collections::IMap<winrt::hstring, Model::Command> _subcommands{ nullptr };
+        winrt::Windows::Foundation::Collections::IMap<winrt::hstring, Model::Command> _subcommands{ nullptr };
         std::optional<CommandNameOrResource> _name;
         std::wstring _ID;
         bool _IDWasGenerated{ false };
@@ -112,8 +112,8 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         bool _nestedCommand{ false };
 
         static std::vector<Model::Command> _expandCommand(Command* const expandable,
-                                                          Windows::Foundation::Collections::IVectorView<Model::Profile> profiles,
-                                                          Windows::Foundation::Collections::IVectorView<Model::ColorScheme> schemes);
+                                                          winrt::Windows::Foundation::Collections::IVectorView<Model::Profile> profiles,
+                                                          winrt::Windows::Foundation::Collections::IVectorView<Model::ColorScheme> schemes);
         friend class SettingsModelUnitTests::DeserializationTests;
         friend class SettingsModelUnitTests::CommandTests;
     };

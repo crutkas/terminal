@@ -5,19 +5,19 @@ import "ColorSchemesPageViewModel.idl";
 
 namespace Microsoft.Terminal.Settings.Editor
 {
-    [default_interface] runtimeclass Extensions : Windows.UI.Xaml.Controls.Page
+    [default_interface] runtimeclass Extensions : Microsoft.UI.Xaml.Controls.Page
     {
         Extensions();
         ExtensionsViewModel ViewModel { get; };
 
-        Windows.UI.Xaml.Thickness CalculateMargin(Boolean hidden);
+        Microsoft.UI.Xaml.Thickness CalculateMargin(Boolean hidden);
     }
 
-    [default_interface] runtimeclass ExtensionsViewModel : Windows.UI.Xaml.Data.INotifyPropertyChanged
+    [default_interface] runtimeclass ExtensionsViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         // Properties
         ExtensionPackageViewModel CurrentExtensionPackage;
-        Windows.UI.Xaml.DataTemplate CurrentExtensionPackageIdentifierTemplate { get; };
+        Microsoft.UI.Xaml.DataTemplate CurrentExtensionPackageIdentifierTemplate { get; };
         Boolean IsExtensionView { get; };
         Boolean NoExtensionPackages { get; };
         Boolean NoProfilesModified { get; };
@@ -37,7 +37,7 @@ namespace Microsoft.Terminal.Settings.Editor
         event Windows.Foundation.TypedEventHandler<Object, ColorSchemeViewModel> NavigateToColorSchemeRequested;
     }
 
-    [default_interface] runtimeclass ExtensionPackageViewModel : Windows.UI.Xaml.Data.INotifyPropertyChanged
+    [default_interface] runtimeclass ExtensionPackageViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         Microsoft.Terminal.Settings.Model.ExtensionPackage Package { get; };
         String DisplayName { get; };
@@ -48,7 +48,7 @@ namespace Microsoft.Terminal.Settings.Editor
         IVector<FragmentExtensionViewModel> FragmentExtensions { get; };
     }
 
-    [default_interface] runtimeclass FragmentExtensionViewModel : Windows.UI.Xaml.Data.INotifyPropertyChanged
+    [default_interface] runtimeclass FragmentExtensionViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         Microsoft.Terminal.Settings.Model.FragmentSettings Fragment { get; };
         IVectorView<FragmentProfileViewModel> ProfilesModified { get; };
@@ -56,7 +56,7 @@ namespace Microsoft.Terminal.Settings.Editor
         IVectorView<FragmentColorSchemeViewModel> ColorSchemesAdded { get; };
     }
 
-    [default_interface] runtimeclass FragmentProfileViewModel : Windows.UI.Xaml.Data.INotifyPropertyChanged
+    [default_interface] runtimeclass FragmentProfileViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         Microsoft.Terminal.Settings.Model.Profile Profile { get; };
         String SourceName { get; };
@@ -64,7 +64,7 @@ namespace Microsoft.Terminal.Settings.Editor
         String AccessibleName { get; };
     }
 
-    [default_interface] runtimeclass FragmentColorSchemeViewModel : Windows.UI.Xaml.Data.INotifyPropertyChanged
+    [default_interface] runtimeclass FragmentColorSchemeViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         ColorSchemeViewModel ColorSchemeVM { get; };
         String SourceName { get; };
@@ -72,12 +72,12 @@ namespace Microsoft.Terminal.Settings.Editor
         String AccessibleName { get; };
     }
 
-    [default_interface] runtimeclass ExtensionPackageTemplateSelector : Windows.UI.Xaml.Controls.DataTemplateSelector
+    [default_interface] runtimeclass ExtensionPackageTemplateSelector : Microsoft.UI.Xaml.Controls.DataTemplateSelector
     {
         ExtensionPackageTemplateSelector();
 
-        Windows.UI.Xaml.DataTemplate DefaultTemplate;
-        Windows.UI.Xaml.DataTemplate ComplexTemplate;
-        Windows.UI.Xaml.DataTemplate ComplexTemplateWithFontIcon;
+        Microsoft.UI.Xaml.DataTemplate DefaultTemplate;
+        Microsoft.UI.Xaml.DataTemplate ComplexTemplate;
+        Microsoft.UI.Xaml.DataTemplate ComplexTemplateWithFontIcon;
     }
 }

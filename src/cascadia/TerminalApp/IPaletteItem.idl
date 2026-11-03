@@ -12,17 +12,17 @@ namespace TerminalApp
         Tab,
     };
 
-    interface IPaletteItem requires Windows.UI.Xaml.Data.INotifyPropertyChanged
+    interface IPaletteItem requires Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         PaletteItemType Type { get; };
         String Name { get; };
         String Subtitle { get; };
         String KeyChordText { get; };
         String Icon { get; };
-        Windows.UI.Xaml.Controls.IconElement ResolvedIcon { get; };
+        Microsoft.UI.Xaml.Controls.IconElement ResolvedIcon { get; };
     }
 
-    runtimeclass TabPaletteItem : [default] IPaletteItem, Windows.UI.Xaml.Data.INotifyPropertyChanged
+    runtimeclass TabPaletteItem : [default] IPaletteItem, Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         TerminalTabStatus TabStatus{ get; };
     }

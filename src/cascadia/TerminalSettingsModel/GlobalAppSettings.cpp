@@ -14,7 +14,7 @@
 
 using namespace Microsoft::Terminal::Settings::Model;
 using namespace winrt::Microsoft::Terminal::Settings::Model::implementation;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace ::Microsoft::Console;
 using namespace winrt::Microsoft::UI::Xaml::Controls;
 
@@ -376,8 +376,8 @@ bool GlobalAppSettings::FixupsAppliedDuringLoad()
 winrt::Microsoft::Terminal::Settings::Model::Theme GlobalAppSettings::CurrentTheme(const Model::WindowSettings& window) noexcept
 {
     auto requestedTheme = Model::Theme::IsSystemInDarkTheme() ?
-                              winrt::Windows::UI::Xaml::ElementTheme::Dark :
-                              winrt::Windows::UI::Xaml::ElementTheme::Light;
+                              winrt::Microsoft::UI::Xaml::ElementTheme::Dark :
+                              winrt::Microsoft::UI::Xaml::ElementTheme::Light;
 
     const auto themePair = window ? window.Theme() : nullptr;
     if (!themePair)
@@ -387,13 +387,13 @@ winrt::Microsoft::Terminal::Settings::Model::Theme GlobalAppSettings::CurrentThe
 
     switch (requestedTheme)
     {
-    case winrt::Windows::UI::Xaml::ElementTheme::Light:
+    case winrt::Microsoft::UI::Xaml::ElementTheme::Light:
         return _themes.TryLookup(themePair.LightName());
 
-    case winrt::Windows::UI::Xaml::ElementTheme::Dark:
+    case winrt::Microsoft::UI::Xaml::ElementTheme::Dark:
         return _themes.TryLookup(themePair.DarkName());
 
-    case winrt::Windows::UI::Xaml::ElementTheme::Default:
+    case winrt::Microsoft::UI::Xaml::ElementTheme::Default:
     default:
         return nullptr;
     }

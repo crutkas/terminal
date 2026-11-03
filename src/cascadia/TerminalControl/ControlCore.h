@@ -66,9 +66,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     };
     struct CommandHistoryContext : CommandHistoryContextT<CommandHistoryContext>
     {
-        til::property<Windows::Foundation::Collections::IVector<winrt::hstring>> History;
+        til::property<winrt::Windows::Foundation::Collections::IVector<winrt::hstring>> History;
         til::property<winrt::hstring> CurrentCommandline;
-        til::property<Windows::Foundation::Collections::IVector<winrt::hstring>> QuickFixes;
+        til::property<winrt::Windows::Foundation::Collections::IVector<winrt::hstring>> QuickFixes;
 
         CommandHistoryContext(std::vector<winrt::hstring>&& history) :
             QuickFixes(winrt::single_threaded_vector<winrt::hstring>())
@@ -83,7 +83,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         ControlCore(Control::IControlSettings settings,
                     Control::IControlAppearance unfocusedAppearance,
                     TerminalConnection::ITerminalConnection connection,
-                    Windows::System::DispatcherQueue dispatcher = nullptr);
+                    winrt::Windows::System::DispatcherQueue dispatcher = nullptr);
         ~ControlCore();
 
         bool Initialize(const float actualWidth,
@@ -152,7 +152,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         void ClearHoveredCell();
         std::wstring GetHyperlink(const Core::Point position) const;
         winrt::hstring HoveredUriText() const;
-        Windows::Foundation::IReference<Core::Point> HoveredCell() const;
+        winrt::Windows::Foundation::IReference<Core::Point> HoveredCell() const;
 
         ::Microsoft::Console::Render::IRenderData* GetRenderData() const;
 
@@ -171,7 +171,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         const size_t TaskbarProgress() const noexcept;
 
         hstring Title();
-        Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() noexcept;
+        winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() noexcept;
         hstring WorkingDirectory() const;
 
         TerminalConnection::ConnectionState ConnectionState() const;
@@ -186,7 +186,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         bool BracketedPasteEnabled() const noexcept;
 
-        Windows::Foundation::Collections::IVector<Control::ScrollMark> ScrollMarks() const;
+        winrt::Windows::Foundation::Collections::IVector<Control::ScrollMark> ScrollMarks() const;
         void AddMark(const Control::ScrollMark& mark);
         void ClearMark();
         void ClearAllMarks();
@@ -250,7 +250,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         hstring ReadEntireBuffer() const;
         Control::CommandHistoryContext CommandHistory() const;
         bool QuickFixesAvailable() const noexcept;
-        void UpdateQuickFixes(const Windows::Foundation::Collections::IVector<hstring>& quickFixes);
+        void UpdateQuickFixes(const winrt::Windows::Foundation::Collections::IVector<hstring>& quickFixes);
 
         void AdjustOpacity(const float opacity, const bool relative);
 
@@ -365,7 +365,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         void _raiseReadOnlyWarning();
         void _updateAntiAliasingMode();
         void _connectionOutputHandler(winrt::array_view<const char16_t> str);
-        void _connectionStateChangedHandler(const TerminalConnection::ITerminalConnection&, const Windows::Foundation::IInspectable&);
+        void _connectionStateChangedHandler(const TerminalConnection::ITerminalConnection&, const winrt::Windows::Foundation::IInspectable&);
         void _updateHoveredCell(const std::optional<til::point> terminalPosition);
         void _refreshHoveredCell();
         void _setOpacity(const float opacity, const bool focused = true);
@@ -430,7 +430,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         IControlAppearance _unfocusedAppearance{ nullptr };
         Core::ICoreScheme _focusedColorSchemeOverride{ nullptr };
         til::point _contextMenuBufferPosition{ 0, 0 };
-        Windows::Foundation::Collections::IVector<hstring> _cachedQuickFixes{ nullptr };
+        winrt::Windows::Foundation::Collections::IVector<hstring> _cachedQuickFixes{ nullptr };
         ::Search _searcher;
         std::optional<interval_tree::IntervalTree<til::point, size_t>::interval> _lastHoveredInterval;
         std::optional<wchar_t> _leadingSurrogate;

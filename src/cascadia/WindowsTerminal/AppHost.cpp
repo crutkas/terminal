@@ -13,9 +13,9 @@
 #include "../types/inc/utils.hpp"
 
 using namespace winrt::Windows::UI;
-using namespace winrt::Windows::UI::Composition;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Hosting;
+using namespace winrt::Microsoft::UI::Composition;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Hosting;
 using namespace winrt::Windows::Foundation::Numerics;
 using namespace winrt::Microsoft::Terminal;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
@@ -190,6 +190,15 @@ void AppHost::Initialize()
     // You aren't allowed to do ANY XAML before this line!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
     _window->Initialize();
 
+    // Signals once XAML has produced a frame, so ShowWindow never reveals an unpainted window (GH#11561).
+    _firstFrameRenderedToken = winrt::Microsoft::UI::Xaml::Media::CompositionTarget::Rendered([ev = _firstFrameRendered](auto&&, auto&&) {
+        if (!ev.is_signaled())
+        {
+            WT_STARTUP_MARK("firstFrame");
+        }
+        ev.SetEvent();
+    });
+
     if (auto withWindow{ _windowLogic.try_as<IInitializeWithWindow>() })
     {
         // You aren't allowed to do anything with the TerminalPage before this line!!!!!!!
@@ -296,7 +305,9 @@ void AppHost::Initialize()
     // applications. This call into TerminalThemeHelpers will tell our
     // compositor to automatically complete animations that are scheduled
     // while the screen is off.
-    TerminalTrySetAutoCompleteAnimationsWhenOccluded(static_cast<::IUnknown*>(winrt::get_abi(_windowLogic.GetRoot())), true);
+    // TODO(winui3): TerminalTrySetAutoCompleteAnimationsWhenOccluded targets the
+    // system XAML compositor and can't accept a WinUI 3 element. Needs a WinUI 3
+    // equivalent before shipping as the default terminal.
 
     _window->SetSnapDimensionCallback([this](auto&& PH1, auto&& PH2) { return _windowLogic.CalcSnappedDimension(std::forward<decltype(PH1)>(PH1), std::forward<decltype(PH2)>(PH2)); });
 
@@ -358,7 +369,7 @@ winrt::Windows::Foundation::IAsyncOperation<winrt::guid> AppHost::GetVirtualDesk
         co_return _virtualDesktopId;
     }
 
-    const auto dispatcher = _windowLogic.GetRoot().Dispatcher();
+    const auto dispatcher = _windowLogic.GetRoot().DispatcherQueue();
     const auto hwnd = _window->GetHandle();
     const auto weakThis = weak_from_this();
     const auto desktopManager = getDesktopManager();
@@ -710,7 +721,7 @@ void AppHost::_resizeWindow(const HWND hwnd, til::size newSize)
 // - arg: the UIElement to use as the new Titlebar content.
 // Return Value:
 // - <none>
-void AppHost::_UpdateTitleBarContent(const winrt::Windows::Foundation::IInspectable&, const winrt::Windows::UI::Xaml::UIElement& arg)
+void AppHost::_UpdateTitleBarContent(const winrt::Windows::Foundation::IInspectable&, const winrt::Microsoft::UI::Xaml::UIElement& arg)
 {
     if (_useNonClientArea)
     {
@@ -814,7 +825,7 @@ void AppHost::_WindowMouseWheeled(const winrt::Windows::Foundation::Point coord,
     if (_windowLogic)
     {
         // Find all the elements that are underneath the mouse
-        auto elems = Xaml::Media::VisualTreeHelper::FindElementsInHostCoordinates(coord, _windowLogic.GetRoot());
+        auto elems = winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::FindElementsInHostCoordinates(coord, _windowLogic.GetRoot());
         for (const auto& e : elems)
         {
             // If that element has implemented IMouseWheelListener, call OnMouseWheel on that element.
@@ -954,13 +965,13 @@ void AppHost::_DisplayWindowId(const winrt::Windows::Foundation::IInspectable& /
     _windowLogic.IdentifyWindow();
 }
 
-static double _opacityFromBrush(const winrt::Windows::UI::Xaml::Media::Brush& brush)
+static double _opacityFromBrush(const winrt::Microsoft::UI::Xaml::Media::Brush& brush)
 {
-    if (auto acrylic = brush.try_as<winrt::Windows::UI::Xaml::Media::AcrylicBrush>())
+    if (auto acrylic = brush.try_as<winrt::Microsoft::UI::Xaml::Media::AcrylicBrush>())
     {
         return acrylic.TintOpacity();
     }
-    else if (auto solidColor = brush.try_as<winrt::Windows::UI::Xaml::Media::SolidColorBrush>())
+    else if (auto solidColor = brush.try_as<winrt::Microsoft::UI::Xaml::Media::SolidColorBrush>())
     {
         return solidColor.Opacity();
     }
@@ -971,11 +982,11 @@ static bool _isActuallyDarkTheme(const auto requestedTheme)
 {
     switch (requestedTheme)
     {
-    case winrt::Windows::UI::Xaml::ElementTheme::Light:
+    case winrt::Microsoft::UI::Xaml::ElementTheme::Light:
         return false;
-    case winrt::Windows::UI::Xaml::ElementTheme::Dark:
+    case winrt::Microsoft::UI::Xaml::ElementTheme::Dark:
         return true;
-    case winrt::Windows::UI::Xaml::ElementTheme::Default:
+    case winrt::Microsoft::UI::Xaml::ElementTheme::Default:
     default:
         return Theme::IsSystemInDarkTheme();
     }
@@ -1233,7 +1244,7 @@ void AppHost::_CloseRequested(const winrt::Windows::Foundation::IInspectable& /*
 }
 
 void AppHost::_PropertyChangedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
-                                      const winrt::Windows::UI::Xaml::Data::PropertyChangedEventArgs& e)
+                                      const winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& e)
 {
     if (e.PropertyName() == L"TitlebarBrush")
     {
@@ -1254,6 +1265,7 @@ safe_void_coroutine AppHost::_WindowInitializedHandler(const winrt::Windows::Fou
                                                        const winrt::Windows::Foundation::IInspectable& /*arg*/)
 {
     _isWindowInitialized = WindowInitializedState::Initializing;
+    WT_STARTUP_MARK("windowInitialized");
 
     // GH#11561: We're totally done being initialized. Resize the window to
     // match the initial settings, and then call ShowWindow to finally make us
@@ -1270,15 +1282,28 @@ safe_void_coroutine AppHost::_WindowInitializedHandler(const winrt::Windows::Fou
         nCmdShow = SW_MAXIMIZE;
     }
 
-    // Delay ShowWindow() until after XAML's initial layout pass is complete.
+    // Delay ShowWindow() until XAML has rendered its first frame. Waiting on the
+    // Rendered signal (instead of a Low-priority dispatcher hop, which queues
+    // behind all other startup work) shows the window as soon as it's painted.
+    // The timeout keeps us from staying hidden if no frame is ever produced.
     auto weakThis{ weak_from_this() };
-    co_await wil::resume_foreground(_windowLogic.GetRoot().Dispatcher(), winrt::Windows::UI::Core::CoreDispatcherPriority::Low);
+    const auto dispatcher = _windowLogic.GetRoot().DispatcherQueue();
+    if (!_firstFrameRendered.is_signaled())
+    {
+        co_await winrt::resume_on_signal(_firstFrameRendered.get(), std::chrono::milliseconds{ 500 });
+    }
+    co_await wil::resume_foreground(dispatcher, winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Normal);
     const auto strongThis = weakThis.lock();
     if (!strongThis || _window == nullptr)
     {
         co_return;
     }
+    if (_firstFrameRenderedToken)
+    {
+        winrt::Microsoft::UI::Xaml::Media::CompositionTarget::Rendered(std::exchange(_firstFrameRenderedToken, {}));
+    }
 
+    WT_STARTUP_MARK("showWindow");
     ShowWindow(_window->GetHandle(), nCmdShow);
 
     // If we didn't start the window hidden (in one way or another), then try to

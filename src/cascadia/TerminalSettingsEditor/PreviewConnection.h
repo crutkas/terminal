@@ -21,7 +21,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     public:
         PreviewConnection() noexcept;
 
-        void Initialize(const Windows::Foundation::Collections::ValueSet& settings) noexcept;
+        void Initialize(const winrt::Windows::Foundation::Collections::ValueSet& settings) noexcept;
         void Start();
         void WriteInput(const winrt::array_view<const char16_t> buffer);
         void Resize(uint32_t rows, uint32_t columns) noexcept;

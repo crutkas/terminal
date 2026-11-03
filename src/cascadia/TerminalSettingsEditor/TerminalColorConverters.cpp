@@ -11,24 +11,24 @@ using namespace winrt::Microsoft::Terminal::Settings::Model;
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
 
-    Windows::Foundation::IInspectable ColorToBrushConverter::Convert(Windows::Foundation::IInspectable const& value, Windows::UI::Xaml::Interop::TypeName const& /*targetType*/, Windows::Foundation::IInspectable const& /*parameter*/, hstring const& /*language*/)
+    winrt::Windows::Foundation::IInspectable ColorToBrushConverter::Convert(winrt::Windows::Foundation::IInspectable const& value, winrt::Windows::UI::Xaml::Interop::TypeName const& /*targetType*/, winrt::Windows::Foundation::IInspectable const& /*parameter*/, hstring const& /*language*/)
     {
-        const auto color = value.as<Windows::UI::Color>();
+        const auto color = value.as<winrt::Windows::UI::Color>();
         return Microsoft::Terminal::UI::Converters::ColorToBrush(color);
     }
 
-    Windows::Foundation::IInspectable ColorToBrushConverter::ConvertBack(Windows::Foundation::IInspectable const& /*value*/, Windows::UI::Xaml::Interop::TypeName const& /*targetType*/, Windows::Foundation::IInspectable const& /*parameter*/, hstring const& /*language*/)
+    winrt::Windows::Foundation::IInspectable ColorToBrushConverter::ConvertBack(winrt::Windows::Foundation::IInspectable const& /*value*/, winrt::Windows::UI::Xaml::Interop::TypeName const& /*targetType*/, winrt::Windows::Foundation::IInspectable const& /*parameter*/, hstring const& /*language*/)
     {
         throw hresult_not_implemented();
     }
 
-    Windows::Foundation::IInspectable ColorToStringConverter::Convert(Windows::Foundation::IInspectable const& value, Windows::UI::Xaml::Interop::TypeName const& /*targetType*/, Windows::Foundation::IInspectable const& /*parameter*/, hstring const& /*language*/)
+    winrt::Windows::Foundation::IInspectable ColorToStringConverter::Convert(winrt::Windows::Foundation::IInspectable const& value, winrt::Windows::UI::Xaml::Interop::TypeName const& /*targetType*/, winrt::Windows::Foundation::IInspectable const& /*parameter*/, hstring const& /*language*/)
     {
-        const auto color = value.as<Windows::UI::Color>();
+        const auto color = value.as<winrt::Windows::UI::Color>();
         return winrt::box_value(winrt::Microsoft::Terminal::Settings::ColorToHexString(color));
     }
 
-    Windows::Foundation::IInspectable ColorToStringConverter::ConvertBack(Windows::Foundation::IInspectable const& /*value*/, Windows::UI::Xaml::Interop::TypeName const& /*targetType*/, Windows::Foundation::IInspectable const& /*parameter*/, hstring const& /*language*/)
+    winrt::Windows::Foundation::IInspectable ColorToStringConverter::ConvertBack(winrt::Windows::Foundation::IInspectable const& /*value*/, winrt::Windows::UI::Xaml::Interop::TypeName const& /*targetType*/, winrt::Windows::Foundation::IInspectable const& /*parameter*/, hstring const& /*language*/)
     {
         throw hresult_not_implemented();
     }

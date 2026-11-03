@@ -2019,6 +2019,54 @@ void StateMachine::ProcessString(const std::wstring_view string)
 
         do
         {
+            // Fast path for CSI parameter digits and ';' (e.g. SGR-heavy output):
+            // accumulate in a register instead of dispatching every character.
+            if (_state == VTStates::CsiParam && !_parameterLimitOverflowed && !_parameters.empty() && !_trace.IsEnabled())
+            {
+                VTInt value = 0;
+                auto pending = false;
+                while (i < string.size())
+                {
+                    const auto wch = til::at(string, i);
+                    if (_isNumericParamValue(wch))
+                    {
+                        if (!pending)
+                        {
+                            value = _parameters.back().value_or(0);
+                            pending = true;
+                        }
+                        _AccumulateTo(wch, value);
+                    }
+                    else if (_isParameterDelimiter(wch))
+                    {
+                        if (pending)
+                        {
+                            _parameters.back() = value;
+                            pending = false;
+                        }
+                        _ActionParam(wch);
+                    }
+                    else
+                    {
+                        break;
+                    }
+                    _runSize++;
+                    ++i;
+                    if (_parameterLimitOverflowed)
+                    {
+                        break;
+                    }
+                }
+                if (pending)
+                {
+                    _parameters.back() = value;
+                }
+                if (i >= string.size() || _parameterLimitOverflowed)
+                {
+                    continue;
+                }
+            }
+
             _runSize++;
             _processingLastCharacter = i + 1 >= string.size();
             // If we're processing characters individually, send it to the state machine.

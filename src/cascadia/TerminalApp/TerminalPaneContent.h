@@ -37,10 +37,10 @@ namespace winrt::TerminalApp::implementation
                             const std::shared_ptr<TerminalSettingsCache>& cache,
                             const winrt::Microsoft::Terminal::Control::TermControl& control);
 
-        winrt::Windows::UI::Xaml::FrameworkElement GetRoot();
+        winrt::Microsoft::UI::Xaml::FrameworkElement GetRoot();
         winrt::Microsoft::Terminal::Control::TermControl GetTermControl();
         winrt::Windows::Foundation::Size MinimumSize();
-        void Focus(winrt::Windows::UI::Xaml::FocusState reason = winrt::Windows::UI::Xaml::FocusState::Programmatic);
+        void Focus(winrt::Microsoft::UI::Xaml::FocusState reason = winrt::Microsoft::UI::Xaml::FocusState::Programmatic);
         void Close();
 
         winrt::Microsoft::Terminal::Settings::Model::INewContentArgs GetNewTerminalArgs(BuildStartupKind kind) const;
@@ -60,11 +60,11 @@ namespace winrt::TerminalApp::implementation
         uint64_t TaskbarProgress() { return _control.TaskbarProgress(); }
         bool ReadOnly() { return _control.ReadOnly(); }
         winrt::hstring Icon() const;
-        Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() const noexcept;
-        winrt::Windows::UI::Xaml::Media::Brush BackgroundBrush();
+        winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() const noexcept;
+        winrt::Microsoft::UI::Xaml::Media::Brush BackgroundBrush();
 
         float SnapDownToGrid(const TerminalApp::PaneSnapDirection direction, const float sizeToSnap);
-        Windows::Foundation::Size GridUnitSize();
+        winrt::Windows::Foundation::Size GridUnitSize();
 
         til::typed_event<TerminalApp::TerminalPaneContent, winrt::Windows::Foundation::IInspectable> RestartTerminalRequested;
 

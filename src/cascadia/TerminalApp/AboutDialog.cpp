@@ -19,8 +19,8 @@ using namespace std::chrono_literals;
 
 namespace winrt
 {
-    namespace WUX = Windows::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
+    namespace WUX = Microsoft::UI::Xaml;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
 }
 
 namespace winrt::TerminalApp::implementation
@@ -41,7 +41,7 @@ namespace winrt::TerminalApp::implementation
         return CascadiaSettings::ApplicationVersion();
     }
 
-    void AboutDialog::_SendFeedbackOnClick(const IInspectable& /*sender*/, const Windows::UI::Xaml::Controls::ContentDialogButtonClickEventArgs& /*eventArgs*/)
+    void AboutDialog::_SendFeedbackOnClick(const IInspectable& /*sender*/, const Microsoft::UI::Xaml::Controls::ContentDialogButtonClickEventArgs& /*eventArgs*/)
     {
 #if defined(WT_BRANDING_RELEASE)
         ShellExecute(nullptr, nullptr, L"https://go.microsoft.com/fwlink/?linkid=2125419", nullptr, nullptr, SW_SHOW);
@@ -50,7 +50,7 @@ namespace winrt::TerminalApp::implementation
 #endif
     }
 
-    void AboutDialog::_ThirdPartyNoticesOnClick(const IInspectable& /*sender*/, const Windows::UI::Xaml::RoutedEventArgs& /*eventArgs*/)
+    void AboutDialog::_ThirdPartyNoticesOnClick(const IInspectable& /*sender*/, const Microsoft::UI::Xaml::RoutedEventArgs& /*eventArgs*/)
     {
         std::filesystem::path currentPath{ wil::GetModuleFileNameW<std::wstring>(nullptr) };
         currentPath.replace_filename(L"NOTICE.html");
@@ -72,7 +72,7 @@ namespace winrt::TerminalApp::implementation
             co_return;
         }
 
-        co_await wil::resume_foreground(strongThis->Dispatcher());
+        co_await wil::resume_foreground(strongThis->DispatcherQueue());
         UpdatesAvailable(false);
         CheckingForUpdates(true);
 
@@ -82,7 +82,7 @@ namespace winrt::TerminalApp::implementation
             // **DEV BRANDING**: Always sleep for three seconds and then report that
             // there is an update available. This lets us test the system.
             co_await winrt::resume_after(std::chrono::seconds{ 3 });
-            co_await wil::resume_foreground(strongThis->Dispatcher());
+            co_await wil::resume_foreground(strongThis->DispatcherQueue());
             UpdatesAvailable(true);
 #else // release build, likely has a store context
             bool packageManagerAnswered{ false };
@@ -97,7 +97,7 @@ namespace winrt::TerminalApp::implementation
                     {
                         using winrt::Windows::ApplicationModel::PackageUpdateAvailability;
                         auto availabilityResult = co_await lookedUpPackage.CheckUpdateAvailabilityAsync();
-                        co_await wil::resume_foreground(strongThis->Dispatcher());
+                        co_await wil::resume_foreground(strongThis->DispatcherQueue());
                         auto availability = availabilityResult.Availability();
                         switch (availability)
                         {
@@ -125,7 +125,7 @@ namespace winrt::TerminalApp::implementation
                 if (auto storeContext{ winrt::Windows::Services::Store::StoreContext::GetDefault() })
                 {
                     const auto updates = co_await storeContext.GetAppAndOptionalStorePackageUpdatesAsync();
-                    co_await wil::resume_foreground(strongThis->Dispatcher());
+                    co_await wil::resume_foreground(strongThis->DispatcherQueue());
                     if (updates)
                     {
                         const auto numUpdates = updates.Size();
@@ -143,7 +143,7 @@ namespace winrt::TerminalApp::implementation
             // do nothing on failure
         }
 
-        co_await wil::resume_foreground(strongThis->Dispatcher());
+        co_await wil::resume_foreground(strongThis->DispatcherQueue());
         CheckingForUpdates(false);
     }
 }

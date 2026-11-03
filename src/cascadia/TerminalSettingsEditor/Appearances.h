@@ -73,8 +73,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             winrt::hstring proportionalFontFaces;
             bool hasPowerlineCharacters = false;
 
-            std::array<Windows::Foundation::Collections::IObservableVector<Editor::FontKeyValuePair>, 2> fontSettingsUsed;
-            std::array<std::vector<Windows::UI::Xaml::Controls::MenuFlyoutItemBase>, 2> fontSettingsUnused;
+            std::array<winrt::Windows::Foundation::Collections::IObservableVector<Editor::FontKeyValuePair>, 2> fontSettingsUsed;
+            std::array<std::vector<Microsoft::UI::Xaml::Controls::MenuFlyoutItemBase>, 2> fontSettingsUnused;
         };
 
         AppearanceViewModel(const Model::AppearanceConfig& appearance);
@@ -82,7 +82,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // IInheritableViewModel
         bool HasSetting(const hstring& name);
         void ClearSetting(const hstring& name);
-        Windows::Foundation::IInspectable SettingOverrideSource(const hstring& name);
+        winrt::Windows::Foundation::IInspectable SettingOverrideSource(const hstring& name);
 
         winrt::hstring FontFace() const;
         void FontFace(const winrt::hstring& value);
@@ -109,12 +109,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::hstring ProportionalFontFaces();
         bool HasPowerlineCharacters();
 
-        Windows::Foundation::Collections::IObservableVector<Editor::FontKeyValuePair> FontAxes();
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::FontKeyValuePair> FontAxes();
         bool HasFontAxes() const;
         void ClearFontAxes();
         Model::FontConfig FontAxesOverrideSource() const;
 
-        Windows::Foundation::Collections::IObservableVector<Editor::FontKeyValuePair> FontFeatures();
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::FontKeyValuePair> FontFeatures();
         bool HasFontFeatures() const;
         void ClearFontFeatures();
         Model::FontConfig FontFeaturesOverrideSource() const;
@@ -136,10 +136,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Editor::ColorSchemeViewModel CurrentColorScheme() const;
         void CurrentColorScheme(const Editor::ColorSchemeViewModel& val);
 
-        Windows::UI::Color ForegroundPreview() const;
-        Windows::UI::Color BackgroundPreview() const;
-        Windows::UI::Color SelectionBackgroundPreview() const;
-        Windows::UI::Color CursorColorPreview() const;
+        winrt::Windows::UI::Color ForegroundPreview() const;
+        winrt::Windows::UI::Color BackgroundPreview() const;
+        winrt::Windows::UI::Color SelectionBackgroundPreview() const;
+        winrt::Windows::UI::Color CursorColorPreview() const;
 
         hstring ForegroundAccessibleName() const;
         hstring BackgroundAccessibleName() const;
@@ -192,7 +192,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 #undef APPEARANCE_GEN_PROJECTED
 #undef APPEARANCE_GEN_CUSTOM
 
-        WINRT_OBSERVABLE_PROPERTY(Windows::Foundation::Collections::IObservableVector<Editor::ColorSchemeViewModel>, SchemesList, _propertyChangedHandlers, nullptr);
+        WINRT_OBSERVABLE_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<Editor::ColorSchemeViewModel>, SchemesList, _propertyChangedHandlers, nullptr);
 
     private:
         void _invalidateFontFaceDependents() { _fontFaceDependents.reset(); }
@@ -200,11 +200,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         static std::pair<std::vector<Editor::FontKeyValuePair>::const_iterator, bool> _fontSettingSortedByKeyInsertPosition(const std::vector<Editor::FontKeyValuePair>& vec, uint32_t key);
         void _generateFontAxes(IDWriteFontFace* fontFace, const wchar_t* localeName, std::vector<Editor::FontKeyValuePair>& list);
         void _generateFontFeatures(IDWriteFontFace* fontFace, std::vector<Editor::FontKeyValuePair>& list);
-        Windows::UI::Xaml::Controls::MenuFlyoutItemBase _createFontSettingMenuItem(const Editor::FontKeyValuePair& kv);
+        Microsoft::UI::Xaml::Controls::MenuFlyoutItemBase _createFontSettingMenuItem(const Editor::FontKeyValuePair& kv);
         void _notifyChangesForFontSettings();
         void _notifyChangesForFontSettingsReactive(FontSettingIndex fontSettingsIndex);
         void _deleteAllFontKeyValuePairs(FontSettingIndex index);
-        void _addMenuFlyoutItemToUnused(FontSettingIndex index, Windows::UI::Xaml::Controls::MenuFlyoutItemBase item);
+        void _addMenuFlyoutItemToUnused(FontSettingIndex index, Microsoft::UI::Xaml::Controls::MenuFlyoutItemBase item);
 
         double _parseCellSizeValue(const hstring& val) const;
 
@@ -224,51 +224,51 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Editor::IHostedInWindow WindowRoot() const noexcept { return _WeakWindowRoot.get(); }
         void WindowRoot(const Editor::IHostedInWindow& value) noexcept { _WeakWindowRoot = value; }
 
-        Windows::Foundation::Collections::IObservableVector<Editor::Font> FilteredFontList();
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> FilteredFontList();
         bool ShowAllFonts() const noexcept;
         void ShowAllFonts(bool value);
 
-        void FontFaceBox_GotFocus(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& e);
-        void FontFaceBox_LostFocus(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& e);
-        void FontFaceBox_QuerySubmitted(const winrt::Windows::UI::Xaml::Controls::AutoSuggestBox&, const winrt::Windows::UI::Xaml::Controls::AutoSuggestBoxQuerySubmittedEventArgs&);
-        void FontFaceBox_TextChanged(const winrt::Windows::UI::Xaml::Controls::AutoSuggestBox&, const winrt::Windows::UI::Xaml::Controls::AutoSuggestBoxTextChangedEventArgs&);
-        void DeleteFontKeyValuePair_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& e);
-        safe_void_coroutine BackgroundImage_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& e);
-        void BIAlignment_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& e);
+        void FontFaceBox_GotFocus(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void FontFaceBox_LostFocus(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void FontFaceBox_QuerySubmitted(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox&, const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBoxQuerySubmittedEventArgs&);
+        void FontFaceBox_TextChanged(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox&, const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBoxTextChangedEventArgs&);
+        void DeleteFontKeyValuePair_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
+        safe_void_coroutine BackgroundImage_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void BIAlignment_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
 
         // manually bind FontWeight
-        Windows::Foundation::IInspectable CurrentFontWeight() const;
-        void CurrentFontWeight(const Windows::Foundation::IInspectable& enumEntry);
+        winrt::Windows::Foundation::IInspectable CurrentFontWeight() const;
+        void CurrentFontWeight(const winrt::Windows::Foundation::IInspectable& enumEntry);
         bool IsCustomFontWeight();
 
         til::property_changed_event PropertyChanged;
-        winrt::Windows::UI::Xaml::FrameworkElement::Loaded_revoker _loadedRevoker;
+        winrt::Microsoft::UI::Xaml::FrameworkElement::Loaded_revoker _loadedRevoker;
 
-        WINRT_PROPERTY(Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::EnumEntry>, FontWeightList);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::EnumEntry>, FontWeightList);
 
         GETSET_BINDABLE_ENUM_SETTING(CursorShape, Microsoft::Terminal::Core::CursorStyle, Appearance().CursorShape);
         GETSET_BINDABLE_ENUM_SETTING(AdjustIndistinguishableColors, Microsoft::Terminal::Core::AdjustTextMode, Appearance().AdjustIndistinguishableColors);
 
         DEPENDENCY_PROPERTY(Editor::AppearanceViewModel, Appearance);
         WINRT_PROPERTY(Editor::ProfileViewModel, SourceProfile, nullptr);
-        GETSET_BINDABLE_ENUM_SETTING(BackgroundImageStretchMode, Windows::UI::Xaml::Media::Stretch, Appearance().BackgroundImageStretchMode);
+        GETSET_BINDABLE_ENUM_SETTING(BackgroundImageStretchMode, Microsoft::UI::Xaml::Media::Stretch, Appearance().BackgroundImageStretchMode);
 
         GETSET_BINDABLE_ENUM_SETTING(IntenseTextStyle, Microsoft::Terminal::Settings::Model::IntenseStyle, Appearance().IntenseTextStyle);
 
     private:
         winrt::weak_ref<Editor::IHostedInWindow> _WeakWindowRoot{ nullptr };
-        Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _ViewModelChangedRevoker;
-        std::array<Windows::UI::Xaml::Controls::Primitives::ToggleButton, 9> _BIAlignmentButtons;
-        Windows::Foundation::Collections::IMap<uint16_t, Microsoft::Terminal::Settings::Editor::EnumEntry> _FontWeightMap;
+        Microsoft::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _ViewModelChangedRevoker;
+        std::array<Microsoft::UI::Xaml::Controls::Primitives::ToggleButton, 9> _BIAlignmentButtons;
+        winrt::Windows::Foundation::Collections::IMap<uint16_t, Microsoft::Terminal::Settings::Editor::EnumEntry> _FontWeightMap;
         Editor::EnumEntry _CustomFontWeight{ nullptr };
-        Windows::Foundation::Collections::IObservableVector<Editor::Font> _filteredFonts;
-        Windows::Foundation::Collections::IObservableVector<winrt::hstring> _FontAxesNames;
-        Windows::Foundation::Collections::IObservableVector<winrt::hstring> _FontFeaturesNames;
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> _filteredFonts;
+        winrt::Windows::Foundation::Collections::IObservableVector<winrt::hstring> _FontAxesNames;
+        winrt::Windows::Foundation::Collections::IObservableVector<winrt::hstring> _FontFeaturesNames;
         std::wstring _fontNameFilter;
         bool _fontFaceBoxHasUserInput = false;
         bool _ShowAllFonts = false;
 
-        static void _ViewModelChanged(const Windows::UI::Xaml::DependencyObject& d, const Windows::UI::Xaml::DependencyPropertyChangedEventArgs& e);
+        static void _ViewModelChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
 
         void _updateFontName(winrt::hstring fontSpec);
         void _updateFontNameFilter(std::wstring_view filter);

@@ -15,11 +15,11 @@
 #include "MatchProfilesEntryViewModel.g.cpp"
 #include "RemainingProfilesEntryViewModel.g.cpp"
 
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
-using namespace winrt::Windows::UI::Xaml::Data;
+using namespace winrt::Microsoft::UI::Xaml::Data;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
@@ -153,7 +153,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         });
     }
 
-    void NewTabMenuViewModel::_FolderPropertyChanged(const IInspectable& /*sender*/, const Windows::UI::Xaml::Data::PropertyChangedEventArgs& args)
+    void NewTabMenuViewModel::_FolderPropertyChanged(const IInspectable& /*sender*/, const Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args)
     {
         const auto viewModelProperty{ args.PropertyName() };
         if (viewModelProperty == L"Name")
@@ -221,7 +221,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    Windows::UI::Xaml::Controls::IconElement NewTabMenuViewModel::CurrentFolderIconPreview() const
+    Microsoft::UI::Xaml::Controls::IconElement NewTabMenuViewModel::CurrentFolderIconPreview() const
     {
         if (!_CurrentFolder)
         {
@@ -275,7 +275,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return icon.empty() || icon == IconPicker::HideIconValue;
     }
 
-    Windows::Foundation::Collections::IObservableVector<Editor::NewTabMenuEntryViewModel> NewTabMenuViewModel::CurrentView() const
+    winrt::Windows::Foundation::Collections::IObservableVector<Editor::NewTabMenuEntryViewModel> NewTabMenuViewModel::CurrentView() const
     {
         if (!_CurrentFolder)
         {
@@ -394,7 +394,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void NewTabMenuViewModel::RequestMoveEntriesToFolder(const Windows::Foundation::Collections::IVector<Editor::NewTabMenuEntryViewModel>& entries, const Editor::FolderEntryViewModel& destinationFolder)
+    void NewTabMenuViewModel::RequestMoveEntriesToFolder(const winrt::Windows::Foundation::Collections::IVector<Editor::NewTabMenuEntryViewModel>& entries, const Editor::FolderEntryViewModel& destinationFolder)
     {
         auto destination{ destinationFolder == nullptr ? _rootEntries : destinationFolder.Entries() };
         for (auto&& e : entries)
@@ -517,7 +517,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return single_threaded_observable_vector<Editor::FolderEntryViewModel>(std::move(flatList));
     }
 
-    void NewTabMenuViewModel::_FolderTreeFlatListImpl(const Windows::Foundation::Collections::IVector<Editor::NewTabMenuEntryViewModel>& entriesToAdd, std::vector<Editor::FolderEntryViewModel>& flatList)
+    void NewTabMenuViewModel::_FolderTreeFlatListImpl(const winrt::Windows::Foundation::Collections::IVector<Editor::NewTabMenuEntryViewModel>& entriesToAdd, std::vector<Editor::FolderEntryViewModel>& flatList)
     {
         for (const auto& entry : entriesToAdd)
         {

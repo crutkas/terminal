@@ -4,7 +4,8 @@
 #include "pch.h"
 #include "WindowEmperor.h"
 
-#include <CoreWindow.h>
+#include <DispatcherQueue.h>
+#pragma comment(lib, "CoreMessaging.lib") // CreateDispatcherQueueController
 #include <ScopedResourceLoader.h>
 #include <WtExeUtils.h>
 #include <til/hash.h>
@@ -266,34 +267,14 @@ void WindowEmperor::CreateNewWindow(winrt::TerminalApp::WindowRequestedArgs args
         args.Id(newId + 1);
     }
 
+    WT_STARTUP_MARK("createWindow");
     auto host = std::make_shared<AppHost>(this, _app.Logic(), std::move(args));
+    WT_STARTUP_MARK("hostConstructed");
     host->Initialize();
+    WT_STARTUP_MARK("hostInitialized");
     _handoffTimeoutTimer.Stop();
     _windowCount += 1;
     _windows.emplace_back(std::move(host));
-
-    if (_windowCount == 1)
-    {
-        // The first CoreWindow is created implicitly by XAML and parented to the
-        // first XAML island. We parent it to our initial window for 2 reasons:
-        // * On Windows 10 the CoreWindow will show up as a visible window on the taskbar
-        //   due to a WinUI bug, and this will hide it, because our initial window is hidden.
-        // * When we DestroyWindow() the island it will destroy the CoreWindow,
-        //   and it's not possible to recreate it. That's also a WinUI bug.
-        //
-        // Note that this must be done after the first window (= first island) is created.
-        if (const auto coreWindow = winrt::Windows::UI::Core::CoreWindow::GetForCurrentThread())
-        {
-            if (const auto interop = coreWindow.try_as<ICoreWindowInterop>())
-            {
-                HWND coreHandle = nullptr;
-                if (SUCCEEDED(interop->get_WindowHandle(&coreHandle)) && coreHandle)
-                {
-                    SetParent(coreHandle, _window.get());
-                }
-            }
-        }
-    }
 }
 
 // Public entry point used by in-process callers (e.g. AppHost reacting to a
@@ -544,6 +525,8 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
         __assume(false);
     }
 
+    WT_STARTUP_MARK("mutexAcquired");
+
     // !! LOAD BEARING !!
     // This prevents loader lock contention with some versions of the nvidia
     // driver, which calls SHGetKnownFolderPath triggering a delay load while
@@ -553,8 +536,21 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
         SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &localAppDataFolder);
     }
 
+    if (!winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread())
+    {
+        _winAppSdkDispatcherQueueController = winrt::Microsoft::UI::Dispatching::DispatcherQueueController::CreateOnCurrentThread();
+    }
+    if (!winrt::Windows::System::DispatcherQueue::GetForCurrentThread())
+    {
+        const DispatcherQueueOptions options{ sizeof(DispatcherQueueOptions), DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE };
+        winrt::check_hresult(CreateDispatcherQueueController(options, reinterpret_cast<PDISPATCHERQUEUECONTROLLER*>(winrt::put_abi(_systemDispatcherQueueController))));
+    }
+
+    WT_STARTUP_MARK("dispatcherQueues");
     _app = winrt::TerminalApp::App{};
+    WT_STARTUP_MARK("appConstructed");
     _app.Logic().ReloadSettings();
+    WT_STARTUP_MARK("settingsLoaded");
 
     _createMessageWindow(windowClassName.c_str());
     _setupGlobalHotkeys();
@@ -708,6 +704,13 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
         if (IslandWindow::IsCursorHidden())
         {
             IslandWindow::ShowCursorMaybe(msg.message);
+        }
+
+        // WinUI 3 islands: lets the content (accelerators, access keys, focus
+        // navigation) see the message first. TRUE means it was consumed.
+        if (ContentPreTranslateMessage(&msg))
+        {
+            continue;
         }
 
         TranslateMessage(&msg);

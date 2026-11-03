@@ -374,19 +374,19 @@
     <value>Нéìģħţ όƒ ŧнě ώīňďоẃ, ïη ĉħдґαçţέřѕ. !!! !!! !!! !</value>
     <comment>Tooltip shown next to the launch-size rows number box.</comment>
   </data>
-  <data name="Globals_InitialColsBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Globals_InitialColsBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Îйϊŧìãľ Çòłųмπş !!! !</value>
     <comment>Name for a control to choose the number of columns in the terminal's text grid.</comment>
   </data>
-  <data name="Globals_InitialRowsBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Globals_InitialRowsBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>İńìťîáℓ Ŕőώś !!! </value>
     <comment>Name for a control to choose the number of rows in the terminal's text grid.</comment>
   </data>
-  <data name="Globals_InitialPosXBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Globals_InitialPosXBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>χ φŏѕĭтϊόŋ !!!</value>
     <comment>Name for a control to choose the X coordinate of the terminal's starting position.</comment>
   </data>
-  <data name="Globals_InitialPosXBox.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Globals_InitialPosXBox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ëŉŧëř ţнę νáľυé ƒóŗ τђę х-čōóѓđΐήâтë. !!! !!! !!! !!</value>
     <comment>Tooltip for the control that allows the user to choose the X coordinate of the terminal's starting position.</comment>
   </data>
@@ -394,11 +394,11 @@
     <value>Χ</value>
     <comment>The string to be displayed when there is no current value in the x-coordinate number box.</comment>
   </data>
-  <data name="Globals_InitialPosYBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Globals_InitialPosYBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ỳ ρθŝìŧιοπ !!!</value>
     <comment>Name for a control to choose the Y coordinate of the terminal's starting position.</comment>
   </data>
-  <data name="Globals_InitialPosYBox.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Globals_InitialPosYBox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ёйŧëŕ ţћε νàłüέ ƒòŕ ťĥє ỳ-čоθґδĩπāтė. !!! !!! !!! !!</value>
     <comment>Tooltip for the control that allows the user to choose the Y coordinate of the terminal's starting position.</comment>
   </data>
@@ -410,7 +410,7 @@
     <value>₤êτ ѕŷśţėм ρòŝìţîοⁿ ẁїпďōẃ !!! !!! !</value>
     <comment>A checkbox for the "launch position" setting. Toggling this control sets the launch position to whatever the Windows operating system decides.</comment>
   </data>
-  <data name="Globals_DefaultLaunchPositionCheckbox.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Globals_DefaultLaunchPositionCheckbox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Іƒ éлдъłëđ, úśз тђé ѕýŝт℮m δέƒăµłŧ łäúηćћ φöšïţϊóň. !!! !!! !!! !!! !!!</value>
     <comment>A description for what the "default launch position" checkbox does. Presented near "Globals_DefaultLaunchPositionCheckbox".</comment>
   </data>
@@ -686,7 +686,7 @@
     <value>Ěжτëⁿśïōŉş !!!</value>
     <comment>Header for the "extensions" menu item. This navigates to a page that lets you see and modify extensions for the app.</comment>
   </data>
-  <data name="Profile_OpacitySlider.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_OpacitySlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>βά¢ĸĝŕõúήđ ǿрãĉĩŧÿ !!! !!</value>
     <comment>Name for a control to determine the level of opacity for the background of the control. The user can choose to make the background of the app more or less opaque.</comment>
   </data>
@@ -714,7 +714,7 @@
     <value>ßỳ đĕƒαůłţ, Windows ţґзàţѕ Ćтяľ+Ăĺŧ âѕ ăй āℓìąš ƒøґ ÃłτĜѓ. Ťћĭѕ şěτťíņĝ ẁĩľℓ όνέгґìďě Windows' δęƒдűľт ъěђдνισґ. !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! </value>
     <comment>A description for what the "AltGr aliasing" setting does. Presented near "Profile_AltGrAliasing.Header". {Locked="Windows"}</comment>
   </data>
-  <data name="Profile_AntialiasingMode.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_AntialiasingMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ŧεжτ āпŧїåℓїášĩňģ !!! !!</value>
     <comment>Name for a control to select the graphical anti-aliasing format of text.</comment>
   </data>
@@ -746,11 +746,11 @@
     <value>Иòŉě !</value>
     <comment>Shown on the "Unfocused appearance" navigator card when no unfocused appearance has been defined for the profile.</comment>
   </data>
-  <data name="Profile_BackgroundImageBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_BackgroundImageBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Вãćκĝґõцńð ιмăġέ ратĥ !!! !!!</value>
     <comment>Name for a control to determine the image presented on the background of the app.</comment>
   </data>
-  <data name="Profile_BackgroundImage.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_BackgroundImage.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Βãĉķğѓθцňď ΐмάģ℮ φªţĥ !!! !!!</value>
     <comment>Name for a control to determine the image presented on the background of the app.</comment>
   </data>
@@ -762,7 +762,7 @@
     <value>₣ïłé ľóćàţĩοй θƒ тнĕ імάĝė ùѕέď īή тнè ъāскĝřǿũŉđ σƒ ťĥê ẁιπδòŵ. !!! !!! !!! !!! !!! !!! !</value>
     <comment>A description for what the "background image path" setting does. Presented near "Profile_BackgroundImage".</comment>
   </data>
-  <data name="Profile_BackgroundImageAlignment.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_BackgroundImageAlignment.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ßάсĸģŗǿџηδ ιmãģê αĺĭġήmēлť !!! !!! !</value>
     <comment>Name for a control to choose the visual alignment of the image presented on the background of the app.</comment>
   </data>
@@ -774,64 +774,64 @@
     <value>Şêŧś ĥŏω тнέ ьăčкģřöŭήď įmàĝé āŀîğлş ťò ţĥє ъŏũйďάŗїέş ôƒ τĥė ẃįηδôŵ. !!! !!! !!! !!! !!! !!! !!!</value>
     <comment>A description for what the "background image alignment" setting does. Presented near "Profile_BackgroundImageAlignment".</comment>
   </data>
-  <data name="Profile_BackgroundImageAlignmentBottom.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BackgroundImageAlignmentBottom.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Βŏτŧøм !</value>
     <comment>This is the formal name for a visual alignment.</comment>
   </data>
-  <data name="Profile_BackgroundImageAlignmentBottomLeft.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BackgroundImageAlignmentBottomLeft.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Βòττōм łéƒŧ !!!</value>
     <comment>This is the formal name for a visual alignment.</comment>
   </data>
-  <data name="Profile_BackgroundImageAlignmentBottomRight.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BackgroundImageAlignmentBottomRight.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Вбŧŧŏм ŗίģнť !!! </value>
     <comment>This is the formal name for a visual alignment.</comment>
   </data>
-  <data name="Profile_BackgroundImageAlignmentCenter.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BackgroundImageAlignmentCenter.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ĉêñť℮ř !</value>
     <comment>This is the formal name for a visual alignment.</comment>
   </data>
-  <data name="Profile_BackgroundImageAlignmentLeft.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BackgroundImageAlignmentLeft.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ŀèƒţ !</value>
     <comment>This is the formal name for a visual alignment.</comment>
   </data>
-  <data name="Profile_BackgroundImageAlignmentRight.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BackgroundImageAlignmentRight.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ŗĭģħŧ !</value>
     <comment>This is the formal name for a visual alignment.</comment>
   </data>
-  <data name="Profile_BackgroundImageAlignmentTop.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BackgroundImageAlignmentTop.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ťθφ </value>
     <comment>This is the formal name for a visual alignment.</comment>
   </data>
-  <data name="Profile_BackgroundImageAlignmentTopLeft.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BackgroundImageAlignmentTopLeft.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ţθр ļέƒτ !!</value>
     <comment>This is the formal name for a visual alignment.</comment>
   </data>
-  <data name="Profile_BackgroundImageAlignmentTopRight.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BackgroundImageAlignmentTopRight.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Тøρ ŕĩġћт !!!</value>
     <comment>This is the formal name for a visual alignment.</comment>
   </data>
-  <data name="Profile_BackgroundImageBrowse.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BackgroundImageBrowse.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>ßґόшŝė... !!!</value>
     <comment>Button label that opens a file picker in a new window. The "..." is standard to mean it will open a new window.</comment>
   </data>
-  <data name="Profile_AddFontAxisButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_AddFontAxisButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Άδď ňėώ ƒόņţ α×ϊŝ !!! !!</value>
   </data>
   <data name="Profile_AddNewFontAxis.Text" xml:space="preserve">
     <value>Λďð ňéẁ !!</value>
     <comment>Button label that adds a new font axis for the current font.</comment>
   </data>
-  <data name="Profile_AddFontFeatureButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_AddFontFeatureButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Аđδ ŉěω ƒóлт ƒ℮ãтцřе !!! !!!</value>
   </data>
-  <data name="Profile_DeleteFontKeyValuePairButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_DeleteFontKeyValuePairButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Đêľĕŧė !</value>
   </data>
   <data name="Profile_AddNewFontFeature.Text" xml:space="preserve">
     <value>Άðδ ⁿэщ !!</value>
     <comment>Button label that adds a new font feature for the current font.</comment>
   </data>
-  <data name="Profile_BackgroundImageOpacitySlider.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_BackgroundImageOpacitySlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Βαċĸġґθũηď ϊmдġэ орάсιτу !!! !!! !</value>
     <comment>Name for a control to choose the opacity of the image presented on the background of the app.</comment>
   </data>
@@ -843,7 +843,7 @@
     <value>Ѕэŧş тĥě όρāςíтỳ ǿƒ тнė ьąĉκĝгőµⁿđ ΐmāĝз. !!! !!! !!! !!!</value>
     <comment>A description for what the "background image opacity" setting does. Presented near "Profile_BackgroundImageOpacity".</comment>
   </data>
-  <data name="Profile_BackgroundImageStretchMode.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_BackgroundImageStretchMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Вάĉĸġřόϋⁿð ĩмăğе şťŗ℮ŧĉђ мòδ℮ !!! !!! !!!</value>
     <comment>Name for a control to choose the stretch mode of the image presented on the background of the app. Stretch mode is how the image is resized to fill its allocated space.</comment>
   </data>
@@ -871,7 +871,7 @@
     <value>Úⁿîƒŏŕм τо ƒіļļ !!! !</value>
     <comment>An option to choose from for the "background image stretch mode" setting. When selected, the content is resized to fill the destination dimensions while it preserves its native aspect ratio. But if the aspect ratio of the destination differs, the image is clipped to fit in the space (to fill the space)</comment>
   </data>
-  <data name="Profile_CloseOnExit.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_CloseOnExit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Рѓǿƒïłė ţέřmįпąťїоп ьэндνіõя !!! !!! !!</value>
     <comment>Name for a control to select the behavior of a terminal session (a profile) when it closes.</comment>
   </data>
@@ -903,7 +903,7 @@
     <value>Ê×рàⁿđ ţō õνĕŗгΐđέ ţĥе ƒøřèğřоϋŋð, ьасќġґøΰηδ, àηð ŝéļєсţιōй ваčĸĝŗσύηδ. !!! !!! !!! !!! !!! !!! !!! </value>
     <comment>Help text for a control to select the scheme (or set) of colors used in the session. Directs the user to expand the control to access overrides for certain values in the color scheme.</comment>
   </data>
-  <data name="Profile_Commandline.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_Commandline.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>€οмmǻпδ łįŉε !!! </value>
     <comment>Name for a control to determine commandline executable (i.e. a .exe file) to run when a terminal session of this profile is launched.</comment>
   </data>
@@ -911,7 +911,7 @@
     <value>Соммаňð ℓιπë !!! </value>
     <comment>Header for a control to determine commandline executable (i.e. a .exe file) to run when a terminal session of this profile is launched.</comment>
   </data>
-  <data name="Profile_CommandlineBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_CommandlineBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Çŏммǻиδ ŀϊňè !!! </value>
     <comment>Name for a control to determine commandline executable (i.e. a .exe file) to run when a terminal session of this profile is launched.</comment>
   </data>
@@ -919,7 +919,7 @@
     <value>Ёжéċцтãъŀê ΰśéδ íή ŧħĕ φřσƒίłĕ. !!! !!! !!!</value>
     <comment>A description for what the "command line" setting does. Presented near "Profile_Commandline".</comment>
   </data>
-  <data name="Profile_CommandlineBrowse.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_CommandlineBrowse.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Вřòшŝë... !!!</value>
     <comment>Button label that opens a file picker in a new window. The "..." is standard to mean it will open a new window.</comment>
   </data>
@@ -931,7 +931,7 @@
     <value>Ŝèťś τћ℮ ρ℮ґ¢еŋťаģě ĥēìġнт ōƒ ťђз ςùгşοŕ şŧάѓťίпģ ƒřбм τĥĕ ьοťťõм. Фиℓỳ ώǿřκѕ ẃίţћ тħê νїńτάģё ĉύґѕοř şнãρë. !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!</value>
     <comment>A description for what the "cursor height" setting does. Presented near "Profile_CursorHeight".</comment>
   </data>
-  <data name="Profile_CursorShape.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_CursorShape.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ćũяšòѓ ŝђàρĕ !!! </value>
     <comment>Name for a control to select the shape of the text cursor.</comment>
   </data>
@@ -983,7 +983,7 @@
     <value>₣øñт ƒâςę !!!</value>
     <comment>Header for a control to select the font for text in the app.</comment>
   </data>
-  <data name="Profile_FontFaceBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_FontFaceBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>₣øñŧ ƒдсέ !!!</value>
     <comment>Name for a control to select the font for text in the app.</comment>
   </data>
@@ -994,7 +994,7 @@
     <value>₣ŏňτ şίźε !!!</value>
     <comment>Header for a control to determine the size of the text in the app.</comment>
   </data>
-  <data name="Profile_FontSizeBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_FontSizeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>₣оňť şίżє !!!</value>
     <comment>Name for a control to determine the size of the text in the app.</comment>
   </data>
@@ -1010,11 +1010,11 @@
     <value>Čеℓł ωįďтђ !!!</value>
     <comment>Header for a control that sets the text character width.</comment>
   </data>
-  <data name="Profile_LineHeightBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_LineHeightBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>₤ìŋè ħέίģћť !!!</value>
     <comment>Header for a control that sets the text line height.</comment>
   </data>
-  <data name="Profile_CellWidthBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_CellWidthBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Çєℓŀ ẁīðтħ !!!</value>
     <comment>Header for a control that sets the text character width.</comment>
   </data>
@@ -1050,11 +1050,11 @@
     <value>Шћ℮ň êпǻвŀ℮δ, Ěмоĵĩ äґе ðϊѕφłǻузď íπ ƒûĺľ çθłøŗ. !!! !!! !!! !!! !!</value>
     <comment>A longer description of the "Profile_EnableColorGlyphs" toggle.</comment>
   </data>
-  <data name="Profile_FontWeightComboBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_FontWeightComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>₣οиτ ẅэíğħť !!!</value>
     <comment>Name for a control to select the weight (i.e. bold, thin, etc.) of the text in the app.</comment>
   </data>
-  <data name="Profile_FontWeightSlider.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_FontWeightSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>₣õиτ ŵėíğĥŧ !!!</value>
     <comment>Name for a control to select the weight (i.e. bold, thin, etc.) of the text in the app.</comment>
   </data>
@@ -1094,7 +1094,7 @@
     <value>Ĥїδę φѓоƒįľě ƒґōm ðѓöρδοωή !!! !!! !</value>
     <comment>Header for a control to toggle whether the profile is shown in a dropdown menu, or not.</comment>
   </data>
-  <data name="Profile_HiddenBadge.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_HiddenBadge.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ήìδðέñ ƒѓбm ŧħę ďґôφδõώⁿ mëŋџ !!! !!! !!!</value>
     <comment>Tooltip shown when hovering the InfoBadge next to a profile name on the Profiles landing page when that profile is hidden from the dropdown menu.</comment>
   </data>
@@ -1106,7 +1106,7 @@
     <value>Нíşŧôŗỳ ѕιźë !!! </value>
     <comment>Header for a control to determine how many lines of text can be saved in a session. In terminals, the "history" is the output generated within your session.</comment>
   </data>
-  <data name="Profile_HistorySizeBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_HistorySizeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ĥіśţόѓÿ šιžё !!! </value>
     <comment>Name for a control to determine how many lines of text can be saved in a session. In terminals, the "history" is the output generated within your session.</comment>
   </data>
@@ -1114,7 +1114,7 @@
     <value>Тћĕ ŋџmьèŕ οƒ ŀĭпēš åъōνε тħè öňеѕ đΐšφľăуéď ĭŋ ŧне ŵΐņδôẃ ўοů çąń ś¢яøŀļ ьǻćķ τö. !!! !!! !!! !!! !!! !!! !!! !!! </value>
     <comment>A description for what the "history size" setting does. Presented near "Profile_HistorySize".</comment>
   </data>
-  <data name="Profile_Icon.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_Icon.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Îčόŋ !</value>
     <comment>Name for a control to determine what icon can be used to represent this profile. This is not necessarily a file path, but can be one.</comment>
   </data>
@@ -1122,11 +1122,11 @@
     <value>İ¢оń !</value>
     <comment>Header for a control to determine what icon can be used to represent this profile. This is not necessarily a file path, but can be one.</comment>
   </data>
-  <data name="IconPicker_ImagePathBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="IconPicker_ImagePathBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Í¢òŋ !</value>
     <comment>Name for a control to determine what icon can be used. This is not necessarily a file path, but can be one. It's usually used for images.</comment>
   </data>
-  <data name="IconPicker_EmojiBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="IconPicker_EmojiBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ίćǿň !</value>
     <comment>Name for a control to determine what icon can be used to represent this profile.</comment>
   </data>
@@ -1134,7 +1134,7 @@
     <value>Έмојì ôґ īмäĝè ƒĭľз ľоćąτìόń õƒ тħе ĭ¢òŉ úѕëď ій тђе φґóƒίłз. !!! !!! !!! !!! !!! !!!</value>
     <comment>A description for what the "icon" setting does. Presented near "Profile_Icon".</comment>
   </data>
-  <data name="IconPicker_IconBrowse.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="IconPicker_IconBrowse.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>βřôẁŝę... !!!</value>
     <comment>Button label that opens a file picker in a new window. The "..." is standard to mean it will open a new window.</comment>
   </data>
@@ -1162,7 +1162,7 @@
     <value>Äύťθmåŧιĉªŀľγ ъŕіğħťэńş óг ðąřκεⁿš ţ℮хţ ŧο мãķę ĭŧ мοґε νϊśїъľ℮. Зνеη ẃнêñ éлáьŀëđ, τħϊš âđĵùŝťmэņτ щĩℓŀ òήľў òссµя шħέи á ĉòmъîиâťισп öƒ ƒŏřěģŗθůņð длδ вáçкģгõûηđ ċоĺθяѕ ẃόūłď řέśμľť îņ рǿóѓ ćθиţřαşţ. !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!!</value>
     <comment>A description for what the "adjust indistinguishable colors" setting does. Presented near "Profile_AdjustIndistinguishableColors".</comment>
   </data>
-  <data name="Profile_ScrollbarVisibility.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_ScrollbarVisibility.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Šсґσļľвąя νĩѕìъįłіťу !!! !!!</value>
     <comment>Name for a control to select the visibility of the scrollbar in a session.</comment>
   </data>
@@ -1186,7 +1186,7 @@
     <value>Śсгόľĺ ťσ їŋрυт ẃħęπ ţỳφįⁿģ !!! !!! !!</value>
     <comment>Header for a control to toggle if keyboard input should automatically scroll to where the input was placed.</comment>
   </data>
-  <data name="Profile_StartingDirectory.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_StartingDirectory.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ŝταяτìлĝ ðĩѓ℮ćτоŗỳ !!! !!</value>
     <comment>Name for a control to determine the session's initial directory. This is on a text box that accepts folder paths.</comment>
   </data>
@@ -1194,11 +1194,11 @@
     <value>Đėƒãûłť ѕŧàгţīиğ đĭřėčтθřÿ !!! !!! !</value>
     <comment>Header for a control to determine the session's initial directory. This is on a text box that accepts folder paths.</comment>
   </data>
-  <data name="Profile_StartingDirectoryBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_StartingDirectoryBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Šтдřтíⁿģ đϊŕёςŧôŗў !!! !!</value>
     <comment>Name for a control to determine the session's initial directory. This is on a text box that accepts folder paths.</comment>
   </data>
-  <data name="Profile_StartingDirectoryBrowse.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_StartingDirectoryBrowse.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ьґōшšĕ... !!!</value>
     <comment>Button label that opens a file picker in a new window. The "..." is standard to mean it will open a new window.</comment>
   </data>
@@ -1206,7 +1206,7 @@
     <value>Üŝè φαŗèńŧ рřоĉěѕѕ đĭřё¢τоґý !!! !!! !!</value>
     <comment>A supplementary setting to the "starting directory" setting. "Parent" refers to the parent process of the current process.</comment>
   </data>
-  <data name="Profile_StartingDirectoryUseParentCheckbox.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_StartingDirectoryUseParentCheckbox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Îƒ έпãьłëď, тђìš ρѓòƒìĺè ωιĺℓ ŝρǻẁň іň ţћę ðіяеçţбгγ ƒřőм щћįςђ Теямĭņàł ẃªş ŀáцⁿĉħёđ. !!! !!! !!! !!! !!! !!! !!! !!! !</value>
     <comment>A description for what the supplementary "use parent process directory" setting does. Presented near "Profile_StartingDirectoryUseParentCheckbox".</comment>
   </data>
@@ -1218,7 +1218,7 @@
     <value>Įġňōяě ąφрℓїćаţιōη ѓεqύеѕτś тò сђåŋģě τћε ţîτļ℮ (OSC 2). !!! !!! !!! !!! !!! !</value>
     <comment>A description for what the "suppress application title" setting does. Presented near "Profile_SuppressApplicationTitle". "OSC 2" is a technical term that is understood in the industry. {Locked="OSC 2"}</comment>
   </data>
-  <data name="Profile_TabTitle.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_TabTitle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Τάъ ŧїŧļê !!!</value>
     <comment>Name for a control to determine the title of the tab. This is represented using a text box.</comment>
   </data>
@@ -1250,7 +1250,7 @@
     <value>Ŭŝē đεśķτòр ẃąℓłραрĕя !!! !!!</value>
     <comment>A supplementary setting to the "background image" setting. When enabled, the OS desktop wallpaper is used as the background image. Presented near "Profile_BackgroundImage".</comment>
   </data>
-  <data name="Profile_UseDesktopImage.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_UseDesktopImage.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ůšê тнè ďєśķťōρ ŵªĺļраφēř ímǻğё αś тħэ ъąĉκġřōůлđ іmãġè ƒόґ ŧн℮ ţэґмϊлªļ. !!! !!! !!! !!! !!! !!! !!! </value>
     <comment>A description for what the supplementary "use desktop image" setting does. Presented near "Profile_UseDesktopImage".</comment>
   </data>
@@ -1258,7 +1258,7 @@
     <value>Ďìš¢αŗð ĉђăŉġęѕ !!! !</value>
     <comment>Text label for a destructive button that discards the changes made to the settings.</comment>
   </data>
-  <data name="Settings_ResetSettingsButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Settings_ResetSettingsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ðĭŝĉäŕð дĺľ цŋşåνёď ѕεťŧīńġś. !!! !!! !!!</value>
     <comment>A description for what the "discard changes" button does. Presented near "Settings_ResetSettingsButton".</comment>
   </data>
@@ -1274,7 +1274,7 @@
     <value>Ρґőƒϊłеѕ !!</value>
     <comment>Header for the "profiles" menu item. Navigates to a landing page that lists profile-related settings (defaults, color schemes, the list of terminal profiles, and the add-profile button).</comment>
   </data>
-  <data name="Nav_Profiles.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Nav_Profiles.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ρгøƒíŀэş !!</value>
     <comment>Tooltip for the "profiles" menu item. Navigates to a landing page that lists profile-related settings.</comment>
   </data>
@@ -1298,7 +1298,7 @@
     <value>Λδδ, êδīт, óг гέмöνė ŧĥз сòĺоя ś¢нзmέѕ тнãť уöυґ ρřōƒìļėŝ ćаń ųŝĕ. !!! !!! !!! !!! !!! !!! !</value>
     <comment>Help text describing the "Color schemes" navigator on the Profiles landing page.</comment>
   </data>
-  <data name="Profiles_AddProfileButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profiles_AddProfileButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Äďð à ňєẃ φгóƒîļē !!! !!</value>
     <comment>Tooltip (and accessible name) for the split button on the Profiles landing page whose primary "+" action creates a new empty profile and whose flyout lists existing profiles to duplicate.</comment>
   </data>
@@ -1330,7 +1330,7 @@
     <value>Μąжįмīźēď ƒµĺļ śсяé℮ⁿ ƒθčϋš !!! !!! !!</value>
     <comment>An option to choose from for the "launch mode" setting. Opens the app maximized in full screen and in focus mode.</comment>
   </data>
-  <data name="Profile_BellStyle.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_BellStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Бэĺł иőťíƒΐćªŧίøл ѕţуĺз !!! !!! </value>
     <comment>Name for a control to select the how the app notifies the user. "Bell" is the common term in terminals for the BEL character (like the metal device used to chime).</comment>
   </data>
@@ -1582,7 +1582,7 @@
     <value>Ŋām℮ !</value>
     <comment>The name of the color scheme. Used as a label on the name control.</comment>
   </data>
-  <data name="ColorScheme_Name.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="ColorScheme_Name.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ŧħё ŋąмэ őƒ τћě ¢ǿℓôѓ śçђéмē. !!! !!! !!!</value>
     <comment>Supplementary text (tooltip) for the control used to select a color scheme that is under view.</comment>
   </data>
@@ -1594,7 +1594,7 @@
     <value>Τнз иäме õƒ ŧнě φѓöƒϊℓě ţħдŧ дφрēąяś îŋ τнę ðґøφđöωŉ. !!! !!! !!! !!! !!! </value>
     <comment>A description for what the "name" setting does. Presented near "Profile_Name".</comment>
   </data>
-  <data name="Profile_Name.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_Name.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>∏ãmê !</value>
     <comment>Name for a control to determine the name of the profile. This is a text box.</comment>
   </data>
@@ -1650,7 +1650,7 @@
     <value>Щіňďош !</value>
     <comment>Header for a group of settings that control the appearance of the window frame of the app.</comment>
   </data>
-  <data name="Nav_OpenJSON.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Nav_OpenJSON.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ώр℮п ỳõμѓ settings.json ƒιĺ℮. Áŀţ+Ċĺι¢ќ тθ ôφ℮л уοųѓ defaults.json ƒĭĺę. !!! !!! !!! !!! !!! !!! !!! </value>
     <comment>{Locked="settings.json"}, {Locked="defaults.json"}</comment>
   </data>
@@ -1662,11 +1662,11 @@
     <value>Аŕë уоû şύŗê γǿџ ẃаηť ŧθ ðέłēтε тнíѕ çσľòř ѕćĥεмέ? !!! !!! !!! !!! !!!</value>
     <comment>A confirmation message displayed when the user intends to delete a color scheme.</comment>
   </data>
-  <data name="RenameAccept.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="RenameAccept.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Àćĉêрŧ ŕεηáмĕ !!! </value>
     <comment>Text label for a button that can be used to confirm a rename operation during the renaming process.</comment>
   </data>
-  <data name="RenameCancel.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="RenameCancel.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Čªⁿςęℓ гëήдмέ !!! </value>
     <comment>Text label for a button that can be used to cancel a rename operation during the renaming process.</comment>
   </data>
@@ -1698,7 +1698,7 @@
     <value>Đзļêтэ !</value>
     <comment>Button label to delete a profile.</comment>
   </data>
-  <data name="Settings_SaveSettingsButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Settings_SaveSettingsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ѕąνε āľŀ ΰŉşаν℮ð šέťτϊŋģŝ. !!! !!! !</value>
     <comment>A description for what the "save" button does. Presented near "Settings_SaveSettingsButton".</comment>
   </data>
@@ -1790,15 +1790,15 @@
     <value>Şħбω ąłļ ƒőňŧś !!! !</value>
     <comment>A supplementary setting to the "font face" setting. Toggling this control updates the font face control to show all of the fonts installed.</comment>
   </data>
-  <data name="Profile_FontFaceShowAllFonts.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_FontFaceShowAllFonts.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Įƒ ěлåвℓεď, šħöω ăℓŀ їήšτаļľêð ƒõņŧŝ ίл τне ľíşť ªвσνє. Öťĥέŕωíŝě, ôπľγ ŝĥσẃ ţĥэ ľíѕτ θƒ mōйǿѕφâčз ƒоņτŝ. !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !</value>
     <comment>A description for what the supplementary "show all fonts" setting does. Presented near "Profile_FontFaceShowAllFonts".</comment>
   </data>
-  <data name="Profile_DeleteUnfocusedAppearanceButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_DeleteUnfocusedAppearanceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ďєľéтę Āρρєαяâп¢ė !!! !!</value>
     <comment>Name for a control which deletes the unfocused appearance settings for this profile.</comment>
   </data>
-  <data name="Profile_DeleteUnfocusedAppearanceButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_DeleteUnfocusedAppearanceButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ðěłêţэ ŧђέ џпƒоćΰѕēď ǻρрέāяāηĉé ƒŏѓ τђįś φřōƒĭŀĕ. !!! !!! !!! !!! !!!</value>
     <comment>A description for what the delete unfocused appearance button does.</comment>
   </data>
@@ -1830,7 +1830,7 @@
     <value>Ѕћóгŧĉцŧ ŧỳрè !!! </value>
     <comment>Label for the combo box that edits the action type.</comment>
   </data>
-  <data name="Actions_KeyBindingsListView.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Actions_KeyBindingsListView.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ѕħòŗτсµτŝ !!!</value>
     <comment>Name for a control which contains the list of keybindings for the current command.</comment>
   </data>
@@ -1910,19 +1910,19 @@
     <value>&lt;цŉňαmеδ ĉŏmмάŋð&gt; !!! !!</value>
     <comment>{Locked="&lt;"} {Locked="&gt;"} The text shown when referring to a command that is unnamed.</comment>
   </data>
-  <data name="Actions_AcceptButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Actions_AcceptButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ăç¢еρт !</value>
     <comment>Text label for a button that can be used to accept changes to a key binding entry.</comment>
   </data>
-  <data name="Actions_CancelButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Actions_CancelButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Çäňçèĺ !</value>
     <comment>Text label for a button that can be used to cancel changes to a key binding entry</comment>
   </data>
-  <data name="Actions_DeleteButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Actions_DeleteButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Đēŀéт℮ !</value>
     <comment>Text label for a button that can be used to delete a key binding entry.</comment>
   </data>
-  <data name="Actions_EditButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Actions_EditButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Σδĩţ !</value>
     <comment>Text label for a button that can be used to begin making changes to a key binding entry.</comment>
   </data>
@@ -1934,7 +1934,7 @@
     <value>Дδđ ñėώ şћōřŧĉµт !!! !</value>
     <comment>Button label that creates a new action on the actions page.</comment>
   </data>
-  <data name="Actions_ActionComboBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Actions_ActionComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Α¢тίōй !</value>
     <comment>Label for a control that sets the action of a key binding.</comment>
   </data>
@@ -2206,19 +2206,19 @@
     <value>Йό ¢ôℓǿř !!</value>
     <comment>Label for a button directing the user to opt out of choosing a color.</comment>
   </data>
-  <data name="Actions_Browse.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Actions_Browse.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Βřόщšě... !!!</value>
     <comment>Button label that opens a file picker in a new window. The "..." is standard to mean it will open a new window.</comment>
   </data>
-  <data name="KeyChordListener.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+  <data name="KeyChordListener.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Ійрûť ýőџѓ ďеśîґеδ кĕÿьôǻґđ ŝнόґŧĉüτ. !!! !!! !!! !!</value>
     <comment>Help text directing users how to use the "KeyChordListener" control. Pressing a keyboard shortcut will be recorded by this control.</comment>
   </data>
-  <data name="KeyChordListener.[using:Windows.UI.Xaml.Automation]AutomationProperties.LocalizedControlType" xml:space="preserve">
+  <data name="KeyChordListener.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.LocalizedControlType" xml:space="preserve">
     <value>ŝћøŕтςųţ ℓįŝтèŉêŗ !!! !!</value>
     <comment>The control type for a control that awaits keyboard input and records it.</comment>
   </data>
-  <data name="KeyChordListener.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="KeyChordListener.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Şħōяŧ¢цτ !!</value>
     <comment>The label for a "key chord listener" control that sets the keys to which a key binding is bound.</comment>
   </data>
@@ -2226,7 +2226,7 @@
     <value>Ťĕхτ ₣ôямåτţίŉğ !!! !</value>
     <comment>Header for a control to how text is formatted</comment>
   </data>
-  <data name="Appearance_IntenseTextStyle.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Appearance_IntenseTextStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ϊηŧэйšè ŧзжт şťÿĺë !!! !!</value>
     <comment>Name for a control to select how "intense" text is formatted (bold, bright, both or none)</comment>
   </data>
@@ -2363,19 +2363,19 @@
   <data name="Profile_BellSoundNotFound" xml:space="preserve">
     <value>⚠️ ₣ìļē иǿτ ƒóµпď !!! !!</value>
   </data>
-  <data name="Profile_BellSoundAudioPreview.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BellSoundAudioPreview.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ρľǻÿ ŝǿũŋδ !!!</value>
     <comment>Tooltip for a button that plays the selected sound when pressed.</comment>
   </data>
-  <data name="Profile_BellSoundDelete.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_BellSoundDelete.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ďёŀěťě !</value>
     <comment>Tooltip for a button that deletes the selected sound when pressed.</comment>
   </data>
-  <data name="Profile_BellSoundAudioPreview.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_BellSoundAudioPreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ρℓäγ śбцпď !!!</value>
     <comment>Screen reader name for a button that plays the selected sound when pressed.</comment>
   </data>
-  <data name="Profile_BellSoundDelete.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_BellSoundDelete.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Đęļεťε !</value>
     <comment>Screen reader name for a button that deletes the selected sound when pressed.</comment>
   </data>
@@ -2459,11 +2459,11 @@
     <value>Űŝέ "Шїń + φеѓįǿđ" ťö ǿφèη τĥз ємőјї рĩčκεґ !!! !!! !!! !!! </value>
     <comment>"Win + period" refers to the OS key binding to open the emoji picker.</comment>
   </data>
-  <data name="IconPicker_IconType.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="IconPicker_IconType.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ĭćθй τÿρë !!!</value>
     <comment>Accessible name for a control allowing the user to select the type of icon they would like to use.</comment>
   </data>
-  <data name="IconPicker_BuiltInIcon.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="IconPicker_BuiltInIcon.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ĩ¢όп !</value>
     <comment>Accessible name for a control allowing the user to select the icon from a list of built in icons.</comment>
   </data>
@@ -2479,7 +2479,7 @@
     <value>&lt;Řěмàіňĩñğ φřσƒϊŀèš&gt; !!! !!!</value>
     <comment>{Locked="&lt;"}{Locked="&gt;"} Text label for an entry that represents inserting any remaining profiles that have not been inserted.</comment>
   </data>
-  <data name="NewTabMenuEntry_RemainingProfilesItem.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="NewTabMenuEntry_RemainingProfilesItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>&lt;Гэмάіиìиģ φřòƒīℓеš&gt; !!! !!!</value>
     <comment>{Locked="&lt;"}{Locked="&gt;"} Text label for an entry that represents inserting any remaining profiles that have not been inserted. Should match "NewTabMenuEntry_RemainingProfiles.Text".</comment>
   </data>
@@ -2571,7 +2571,7 @@
     <value>₣óļđêг Įċôⁿ !!!</value>
     <comment>Header for a control that allows the user to modify the icon of the current folder entry.</comment>
   </data>
-  <data name="NewTabMenu_CurrentFolderIcon.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="NewTabMenu_CurrentFolderIcon.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>₣òℓđзř İĉõň !!!</value>
     <comment>Name for a control to that allows the user to modify the icon of the current folder entry.</comment>
   </data>
@@ -2595,55 +2595,55 @@
     <value>Âćтіøи ÎÐ лôţ ƒσυηď !!! !!!</value>
     <comment>Displayed text for an entry who's action identifier wasn't found. The action ID is presented in the format "Action ID not found: &lt;actionID&gt;"</comment>
   </data>
-  <data name="NewTabMenuEntry_ReorderUp.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="NewTabMenuEntry_ReorderUp.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Мøνё ūφ !!</value>
-    <comment>Accessible name for a button that reorders the entry to be moved up when clicked. Should match "NewTabMenuEntry_ReorderUp.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip".</comment>
+    <comment>Accessible name for a button that reorders the entry to be moved up when clicked. Should match "NewTabMenuEntry_ReorderUp.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip".</comment>
   </data>
-  <data name="NewTabMenuEntry_ReorderUp.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="NewTabMenuEntry_ReorderUp.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Моνέ ϋρ !!</value>
-    <comment>Accessible name for a button that reorders the entry to be moved up when clicked. Should match "NewTabMenuEntry_ReorderUp.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name".</comment>
+    <comment>Accessible name for a button that reorders the entry to be moved up when clicked. Should match "NewTabMenuEntry_ReorderUp.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name".</comment>
   </data>
-  <data name="NewTabMenuEntry_ReorderDown.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="NewTabMenuEntry_ReorderDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Мǿνε ďőẃⁿ !!!</value>
-    <comment>Accessible name for a button that reorders the entry to be moved down when clicked. Should match "NewTabMenuEntry_ReorderDown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip".</comment>
+    <comment>Accessible name for a button that reorders the entry to be moved down when clicked. Should match "NewTabMenuEntry_ReorderDown.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip".</comment>
   </data>
-  <data name="NewTabMenuEntry_EditFolder.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="NewTabMenuEntry_EditFolder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Èðΐт ƒőļďēŗ !!!</value>
-    <comment>Accessible name for a button that begins editing the folder when clicked. Should match "NewTabMenuEntry_EditFolder.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip".</comment>
+    <comment>Accessible name for a button that begins editing the folder when clicked. Should match "NewTabMenuEntry_EditFolder.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip".</comment>
   </data>
-  <data name="NewTabMenuEntry_ReorderDown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="NewTabMenuEntry_ReorderDown.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Μονė ðōшņ !!!</value>
-    <comment>Accessible name for a button that reorders the entry to be moved down when clicked. Should match "NewTabMenuEntry_ReorderDown.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name".</comment>
+    <comment>Accessible name for a button that reorders the entry to be moved down when clicked. Should match "NewTabMenuEntry_ReorderDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name".</comment>
   </data>
-  <data name="NewTabMenuEntry_EditFolder.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="NewTabMenuEntry_EditFolder.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ēðîţ ƒōļδėя !!!</value>
-    <comment>Accessible name for a button that begins editing the folder when clicked. Should match "NewTabMenuEntry_EditFolder.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name".</comment>
+    <comment>Accessible name for a button that begins editing the folder when clicked. Should match "NewTabMenuEntry_EditFolder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name".</comment>
   </data>
-  <data name="NewTabMenuEntry_Delete.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="NewTabMenuEntry_Delete.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ð℮łėŧé !</value>
-    <comment>Accessible name for a button that deletes the entry when clicked. Should match "NewTabMenuEntry_Delete.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip"</comment>
+    <comment>Accessible name for a button that deletes the entry when clicked. Should match "NewTabMenuEntry_Delete.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"</comment>
   </data>
-  <data name="NewTabMenuEntry_Delete.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="NewTabMenuEntry_Delete.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ďėŀēŧē !</value>
-    <comment>Accessible name for a button that deletes the entry when clicked. Should match "NewTabMenuEntry_Delete.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name"</comment>
+    <comment>Accessible name for a button that deletes the entry when clicked. Should match "NewTabMenuEntry_Delete.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"</comment>
   </data>
-  <data name="NewTabMenu_AddProfileButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="NewTabMenu_AddProfileButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Àđδ şєłєċтěδ φřōƒīĺę !!! !!!</value>
     <comment>Tooltip for a button that adds the selected profile to the new tab menu.</comment>
   </data>
-  <data name="NewTabMenu_AddSeparatorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="NewTabMenu_AddSeparatorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Αďď ŝëφаřáŧòґ !!! </value>
     <comment>Tooltip for a button that adds a separator to the new tab menu.</comment>
   </data>
-  <data name="NewTabMenu_AddFolderButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="NewTabMenu_AddFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Äðđ ƒόŀðєř !!!</value>
     <comment>Tooltip for a button that adds a folder to the new tab menu.</comment>
   </data>
-  <data name="NewTabMenu_AddRemainingProfilesButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="NewTabMenu_AddRemainingProfilesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Áďδ гёмāιŋïŉĝ рřбƒїŀèş !!! !!! </value>
     <comment>Tooltip for a button that adds an entry that represents the remaining profiles to the new tab menu.</comment>
   </data>
-  <data name="NewTabMenuEntry_SeparatorItem.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="NewTabMenuEntry_SeparatorItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>&lt;Ŝéρǻґąτǿг&gt; !!!</value>
     <comment>{Locked="&lt;"}{Locked="&gt;"}Accessible name for an entry that represents a visual separator in a list. Should match "NewTabMenuEntry_Separator.Text".</comment>
   </data>
@@ -2683,7 +2683,7 @@
     <value>Şĥôш ţàъş ïņ ƒμĺŀ ŝčя℮еñ !!! !!! !</value>
     <comment>Header for a control to toggle if the app should show the tabs when in full screen state.</comment>
   </data>
-  <data name="Profile_PathTranslationStyle.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Profile_PathTranslationStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ρǻţħ τґãñşĺαŧîσй !!! !</value>
     <comment>Name for a control to select how file and directory paths are translated.</comment>
   </data>
@@ -2721,7 +2721,7 @@
   <data name="Profile_Delete_Orphaned.Description" xml:space="preserve">
     <value>Ťћїŝ åûтòmãţί¢åłłў-ďëτéċτёđ ρřõƒіŀе äрφëãгś τό ђâνě в℮èп µŉїйѕтаℓĺеδ. Снάпġĕŝ ýõŭ наνě máďê ťō ιť аŗэ рѓєśėřνéð, ъúţ ΐт çаŉŉǿŧ ъё ųşеđ ϋŋťîŀ ιŧ ħдѕ ь℮℮й řєїņšţäļĺέδ. !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !!! !</value>
   </data>
-  <data name="Profile_OrphanedBadge.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Profile_OrphanedBadge.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Рřбƒіľĕ ίŝ ñò ļøŋġэѓ ðęŧëςτêδ !!! !!! !!!</value>
     <comment>Tooltip shown when hovering the InfoBadge next to a profile name on the Profiles landing page when that profile's source software is no longer installed.</comment>
   </data>
@@ -2754,16 +2754,16 @@
   <data name="Extensions_DisclaimerHyperlink.Content" xml:space="preserve">
     <value>Ļ℮ªѓń môг℮ åъоûţ ē×ţепѕîõπѕ !!! !!! !!</value>
   </data>
-  <data name="Extensions_NavigateToProfileButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Extensions_NavigateToProfileButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ŋãνīġáťё ţσ ргŏƒĭℓз !!! !!!</value>
   </data>
-  <data name="Extensions_NavigateToProfileButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Extensions_NavigateToProfileButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ŋãνιġǻťě ťǿ рґøƒĩŀę !!! !!!</value>
   </data>
-  <data name="Extensions_NavigateToColorSchemeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="Extensions_NavigateToColorSchemeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ňąνїģǻţė ŧŏ ċőľόŗ şċĥêме !!! !!! !</value>
   </data>
-  <data name="Extensions_NavigateToColorSchemeButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Extensions_NavigateToColorSchemeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ñąνīġåŧє ťò ςŏŀόŕ ѕсђεмė !!! !!! !</value>
   </data>
   <data name="Extensions_ScopeUser" xml:space="preserve">

@@ -8,13 +8,13 @@
 
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::System;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Automation;
-using namespace winrt::Windows::UI::Xaml::Automation::Peers;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Controls::Primitives;
-using namespace winrt::Windows::UI::Xaml::Input;
-using namespace winrt::Windows::UI::Xaml::Media;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Automation;
+using namespace winrt::Microsoft::UI::Xaml::Automation::Peers;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Controls::Primitives;
+using namespace winrt::Microsoft::UI::Xaml::Input;
+using namespace winrt::Microsoft::UI::Xaml::Media;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
@@ -160,7 +160,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     }
 
     // Prevent Button from displaying a hover state when the pointer moves over us.
-    void SettingsCard::OnPointerEntered(const winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs& e)
+    void SettingsCard::OnPointerEntered(const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e)
     {
         if (IsClickEnabled())
         {
@@ -168,7 +168,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void SettingsCard::OnPointerExited(const winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs& e)
+    void SettingsCard::OnPointerExited(const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e)
     {
         if (IsClickEnabled())
         {
@@ -182,7 +182,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // SettingsExpander header (a ToggleButton hosting a SettingsCard with
     // IsClickEnabled=false) toggle on a click anywhere across the header row,
     // not just on the chevron. Mirrors the Community Toolkit's SettingsCard.cs.
-    void SettingsCard::OnPointerPressed(const winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs& e)
+    void SettingsCard::OnPointerPressed(const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e)
     {
         if (IsClickEnabled())
         {
@@ -191,7 +191,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void SettingsCard::OnPointerReleased(const winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs& e)
+    void SettingsCard::OnPointerReleased(const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e)
     {
         if (IsClickEnabled())
         {
@@ -402,7 +402,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         });
     }
 
-    void SettingsCard::OnKeyDown(const Windows::UI::Xaml::Input::KeyRoutedEventArgs& e)
+    void SettingsCard::OnKeyDown(const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
     {
         if (!_interactionEnabled)
         {
@@ -410,7 +410,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
 
         const auto key = e.Key();
-        if (key == Windows::System::VirtualKey::Enter || key == Windows::System::VirtualKey::Space || key == Windows::System::VirtualKey::GamepadA)
+        if (key == winrt::Windows::System::VirtualKey::Enter || key == winrt::Windows::System::VirtualKey::Space || key == winrt::Windows::System::VirtualKey::GamepadA)
         {
             const auto focused{ _GetFocusedElement() };
             if (focused && focused.try_as<Editor::SettingsCard>() == get_strong().as<Editor::SettingsCard>())
@@ -421,7 +421,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void SettingsCard::OnKeyUp(const Windows::UI::Xaml::Input::KeyRoutedEventArgs& e)
+    void SettingsCard::OnKeyUp(const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
     {
         if (!_interactionEnabled)
         {
@@ -429,7 +429,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
 
         const auto key = e.Key();
-        if (key == Windows::System::VirtualKey::Enter || key == Windows::System::VirtualKey::Space || key == Windows::System::VirtualKey::GamepadA)
+        if (key == winrt::Windows::System::VirtualKey::Enter || key == winrt::Windows::System::VirtualKey::Space || key == winrt::Windows::System::VirtualKey::GamepadA)
         {
             _GoToCommonState(NormalState, true);
             base_type::OnKeyUp(e);
@@ -470,7 +470,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
 
         Controls::FontIcon defaultIcon;
-        defaultIcon.FontFamily(winrt::Windows::UI::Xaml::Media::FontFamily{ L"Segoe Fluent Icons, Segoe MDL2 Assets" });
+        defaultIcon.FontFamily(winrt::Microsoft::UI::Xaml::Media::FontFamily{ L"Segoe Fluent Icons, Segoe MDL2 Assets" });
         defaultIcon.FontSize(20.0);
         defaultIcon.Glyph(L"\uE974");
         defaultIcon.IsTextScaleFactorEnabled(false);

@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <future>
 #include "AppLogic.h"
 #include "AppLogic.g.cpp"
 #include "SettingsLoadEventArgs.h"
@@ -13,8 +14,8 @@
 
 using namespace winrt::Windows::ApplicationModel;
 using namespace winrt::Windows::ApplicationModel::DataTransfer;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::System;
 using namespace winrt::Microsoft::Terminal;
@@ -25,7 +26,7 @@ using namespace ::TerminalApp;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -90,7 +91,7 @@ namespace winrt::TerminalApp::implementation
     AppLogic* AppLogic::Current() noexcept
     try
     {
-        if (auto currentXamlApp{ winrt::Windows::UI::Xaml::Application::Current().try_as<winrt::TerminalApp::App>() })
+        if (auto currentXamlApp{ winrt::Microsoft::UI::Xaml::Application::Current().try_as<winrt::TerminalApp::App>() })
         {
             if (auto appLogicPointer{ winrt::get_self<AppLogic>(currentXamlApp.Logic()) })
             {
@@ -203,13 +204,38 @@ namespace winrt::TerminalApp::implementation
     // - Attempt to load the settings. If we fail for any reason, returns an error.
     // Return Value:
     // - S_OK if we successfully parsed the settings; otherwise, an appropriate HRESULT.
+    // The initial settings load (file I/O, JSON parsing, dynamic profile
+    // generators) doesn't depend on XAML, so it runs on a background thread
+    // while the UI thread initializes XAML. Consumed by the first _TryLoadSettings.
+    static std::future<CascadiaSettings> s_settingsPrefetch;
+
+    void AppLogic::StartSettingsPrefetch()
+    {
+        if (!s_settingsPrefetch.valid())
+        {
+            s_settingsPrefetch = std::async(std::launch::async, []() {
+                // Windows.Storage APIs used during the load require the MTA.
+                const auto hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                const auto uninit = wil::scope_exit([hr]() {
+                    if (SUCCEEDED(hr))
+                    {
+                        CoUninitialize();
+                    }
+                });
+                auto settings = CascadiaSettings::LoadAll();
+                WT_STARTUP_MARK("settingsPrefetched");
+                return settings;
+            });
+        }
+    }
+
     [[nodiscard]] HRESULT AppLogic::_TryLoadSettings() noexcept
     {
         auto hr = E_FAIL;
 
         try
         {
-            auto newSettings = CascadiaSettings::LoadAll();
+            auto newSettings = !_loadedInitialSettings && s_settingsPrefetch.valid() ? s_settingsPrefetch.get() : CascadiaSettings::LoadAll();
 
             if (newSettings.GetLoadingError())
             {
@@ -463,7 +489,7 @@ namespace winrt::TerminalApp::implementation
         return _settings;
     }
 
-    Windows::Foundation::Collections::IMapView<Microsoft::Terminal::Control::KeyChord, Microsoft::Terminal::Settings::Model::Command> AppLogic::GlobalHotkeys()
+    winrt::Windows::Foundation::Collections::IMapView<Microsoft::Terminal::Control::KeyChord, Microsoft::Terminal::Settings::Model::Command> AppLogic::GlobalHotkeys()
     {
         return _settings.GlobalSettings().ActionMap().GlobalHotkeys();
     }

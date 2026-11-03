@@ -7,7 +7,7 @@
 #include "Compatibility.g.cpp"
 #include "CompatibilityViewModel.g.cpp"
 
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
@@ -69,7 +69,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
     }
 
-    void Compatibility::ResetApplicationStateButton_Click(const Windows::Foundation::IInspectable& /*sender*/, const Windows::UI::Xaml::RoutedEventArgs& /*e*/)
+    void Compatibility::ResetApplicationStateButton_Click(const winrt::Windows::Foundation::IInspectable& /*sender*/, const Microsoft::UI::Xaml::RoutedEventArgs& /*e*/)
     {
         _ViewModel.ResetApplicationState();
         ResetCacheFlyout().Hide();

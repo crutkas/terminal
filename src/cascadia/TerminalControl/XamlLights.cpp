@@ -6,8 +6,8 @@
 #include "XamlLights.h"
 #include "VisualBellLight.g.cpp"
 
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Media;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Media;
 
 namespace winrt::Microsoft::Terminal::Control::implementation
 {
@@ -39,12 +39,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     //   this enables delaying composition object creation until it's actually necessary.
     // Arguments:
     // - newElement: unused
-    void VisualBellLight::OnConnected(const UIElement& /* newElement */)
+    void VisualBellLight::OnConnected(const UIElement& newElement)
     {
         if (!CompositionLight())
         {
-            auto spotLight{ Window::Current().Compositor().CreateAmbientLight() };
-            spotLight.Color(Windows::UI::Colors::Gray());
+            auto spotLight{ winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(newElement).Compositor().CreateAmbientLight() };
+            spotLight.Color(winrt::Windows::UI::Colors::Gray());
             CompositionLight(spotLight);
         }
     }

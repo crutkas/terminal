@@ -73,7 +73,7 @@ namespace winrt::TerminalApp::implementation
         {
         }
 
-        WindowRequestedArgs(const winrt::hstring& window, const winrt::hstring& content, const Windows::Foundation::IReference<Windows::Foundation::Rect>& bounds) :
+        WindowRequestedArgs(const winrt::hstring& window, const winrt::hstring& content, const winrt::Windows::Foundation::IReference<winrt::Windows::Foundation::Rect>& bounds) :
             _WindowName{ window },
             _Content{ content },
             _InitialBounds{ bounds }
@@ -84,9 +84,9 @@ namespace winrt::TerminalApp::implementation
         WINRT_PROPERTY(winrt::hstring, WindowName);
         WINRT_PROPERTY(TerminalApp::CommandlineArgs, Command, nullptr);
         WINRT_PROPERTY(winrt::hstring, Content);
-        WINRT_PROPERTY(Windows::Foundation::IReference<Windows::Foundation::Rect>, InitialBounds);
+        WINRT_PROPERTY(winrt::Windows::Foundation::IReference<winrt::Windows::Foundation::Rect>, InitialBounds);
         WINRT_PROPERTY(winrt::Microsoft::Terminal::Settings::Model::WindowLayout, PersistedLayout, nullptr);
-        WINRT_PROPERTY(Windows::Foundation::Collections::IVector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs>, StartupActions, nullptr);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IVector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs>, StartupActions, nullptr);
     };
 }
 

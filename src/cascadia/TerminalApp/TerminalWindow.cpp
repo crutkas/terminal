@@ -17,8 +17,8 @@
 using namespace winrt::Windows::ApplicationModel;
 using namespace winrt::Windows::ApplicationModel::DataTransfer;
 using namespace winrt::Windows::Graphics::Display;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::System;
 using namespace winrt::Microsoft::Terminal;
@@ -30,8 +30,8 @@ using namespace ::TerminalApp;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
+    namespace WUX = Microsoft::UI::Xaml;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
 }
 
 // !!! IMPORTANT !!!
@@ -118,7 +118,7 @@ static Documents::Run _BuildErrorRun(const winrt::hstring& text, const ResourceD
         if (resources.HasKey(key))
         {
             auto g = resources.Lookup(key);
-            auto brush = g.try_as<winrt::Windows::UI::Xaml::Media::Brush>();
+            auto brush = g.try_as<winrt::Microsoft::UI::Xaml::Media::Brush>();
             textRun.Foreground(brush);
         }
     }
@@ -275,7 +275,7 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    winrt::Windows::UI::Xaml::ElementTheme TerminalWindow::GetRequestedTheme()
+    winrt::Microsoft::UI::Xaml::ElementTheme TerminalWindow::GetRequestedTheme()
     {
         return Theme().RequestedTheme();
     }
@@ -339,7 +339,7 @@ namespace winrt::TerminalApp::implementation
     winrt::Windows::Foundation::IAsyncOperation<ContentDialogResult> TerminalWindow::ShowDialog(winrt::WUX::Controls::ContentDialog dialog)
     {
         const auto weak = get_weak();
-        const auto dispatcher = _root->Dispatcher();
+        const auto dispatcher = _root->DispatcherQueue();
         const auto root = _root->XamlRoot();
 
         // As mentioned on s_activeDialog, dismissing the active dialog is necessary.
@@ -355,7 +355,7 @@ namespace winrt::TerminalApp::implementation
             s_activeDialog.Hide();
 
             // Wait for the current dialog to be hidden.
-            co_await wil::resume_foreground(dispatcher, CoreDispatcherPriority::Low);
+            co_await wil::resume_foreground(dispatcher, winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low);
         }
 
         // If two sources call ShowDialog() simultaneously, it may happen that both enter the above loop,
@@ -386,16 +386,16 @@ namespace winrt::TerminalApp::implementation
         // theme on each element up to the root. We're relying a bit on Xaml's implementation
         // details here, but it does have the desired effect.
         // It's not enough to set the theme on the dialog alone.
-        auto themingLambda{ [weak](const Windows::Foundation::IInspectable& sender, const RoutedEventArgs&) {
+        auto themingLambda{ [weak](const winrt::Windows::Foundation::IInspectable& sender, const RoutedEventArgs&) {
             if (const auto strong = weak.get())
             {
                 auto theme{ strong->_settings.GlobalSettings().CurrentTheme(strong->_currentWindowSettings()) };
                 auto requestedTheme{ theme.RequestedTheme() };
-                auto element{ sender.try_as<winrt::Windows::UI::Xaml::FrameworkElement>() };
+                auto element{ sender.try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>() };
                 while (element)
                 {
                     element.RequestedTheme(requestedTheme);
-                    element = element.Parent().try_as<winrt::Windows::UI::Xaml::FrameworkElement>();
+                    element = element.Parent().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>();
                 }
             }
         } };
@@ -448,7 +448,7 @@ namespace winrt::TerminalApp::implementation
         // Make sure the lines of text wrap
         warningsTextBlock.TextWrapping(TextWrapping::Wrap);
 
-        winrt::Windows::UI::Xaml::Documents::Run errorRun;
+        winrt::Microsoft::UI::Xaml::Documents::Run errorRun;
         const auto errorLabel = GetLibraryResourceString(contentKey);
         errorRun.Text(errorLabel);
         warningsTextBlock.Inlines().Append(errorRun);
@@ -465,7 +465,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         // Add a note that we're using the default settings in this case.
-        winrt::Windows::UI::Xaml::Documents::Run usingDefaultsRun;
+        winrt::Microsoft::UI::Xaml::Documents::Run usingDefaultsRun;
         const auto usingDefaultsText = RS_(L"UsingDefaultSettingsText");
         usingDefaultsRun.Text(usingDefaultsText);
         warningsTextBlock.Inlines().Append(Documents::LineBreak{});
@@ -486,7 +486,7 @@ namespace winrt::TerminalApp::implementation
     //   validating the settings.
     // - Only one dialog can be visible at a time. If another dialog is visible
     //   when this is called, nothing happens. See ShowDialog for details
-    void TerminalWindow::_ShowLoadWarningsDialog(const IInspectable&, const Windows::Foundation::Collections::IVectorView<SettingsLoadWarnings>& warnings)
+    void TerminalWindow::_ShowLoadWarningsDialog(const IInspectable&, const winrt::Windows::Foundation::Collections::IVectorView<SettingsLoadWarnings>& warnings)
     {
         auto title = RS_(L"SettingsValidateErrorTitle");
         auto buttonText = RS_(L"Ok");
@@ -707,7 +707,7 @@ namespace winrt::TerminalApp::implementation
             // used when the user is dragging a tab out of the window, to create
             // a new window.
             // BODY: Technically we aren't guaranteed to be within the XAML stack right now to have a "current view".
-            const auto scale = static_cast<float>(DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel());
+            const auto scale = _root && _root->XamlRoot() ? static_cast<float>(_root->XamlRoot().RasterizationScale()) : 1.0f;
             const auto bounds = _contentBounds.Value();
             initialPosition = { lroundf(bounds.X * scale), lroundf(bounds.Y * scale) };
         }
@@ -795,7 +795,7 @@ namespace winrt::TerminalApp::implementation
     }
     UIElement TerminalWindow::GetRoot() noexcept
     {
-        return _root.as<winrt::Windows::UI::Xaml::Controls::Control>();
+        return _root.as<winrt::Microsoft::UI::Xaml::Controls::Control>();
     }
 
     winrt::Windows::Foundation::Collections::IVector<IPaneContent> TerminalWindow::Panes() const
@@ -868,7 +868,7 @@ namespace winrt::TerminalApp::implementation
                 return false;
             }
 
-            auto focusedObject{ Windows::UI::Xaml::Input::FocusManager::GetFocusedElement(xamlRoot) };
+            auto focusedObject{ Microsoft::UI::Xaml::Input::FocusManager::GetFocusedElement(xamlRoot) };
             do
             {
                 if (auto keyListener{ focusedObject.try_as<UI::IDirectKeyListener>() })
@@ -880,7 +880,7 @@ namespace winrt::TerminalApp::implementation
                     // otherwise, keep walking. bubble the event manually.
                 }
 
-                if (auto focusedElement{ focusedObject.try_as<Windows::UI::Xaml::FrameworkElement>() })
+                if (auto focusedElement{ focusedObject.try_as<Microsoft::UI::Xaml::FrameworkElement>() })
                 {
                     focusedObject = focusedElement.Parent();
 
@@ -888,7 +888,7 @@ namespace winrt::TerminalApp::implementation
                     // Use the VisualTreeHelper's GetParent as a fallback.
                     if (!focusedObject)
                     {
-                        focusedObject = winrt::Windows::UI::Xaml::Media::VisualTreeHelper::GetParent(focusedElement);
+                        focusedObject = winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent(focusedElement);
 
                         // We were unable to find a focused object. Give the
                         // TerminalPage one last chance to let the alt+space
@@ -941,11 +941,11 @@ namespace winrt::TerminalApp::implementation
         return {};
     }
 
-    winrt::Windows::UI::Xaml::Media::Brush TerminalWindow::TitlebarBrush()
+    winrt::Microsoft::UI::Xaml::Media::Brush TerminalWindow::TitlebarBrush()
     {
         return _root ? _root->TitlebarBrush() : nullptr;
     }
-    winrt::Windows::UI::Xaml::Media::Brush TerminalWindow::FrameBrush()
+    winrt::Microsoft::UI::Xaml::Media::Brush TerminalWindow::FrameBrush()
     {
         return _root ? _root->FrameBrush() : nullptr;
     }
@@ -1051,7 +1051,7 @@ namespace winrt::TerminalApp::implementation
     }
 
     void TerminalWindow::SetStartupContent(const winrt::hstring& content,
-                                           const Windows::Foundation::IReference<Windows::Foundation::Rect>& bounds)
+                                           const winrt::Windows::Foundation::IReference<winrt::Windows::Foundation::Rect>& bounds)
     {
         _contentBounds = bounds;
 
@@ -1320,7 +1320,7 @@ namespace winrt::TerminalApp::implementation
     void TerminalWindow::_WindowSizeChanged(const IInspectable&, winrt::Microsoft::Terminal::Control::WindowSizeChangedEventArgs args)
     {
         winrt::Windows::Foundation::Size pixelSize = { static_cast<float>(args.Width()), static_cast<float>(args.Height()) };
-        const auto scale = static_cast<float>(DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel());
+        const auto scale = _root && _root->XamlRoot() ? static_cast<float>(_root->XamlRoot().RasterizationScale()) : 1.0f;
 
         if (!FocusMode())
         {
@@ -1377,8 +1377,8 @@ namespace winrt::TerminalApp::implementation
             // PropertyChangedEventArgs will throw.
             try
             {
-                PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"WindowName" });
-                PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"WindowNameForDisplay" });
+                PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"WindowName" });
+                PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"WindowNameForDisplay" });
             }
             CATCH_LOG();
         }

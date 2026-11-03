@@ -17,12 +17,12 @@ using namespace ::Microsoft::Console::Types;
 using namespace ::Microsoft::Console::VirtualTerminal;
 using namespace ::Microsoft::Terminal::Core;
 using namespace winrt::Windows::Graphics::Display;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Input;
-using namespace winrt::Windows::UI::Xaml::Automation::Peers;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Input;
+using namespace winrt::Microsoft::UI::Xaml::Automation::Peers;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::UI::ViewManagement;
-using namespace winrt::Windows::UI::Input;
+using namespace winrt::Microsoft::UI::Input;
 using namespace winrt::Windows::System;
 using namespace winrt::Windows::ApplicationModel::DataTransfer;
 using namespace winrt::Windows::Storage::Streams;
@@ -262,9 +262,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _termControl->_core.get();
     }
 
-    static Windows::UI::ViewManagement::AccessibilitySettings& _GetAccessibilitySettings()
+    static winrt::Windows::UI::ViewManagement::AccessibilitySettings& _GetAccessibilitySettings()
     {
-        static Windows::UI::ViewManagement::AccessibilitySettings accessibilitySettings;
+        static winrt::Windows::UI::ViewManagement::AccessibilitySettings accessibilitySettings;
         return accessibilitySettings;
     }
 
@@ -301,14 +301,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         _core = _interactivity->Core();
 
         // If high contrast mode was changed, update the appearance appropriately.
+        // WinUI 3: AccessibilitySettings.HighContrastChanged requires a CoreWindow and throws
+        // E_NOTFOUND in desktop apps. Read the initial state here and subscribe to the
+        // window-scoped Microsoft.UI.System.ThemeSettings once we have a XamlRoot
+        // (see _RegisterHighContrastChanged).
         _core->SetHighContrastMode(_GetAccessibilitySettings().HighContrast());
-        _revokers.HighContrastChanged = _GetAccessibilitySettings().HighContrastChanged(winrt::auto_revoke, [weakThis{ get_weak() }](const Windows::UI::ViewManagement::AccessibilitySettings& a11ySettings, auto&&) {
-            if (auto termControl = weakThis.get())
-            {
-                termControl->_core->SetHighContrastMode(a11ySettings.HighContrast());
-                termControl->_core->ApplyAppearance(termControl->_focused);
-            }
-        });
 
         // This event is specifically triggered by the renderer thread, a BG thread. Use a weak ref here.
         _revokers.RendererEnteredErrorState = _core->RendererEnteredErrorState(winrt::auto_revoke, { get_weak(), &TermControl::_RendererEnteredErrorState });
@@ -372,7 +369,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         });
 
         // Get our dispatcher. This will get us the same dispatcher as
-        // TermControl::Dispatcher().
+        // TermControl::DispatcherQueue().
         auto dispatcher = winrt::Windows::System::DispatcherQueue::GetForCurrentThread();
 
         // These three throttled functions are triggered by terminal output and interact with the UI.
@@ -581,7 +578,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         if (_showMarksInScrollbar)
         {
-            const auto scaleFactor = DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel();
+            const auto scaleFactor = XamlRoot() ? XamlRoot().RasterizationScale() : 1.0;
             const auto scrollBarWidthInDIP = scrollBar.ActualWidth();
             const auto scrollBarHeightInDIP = scrollBar.ActualHeight();
             const auto scrollBarWidthInPx = gsl::narrow_cast<int32_t>(lrint(scrollBarWidthInDIP * scaleFactor));
@@ -914,7 +911,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         _changeBackgroundColor(bg);
 
         // Update selection markers
-        Windows::UI::Xaml::Media::SolidColorBrush cursorColorBrush{ til::color{ newAppearance.CursorColor() } };
+        Microsoft::UI::Xaml::Media::SolidColorBrush cursorColorBrush{ til::color{ newAppearance.CursorColor() } };
         SelectionStartMarker().Fill(cursorColorBrush);
         SelectionEndMarker().Fill(cursorColorBrush);
 
@@ -1025,10 +1022,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             return;
         }
 
-        Windows::Foundation::Uri imageUri{ nullptr };
+        winrt::Windows::Foundation::Uri imageUri{ nullptr };
         try
         {
-            imageUri = Windows::Foundation::Uri{ newAppearance.BackgroundImage() };
+            imageUri = winrt::Windows::Foundation::Uri{ newAppearance.BackgroundImage() };
         }
         catch (...)
         {
@@ -1081,7 +1078,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         auto transparentBg = settings.UseBackgroundImageForWindow();
         if (transparentBg)
         {
-            bgColor = Windows::UI::Colors::Transparent();
+            bgColor = winrt::Windows::UI::Colors::Transparent();
         }
         // GH#11743: Make sure to use the Core's current UseAcrylic value, not
         // the one from the settings. The Core's runtime UseAcrylic may have
@@ -1098,9 +1095,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 acrylic = Media::AcrylicBrush{};
             }
 
-            const auto backdropStyle =
-                _core->Settings().EnableUnfocusedAcrylic() ? Media::AcrylicBackgroundSource::Backdrop : Media::AcrylicBackgroundSource::HostBackdrop;
-            acrylic.BackgroundSource(backdropStyle);
+            // WinUI 3's AcrylicBrush is always in-app (Backdrop) acrylic. HostBackdrop
+            // blur moved to the window-level SystemBackdrop (DesktopAcrylicController).
 
             // see GH#1082: Initialize background color so we don't get a
             // fade/flash when _BackgroundColorChanged is called
@@ -1140,7 +1136,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                                                  const IInspectable& /*args*/)
     {
         auto weakThis{ get_weak() };
-        co_await wil::resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
         if (auto control{ weakThis.get() })
         {
             til::color newBgColor{ _core->BackgroundColor() };
@@ -1159,7 +1155,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         auto transparent_bg = _core->Settings().UseBackgroundImageForWindow();
         if (transparent_bg)
         {
-            bg = Windows::UI::Colors::Transparent();
+            bg = winrt::Windows::UI::Colors::Transparent();
         }
 
         if (auto acrylic = RootGrid().Background().try_as<Media::AcrylicBrush>())
@@ -1252,7 +1248,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - None
     // Return Value:
     // - The automation peer for our control
-    Windows::UI::Xaml::Automation::Peers::AutomationPeer TermControl::OnCreateAutomationPeer()
+    Microsoft::UI::Xaml::Automation::Peers::AutomationPeer TermControl::OnCreateAutomationPeer()
     {
         // MSFT 33353327: We're purposefully not using _initializedTerminal to ensure we're fully initialized.
         // Doing so makes us return nullptr when XAML requests an automation peer.
@@ -1278,7 +1274,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _core->FontSize();
     }
 
-    const Windows::UI::Xaml::Thickness TermControl::GetPadding()
+    const Microsoft::UI::Xaml::Thickness TermControl::GetPadding()
     {
         return SwapChainPanel().Margin();
     }
@@ -1307,7 +1303,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     safe_void_coroutine TermControl::_RendererWarning(IInspectable /*sender*/, Control::RendererWarningArgs args)
     {
         auto weakThis{ get_weak() };
-        co_await wil::resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
 
         const auto control = weakThis.get();
         if (!control)
@@ -1362,6 +1358,31 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         nativePanel->SetSwapChainHandle(swapChainHandle);
     }
 
+    void TermControl::_RegisterHighContrastChanged()
+    try
+    {
+        if (_themeSettings)
+        {
+            return;
+        }
+        const auto xamlRoot = XamlRoot();
+        if (!xamlRoot)
+        {
+            return;
+        }
+        const auto windowId = xamlRoot.ContentIslandEnvironment().AppWindowId();
+        _themeSettings = winrt::Microsoft::UI::System::ThemeSettings::CreateForWindowId(windowId);
+        _core->SetHighContrastMode(_themeSettings.HighContrast());
+        _revokers.HighContrastChanged = _themeSettings.Changed(winrt::auto_revoke, [weakThis{ get_weak() }](const winrt::Microsoft::UI::System::ThemeSettings& themeSettings, auto&&) {
+            if (auto termControl = weakThis.get())
+            {
+                termControl->_core->SetHighContrastMode(themeSettings.HighContrast());
+                termControl->_core->ApplyAppearance(termControl->_focused);
+            }
+        });
+    }
+    CATCH_LOG()
+
     bool TermControl::_InitializeTerminal(const InitializeReason reason)
     {
         if (_initializedTerminal)
@@ -1382,9 +1403,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             return false;
         }
 
+        _RegisterHighContrastChanged();
+
         // If we're re-attaching an existing content, then we want to proceed even though the Terminal was already initialized.
         if (reason == InitializeReason::Create)
         {
+            WT_STARTUP_MARK("controlInitStart");
             const auto coreInitialized = _core->Initialize(panelWidth,
                                                            panelHeight,
                                                            panelScaleX);
@@ -1401,7 +1425,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             }
             else
             {
-                _core->Connection().Start();
+                // Launching the PTY host and the client (CreateProcess) takes tens of
+                // milliseconds; do it off the UI thread so XAML can paint the first frame.
+                [](winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection connection) -> safe_void_coroutine {
+                    co_await winrt::resume_background();
+                    connection.Start();
+                }(_core->Connection());
             }
         }
         else
@@ -1423,6 +1452,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         _UpdateAppearanceFromUIThread(_core->FocusedAppearance());
 
         _initializedTerminal = true;
+        WT_STARTUP_MARK("controlInitDone");
 
         // Likewise, run the event handlers outside of lock (they could
         // be reentrant)
@@ -1929,7 +1959,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - args: event data
     void TermControl::_TappedHandler(const IInspectable& /*sender*/, const TappedRoutedEventArgs& e)
     {
-        if (e.PointerDeviceType() == Windows::Devices::Input::PointerDeviceType::Touch)
+        if (e.PointerDeviceType() == winrt::Microsoft::UI::Input::PointerDeviceType::Touch)
         {
             // Normally TSF would be responsible for showing the touch keyboard, but it's buggy for us:
             // If you have focus on a TermControl and type on your physical keyboard then touching
@@ -1946,7 +1976,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // Arguments:
     // - sender: the XAML element responding to the pointer input
     // - args: event data
-    void TermControl::_PointerPressedHandler(const Windows::Foundation::IInspectable& sender,
+    void TermControl::_PointerPressedHandler(const winrt::Windows::Foundation::IInspectable& sender,
                                              const Input::PointerRoutedEventArgs& args)
     {
         if (_IsClosing())
@@ -1973,7 +2003,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             Focus(FocusState::Pointer);
         }
 
-        if (type == Windows::Devices::Input::PointerDeviceType::Touch)
+        if (type == winrt::Microsoft::UI::Input::PointerDeviceType::Touch)
         {
             // NB: I don't think this is correct because the touch should be in the center of the rect.
             //     I suspect the point.Position() would be correct.
@@ -2000,7 +2030,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // Arguments:
     // - sender: not used
     // - args: event data
-    void TermControl::_PointerMovedHandler(const Windows::Foundation::IInspectable& /*sender*/,
+    void TermControl::_PointerMovedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
                                            const Input::PointerRoutedEventArgs& args)
     {
         if (_IsClosing())
@@ -2021,8 +2051,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             FocusFollowMouseRequested.raise(*this, nullptr);
         }
 
-        if (type == Windows::Devices::Input::PointerDeviceType::Mouse ||
-            type == Windows::Devices::Input::PointerDeviceType::Pen)
+        if (type == winrt::Microsoft::UI::Input::PointerDeviceType::Mouse ||
+            type == winrt::Microsoft::UI::Input::PointerDeviceType::Pen)
         {
             _interactivity->PointerMoved(point.PointerId(),
                                          TermControl::GetPressedMouseButtons(point),
@@ -2030,7 +2060,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                          ControlKeyStates(args.KeyModifiers()),
                                          pixelPosition);
         }
-        else if (type == Windows::Devices::Input::PointerDeviceType::Touch)
+        else if (type == winrt::Microsoft::UI::Input::PointerDeviceType::Touch)
         {
             const auto contactRect = point.Properties().ContactRect();
             til::point newTouchPoint{ til::math::rounding, contactRect.X, contactRect.Y };
@@ -2047,7 +2077,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // Arguments:
     // - sender: the XAML element responding to the pointer input
     // - args: event data
-    void TermControl::_PointerReleasedHandler(const Windows::Foundation::IInspectable& sender,
+    void TermControl::_PointerReleasedHandler(const winrt::Windows::Foundation::IInspectable& sender,
                                               const Input::PointerRoutedEventArgs& args)
     {
         if (_IsClosing())
@@ -2063,8 +2093,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         _ReleasePointerCapture(sender, args);
 
-        if (type == Windows::Devices::Input::PointerDeviceType::Mouse ||
-            type == Windows::Devices::Input::PointerDeviceType::Pen)
+        if (type == winrt::Microsoft::UI::Input::PointerDeviceType::Mouse ||
+            type == winrt::Microsoft::UI::Input::PointerDeviceType::Pen)
         {
             _interactivity->PointerReleased(point.PointerId(),
                                             TermControl::GetPressedMouseButtons(point),
@@ -2072,7 +2102,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                             ControlKeyStates(args.KeyModifiers()),
                                             pixelPosition);
         }
-        else if (type == Windows::Devices::Input::PointerDeviceType::Touch)
+        else if (type == winrt::Microsoft::UI::Input::PointerDeviceType::Touch)
         {
             _interactivity->TouchReleased();
         }
@@ -2088,7 +2118,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     //   it to call _DoMouseWheel, see _DoMouseWheel for more details.
     // Arguments:
     // - args: the event args containing information about t`he mouse wheel event.
-    void TermControl::_MouseWheelHandler(const Windows::Foundation::IInspectable& /*sender*/,
+    void TermControl::_MouseWheelHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
                                          const Input::PointerRoutedEventArgs& args)
     {
         if (_IsClosing())
@@ -2122,7 +2152,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     //   relative to the origin of the control
     // - delta: the mouse wheel delta that triggered this event.
     // - state: the state for each of the mouse buttons individually (pressed/unpressed)
-    bool TermControl::OnMouseWheel(const Windows::Foundation::Point location,
+    bool TermControl::OnMouseWheel(const winrt::Windows::Foundation::Point location,
                                    const Core::Point delta,
                                    const bool leftButtonDown,
                                    const bool midButtonDown,
@@ -2174,7 +2204,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         _core->AdjustFontSize(fontSizeDelta);
     }
 
-    void TermControl::_ScrollbarChangeHandler(const Windows::Foundation::IInspectable& /*sender*/,
+    void TermControl::_ScrollbarChangeHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
                                               const Controls::Primitives::RangeBaseValueChangedEventArgs& args)
     {
         if (_isInternalScrollBarUpdate || _IsClosing())
@@ -2202,7 +2232,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - args: pointer data (i.e.: mouse, touch)
     // Return Value:
     // - true if we successfully capture the pointer, false otherwise.
-    bool TermControl::_CapturePointer(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::Input::PointerRoutedEventArgs& args)
+    bool TermControl::_CapturePointer(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& args)
     {
         IUIElement uielem;
         if (sender.try_as(uielem))
@@ -2220,7 +2250,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - args: pointer data (i.e.: mouse, touch)
     // Return Value:
     // - true if we release capture of the pointer, false otherwise.
-    bool TermControl::_ReleasePointerCapture(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::Input::PointerRoutedEventArgs& args)
+    bool TermControl::_ReleasePointerCapture(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& args)
     {
         IUIElement uielem;
         if (sender.try_as(uielem))
@@ -2236,7 +2266,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     //   - enable accessibility notifications for this TermControl
     //   - start blinking the cursor when the window is focused
     //   - update the number of lines to scroll to the value set in the system
-    void TermControl::_GotFocusHandler(const Windows::Foundation::IInspectable& /* sender */,
+    void TermControl::_GotFocusHandler(const winrt::Windows::Foundation::IInspectable& /* sender */,
                                        const RoutedEventArgs& /* args */)
     {
         if (_IsClosing())
@@ -2279,7 +2309,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - Event handler for the LostFocus event. This is used to...
     //   - disable accessibility notifications for this TermControl
     //   - hide and stop blinking the cursor when the window loses focus.
-    void TermControl::_LostFocusHandler(const Windows::Foundation::IInspectable& /* sender */,
+    void TermControl::_LostFocusHandler(const winrt::Windows::Foundation::IInspectable& /* sender */,
                                         const RoutedEventArgs& /* args */)
     {
         if (_IsClosing())
@@ -2407,8 +2437,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // Arguments:
     // - sender: The SwapChainPanel who's DPI changed. This is our _swapchainPanel.
     // - args: This param is unused in the CompositionScaleChanged event.
-    void TermControl::_SwapChainScaleChanged(const Windows::UI::Xaml::Controls::SwapChainPanel& sender,
-                                             const Windows::Foundation::IInspectable& /*args*/)
+    void TermControl::_SwapChainScaleChanged(const Microsoft::UI::Xaml::Controls::SwapChainPanel& sender,
+                                             const winrt::Windows::Foundation::IInspectable& /*args*/)
     {
         const auto scaleX = sender.CompositionScaleX();
 
@@ -2754,7 +2784,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         const auto fontSize = _core->FontSize();
         const auto scrollState = _core->Settings().ScrollState();
         const auto padding = _core->Settings().Padding();
-        const auto scale = static_cast<float>(DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel());
+        const auto scale = XamlRoot() ? static_cast<float>(XamlRoot().RasterizationScale()) : 1.0f;
         float width = cols * static_cast<float>(fontSize.Width);
         float height = rows * static_cast<float>(fontSize.Height);
 
@@ -2875,7 +2905,6 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - The Microsoft::Terminal::Core::ControlKeyStates representing the modifier key states.
     ControlKeyStates TermControl::_GetPressedModifierKeys() noexcept
     {
-        const auto window = CoreWindow::GetForCurrentThread();
         // DONT USE
         //      != CoreVirtualKeyStates::None
         // OR
@@ -2904,7 +2933,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         for (const auto& mod : modifiers)
         {
-            const auto state = window.GetKeyState(mod.vkey);
+            const auto state = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(mod.vkey);
             const auto isDown = WI_IsFlagSet(state, CoreVirtualKeyStates::Down);
 
             if (isDown)
@@ -2921,7 +2950,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         for (const auto& mod : modalities)
         {
-            const auto state = window.GetKeyState(mod.vkey);
+            const auto state = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(mod.vkey);
             const auto isLocked = WI_IsFlagSet(state, CoreVirtualKeyStates::Locked);
 
             if (isLocked)
@@ -2982,7 +3011,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - e: The DragEventArgs from the Drop event
     // Return Value:
     // - <none>
-    safe_void_coroutine TermControl::_DragDropHandler(Windows::Foundation::IInspectable /*sender*/,
+    safe_void_coroutine TermControl::_DragDropHandler(winrt::Windows::Foundation::IInspectable /*sender*/,
                                                       DragEventArgs e)
     {
         if (_IsClosing())
@@ -3039,7 +3068,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // last makes sure we'll hit text before getting to them.
         else if (e.DataView().Contains(StandardDataFormats::StorageItems()))
         {
-            Windows::Foundation::Collections::IVectorView<Windows::Storage::IStorageItem> items;
+            winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Storage::IStorageItem> items;
             try
             {
                 items = co_await e.DataView().GetStorageItemsAsync();
@@ -3157,7 +3186,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - e: The DragEventArgs from the DragOver event
     // Return Value:
     // - <none>
-    void TermControl::_DragOverHandler(const Windows::Foundation::IInspectable& /*sender*/,
+    void TermControl::_DragOverHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
                                        const DragEventArgs& e)
     {
         if (_IsClosing())
@@ -3209,7 +3238,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // Just in case someone was holding a lock when they called us and
         // the handlers decide to do something that take another lock
         // (like ShellExecute pumping our messaging thread...GH#7994)
-        co_await winrt::resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
 
         OpenHyperlink.raise(*strongThis, args);
     }
@@ -3220,11 +3249,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                                                 IInspectable /*args*/)
     {
         auto strongThis{ get_strong() };
-        co_await winrt::resume_foreground(Dispatcher()); // pop up onto the UI thread
+        co_await wil::resume_foreground(DispatcherQueue()); // pop up onto the UI thread
 
         if (auto loadedUiElement{ FindName(L"RendererFailedNotice") })
         {
-            if (auto uiElement{ loadedUiElement.try_as<::winrt::Windows::UI::Xaml::UIElement>() })
+            if (auto uiElement{ loadedUiElement.try_as<::winrt::Microsoft::UI::Xaml::UIElement>() })
             {
                 uiElement.Visibility(Visibility::Visible);
             }
@@ -3245,7 +3274,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _core->Settings();
     }
 
-    Windows::Foundation::IReference<winrt::Windows::UI::Color> TermControl::TabColor() noexcept
+    winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> TermControl::TabColor() noexcept
     {
         // NOTE TO FUTURE READERS: TabColor is down in the Core for the
         // hypothetical future where we allow an application to set the tab
@@ -3284,7 +3313,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // we may never need this animation
         if (!_bellLightAnimation && !_isBackgroundLight)
         {
-            _bellLightAnimation = Window::Current().Compositor().CreateScalarKeyFrameAnimation();
+            _bellLightAnimation = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(*this).Compositor().CreateScalarKeyFrameAnimation();
             // Add key frames and a duration to our bell light animation
             _bellLightAnimation.InsertKeyFrame(0.0f, 4.0f);
             _bellLightAnimation.InsertKeyFrame(1.0f, 1.9f);
@@ -3294,14 +3323,14 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // Likewise, initialize the dark version of the animation only if required
         if (!_bellDarkAnimation && _isBackgroundLight)
         {
-            _bellDarkAnimation = Window::Current().Compositor().CreateScalarKeyFrameAnimation();
+            _bellDarkAnimation = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(*this).Compositor().CreateScalarKeyFrameAnimation();
             // reversing the order of the intensity values produces a similar effect as the light version
             _bellDarkAnimation.InsertKeyFrame(0.0f, 1.0f);
             _bellDarkAnimation.InsertKeyFrame(1.0f, 2.0f);
             _bellDarkAnimation.Duration(winrt::Windows::Foundation::TimeSpan(std::chrono::milliseconds(TerminalWarningBellInterval)));
         }
 
-        Windows::Foundation::Numerics::float2 zeroSize{ 0, 0 };
+        winrt::Windows::Foundation::Numerics::float2 zeroSize{ 0, 0 };
         // If the grid has 0 size or if the bell timer is
         // already active, do nothing
         if (RootGrid().ActualSize() != zeroSize && !_bellLightTimer.IsEnabled())
@@ -3313,7 +3342,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             // Switch on the light and animate the intensity to fade out
             VisualBellLight::SetIsTarget(RootGrid(), true);
 
-            auto compositionLight{ BellLight().as<Windows::UI::Xaml::Media::IXamlLightProtected>().CompositionLight() };
+            auto compositionLight{ BellLight().as<Microsoft::UI::Xaml::Media::IXamlLightProtected>().CompositionLight() };
             if (_isBackgroundLight)
             {
                 compositionLight.StartAnimation(L"Intensity", _bellDarkAnimation);
@@ -3325,8 +3354,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         }
     }
 
-    void TermControl::_BellLightOff(const Windows::Foundation::IInspectable& /* sender */,
-                                    const Windows::Foundation::IInspectable& /* e */)
+    void TermControl::_BellLightOff(const winrt::Windows::Foundation::IInspectable& /* sender */,
+                                    const winrt::Windows::Foundation::IInspectable& /* e */)
     {
         // Stop the timer and switch off the light
         _bellLightTimer.Stop();
@@ -3368,8 +3397,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // Arguments:
     // - sender: not used
     // - args: event data
-    void TermControl::_PointerExitedHandler(const Windows::Foundation::IInspectable& /*sender*/,
-                                            const Windows::UI::Xaml::Input::PointerRoutedEventArgs& /*e*/)
+    void TermControl::_PointerExitedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
+                                            const Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& /*e*/)
     {
         _core->ClearHoveredCell();
     }
@@ -3409,7 +3438,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             // IUrl is a very complex system with a ton of useful functionality, but we don't rely on it (neither WinRT),
             // so we could alternatively use its underlying API in wininet.h (InternetCrackUrlW, etc.).
             // That API however is rather difficult to use for such seldom executed code.
-            const Windows::Foundation::Uri uri{ uriText };
+            const winrt::Windows::Foundation::Uri uri{ uriText };
             const auto unicode = uri.AbsoluteUri();
             const auto punycode = uri.AbsoluteCanonicalUri();
 
@@ -3451,7 +3480,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         }
 
         auto weakThis{ get_weak() };
-        co_await resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
         if (const auto strong = weakThis.get())
         {
             if (_core->HasSelection() && !args.ClearMarkers())
@@ -3473,7 +3502,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                     // ScaleTransform, if we haven't had a _coreFontSizeChanged
                     // handled yet, because that's the first place we set the
                     // RenderTransform
-                    if (const auto& transform{ marker.RenderTransform().try_as<Windows::UI::Xaml::Media::ScaleTransform>() })
+                    if (const auto& transform{ marker.RenderTransform().try_as<Microsoft::UI::Xaml::Media::ScaleTransform>() })
                     {
                         transform.ScaleX(std::abs(transform.ScaleX()) * (flipMarker ? -1.0 : 1.0));
                         marker.RenderTransform(transform);
@@ -3549,13 +3578,13 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     {
         // scale the selection markers to be the size of a cell
         const auto dpiScale = SwapChainPanel().CompositionScaleX();
-        auto scaleMarker = [&args, &dpiScale](const Windows::UI::Xaml::Shapes::Path& shape) {
+        auto scaleMarker = [&args, &dpiScale](const Microsoft::UI::Xaml::Shapes::Path& shape) {
             // The selection markers were designed to be 5x14 in size,
             // so use those dimensions below for the scaling
             const auto scaleX = args.Width() / 5.0 / dpiScale;
             const auto scaleY = args.Height() / 14.0 / dpiScale;
 
-            Windows::UI::Xaml::Media::ScaleTransform transform;
+            Microsoft::UI::Xaml::Media::ScaleTransform transform;
             transform.ScaleX(scaleX);
             transform.ScaleY(scaleY);
             shape.RenderTransform(transform);
@@ -3591,7 +3620,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         RaiseNotice.raise(*this, eventArgs);
     }
 
-    Control::MouseButtonState TermControl::GetPressedMouseButtons(const winrt::Windows::UI::Input::PointerPoint point)
+    Control::MouseButtonState TermControl::GetPressedMouseButtons(const winrt::Microsoft::UI::Input::PointerPoint point)
     {
         Control::MouseButtonState state{};
         WI_SetFlagIf(state, Control::MouseButtonState::IsLeftButtonDown, point.Properties().IsLeftButtonPressed());
@@ -3600,7 +3629,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return state;
     }
 
-    unsigned int TermControl::GetPointerUpdateKind(const winrt::Windows::UI::Input::PointerPoint point)
+    unsigned int TermControl::GetPointerUpdateKind(const winrt::Microsoft::UI::Input::PointerPoint point)
     {
         const auto props = point.Properties();
 
@@ -3608,22 +3637,22 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         unsigned int uiButton{};
         switch (props.PointerUpdateKind())
         {
-        case winrt::Windows::UI::Input::PointerUpdateKind::LeftButtonPressed:
+        case winrt::Microsoft::UI::Input::PointerUpdateKind::LeftButtonPressed:
             uiButton = WM_LBUTTONDOWN;
             break;
-        case winrt::Windows::UI::Input::PointerUpdateKind::LeftButtonReleased:
+        case winrt::Microsoft::UI::Input::PointerUpdateKind::LeftButtonReleased:
             uiButton = WM_LBUTTONUP;
             break;
-        case winrt::Windows::UI::Input::PointerUpdateKind::MiddleButtonPressed:
+        case winrt::Microsoft::UI::Input::PointerUpdateKind::MiddleButtonPressed:
             uiButton = WM_MBUTTONDOWN;
             break;
-        case winrt::Windows::UI::Input::PointerUpdateKind::MiddleButtonReleased:
+        case winrt::Microsoft::UI::Input::PointerUpdateKind::MiddleButtonReleased:
             uiButton = WM_MBUTTONUP;
             break;
-        case winrt::Windows::UI::Input::PointerUpdateKind::RightButtonPressed:
+        case winrt::Microsoft::UI::Input::PointerUpdateKind::RightButtonPressed:
             uiButton = WM_RBUTTONDOWN;
             break;
-        case winrt::Windows::UI::Input::PointerUpdateKind::RightButtonReleased:
+        case winrt::Microsoft::UI::Input::PointerUpdateKind::RightButtonReleased:
             uiButton = WM_RBUTTONUP;
             break;
         default:
@@ -3647,7 +3676,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _core->CommandHistory();
     }
 
-    void TermControl::UpdateWinGetSuggestions(Windows::Foundation::Collections::IVector<hstring> suggestions)
+    void TermControl::UpdateWinGetSuggestions(winrt::Windows::Foundation::Collections::IVector<hstring> suggestions)
     {
         _core->UpdateQuickFixes(suggestions);
     }
@@ -3792,7 +3821,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     void TermControl::ClearAllMarks() { _core->ClearAllMarks(); }
     void TermControl::ScrollToMark(const Control::ScrollToMarkDirection& direction) { _core->ScrollToMark(direction); }
 
-    Windows::Foundation::Collections::IVector<Control::ScrollMark> TermControl::ScrollMarks() const
+    winrt::Windows::Foundation::Collections::IVector<Control::ScrollMark> TermControl::ScrollMarks() const
     {
         return _core->ScrollMarks();
     }
@@ -3813,7 +3842,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     }
 
     // Returns the text cursor's position relative to our origin, in DIPs.
-    Windows::Foundation::Point TermControl::CursorPositionInDips()
+    winrt::Windows::Foundation::Point TermControl::CursorPositionInDips()
     {
         const auto cursorPos{ _core->CursorPosition() };
 
@@ -3938,8 +3967,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         // Make sure to update _quickFixButtonCollapsible and QuickFix button widths BEFORE updating the VisualState
         _quickFixButtonCollapsible = termPadding.Left < CharacterDimensions().Width;
-        PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"QuickFixButtonWidth" });
-        PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"QuickFixButtonCollapsedWidth" });
+        PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"QuickFixButtonWidth" });
+        PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"QuickFixButtonCollapsedWidth" });
         VisualStateManager::GoToState(*this, !_quickFixButtonCollapsible ? StateNormal : StateCollapsed, false);
 
         const auto rd = _core->GetRenderData();
@@ -3977,7 +4006,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     winrt::fire_and_forget TermControl::_bubbleWindowSizeChanged(const IInspectable& /*sender*/, Control::WindowSizeChangedEventArgs args)
     {
         auto weakThis{ get_weak() };
-        co_await wil::resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
 
         if (auto control{ weakThis.get() })
         {
@@ -3993,8 +4022,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         auto result = 0;
         if (_searchBox)
         {
-            const auto displayInfo = DisplayInformation::GetForCurrentView();
-            const auto scaleFactor = _core->FontSize().Height / displayInfo.RawPixelsPerViewPixel();
+            const auto rasterScale = XamlRoot() ? XamlRoot().RasterizationScale() : 1.0;
+            const auto scaleFactor = _core->FontSize().Height / rasterScale;
             const auto searchBoxRows = _searchBox->ActualHeight() / scaleFactor;
             result = static_cast<int32_t>(std::ceil(searchBoxRows));
         }

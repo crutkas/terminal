@@ -41,7 +41,7 @@ namespace TerminalApp
 
     // See IDialogPresenter and TerminalPage's DialogPresenter for more
     // information.
-    [default_interface] runtimeclass TerminalWindow : Microsoft.Terminal.UI.IDirectKeyListener, IDialogPresenter, Windows.UI.Xaml.Data.INotifyPropertyChanged
+    [default_interface] runtimeclass TerminalWindow : Microsoft.Terminal.UI.IDirectKeyListener, IDialogPresenter, Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         TerminalWindow(SettingsLoadEventArgs result, ContentManager manager);
 
@@ -66,7 +66,7 @@ namespace TerminalApp
         Microsoft.Terminal.Settings.Model.WindowLayout GetWindowLayout();
         void PersistState();
 
-        Windows.UI.Xaml.UIElement GetRoot();
+        Microsoft.UI.Xaml.UIElement GetRoot();
         IVector<IPaneContent> Panes { get; };
 
         String Title { get; };
@@ -86,7 +86,7 @@ namespace TerminalApp
         Boolean CenterOnLaunch { get; };
 
         InitialPosition GetInitialPosition(Int64 defaultInitialX, Int64 defaultInitialY);
-        Windows.UI.Xaml.ElementTheme GetRequestedTheme();
+        Microsoft.UI.Xaml.ElementTheme GetRequestedTheme();
         Microsoft.Terminal.Settings.Model.LaunchMode GetLaunchMode();
         Boolean GetShowTabsInTitlebar();
         Boolean GetInitialAlwaysOnTop();
@@ -97,8 +97,8 @@ namespace TerminalApp
         void WindowVisibilityChanged(Boolean showOrHide);
 
         TaskbarState TaskbarState{ get; };
-        Windows.UI.Xaml.Media.Brush TitlebarBrush { get; };
-        Windows.UI.Xaml.Media.Brush FrameBrush { get; };
+        Microsoft.UI.Xaml.Media.Brush TitlebarBrush { get; };
+        Microsoft.UI.Xaml.Media.Brush FrameBrush { get; };
         Microsoft.Terminal.Settings.Model.Theme Theme { get; };
         void WindowActivated(Boolean activated);
 
@@ -119,7 +119,7 @@ namespace TerminalApp
 
         event Windows.Foundation.TypedEventHandler<Object, Object> Initialized;
 
-        event Windows.Foundation.TypedEventHandler<Object, Windows.UI.Xaml.UIElement> SetTitleBarContent;
+        event Windows.Foundation.TypedEventHandler<Object, Microsoft.UI.Xaml.UIElement> SetTitleBarContent;
         event Windows.Foundation.TypedEventHandler<Object, Object> TitleChanged;
         event Windows.Foundation.TypedEventHandler<Object, Object> CloseWindowRequested;
         event Windows.Foundation.TypedEventHandler<Object, Microsoft.Terminal.Settings.Model.Theme> RequestedThemeChanged;

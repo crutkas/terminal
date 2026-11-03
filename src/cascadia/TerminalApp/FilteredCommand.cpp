@@ -10,7 +10,7 @@
 using namespace winrt;
 using namespace winrt::TerminalApp;
 using namespace winrt::Windows::UI::Core;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Windows::System;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
@@ -25,7 +25,7 @@ namespace winrt::TerminalApp::implementation
     {
         // Recompute the highlighted name if the item name changes
         // Our Item will not change, so we don't need to update the revoker if it does.
-        _itemChangedRevoker = _Item.as<winrt::Windows::UI::Xaml::Data::INotifyPropertyChanged>().PropertyChanged(winrt::auto_revoke, [=](auto& /*sender*/, auto& e) {
+        _itemChangedRevoker = _Item.as<winrt::Microsoft::UI::Xaml::Data::INotifyPropertyChanged>().PropertyChanged(winrt::auto_revoke, [=](auto& /*sender*/, auto& e) {
             const auto property{ e.PropertyName() };
             if (property == L"Name")
             {
@@ -34,7 +34,7 @@ namespace winrt::TerminalApp::implementation
             else if (property == L"Subtitle")
             {
                 _update();
-                PropertyChanged.raise(*this, winrt::Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"HasSubtitle" });
+                PropertyChanged.raise(*this, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"HasSubtitle" });
             }
         });
     }

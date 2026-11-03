@@ -10,8 +10,8 @@
 
 #include "Profiles_UnfocusedAppearance.g.cpp"
 
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 
 static constexpr std::wstring_view AppearanceSettingPrefix{ L"App." };
 

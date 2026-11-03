@@ -23,15 +23,15 @@ static constexpr int MinimumMatchScore = 100;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
+    namespace WUX = Microsoft::UI::Xaml;
 }
 
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
 using namespace winrt::Windows::System;
 using namespace winrt::Windows::UI::Core;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
@@ -60,7 +60,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // Creates a FilteredSearchResult with the given search index entry and runtime object.
     // The resulting search result will have a label like "<ProfileName>: <display text>" or "<ProfileName>".
     // This is so that we can reuse the display text from the search index, but also add additional context to which runtime object this search result maps to.
-    Editor::FilteredSearchResult FilteredSearchResult::CreateRuntimeObjectItem(std::shared_ptr<const IndexData> indexData, const LocalizedIndexEntry* searchIndexEntry, const Windows::Foundation::IInspectable& runtimeObj)
+    Editor::FilteredSearchResult FilteredSearchResult::CreateRuntimeObjectItem(std::shared_ptr<const IndexData> indexData, const LocalizedIndexEntry* searchIndexEntry, const winrt::Windows::Foundation::IInspectable& runtimeObj)
     {
         hstring runtimeObjLabel{};
         hstring runtimeObjContext{};
@@ -129,7 +129,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return _overrideLabel.has_value() && !_NavigationArgOverride;
     }
 
-    Windows::Foundation::IInspectable FilteredSearchResult::NavigationArg() const
+    winrt::Windows::Foundation::IInspectable FilteredSearchResult::NavigationArg() const
     {
         if (_NavigationArgOverride)
         {
@@ -142,7 +142,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return nullptr;
     }
 
-    Windows::UI::Xaml::Controls::IconElement FilteredSearchResult::Icon() const
+    Microsoft::UI::Xaml::Controls::IconElement FilteredSearchResult::Icon() const
     {
         // We need to set the icon size here as opposed to in the XAML.
         // Setting it in the XAML just crops the icon.
@@ -299,7 +299,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // Return value:
     // - The results are sorted by score (best matches first).
     // - If no results are found, a "no results" placeholder item is returned.
-    IAsyncOperation<IObservableVector<Windows::Foundation::IInspectable>> SearchIndex::SearchAsync(const hstring& query,
+    IAsyncOperation<IObservableVector<winrt::Windows::Foundation::IInspectable>> SearchIndex::SearchAsync(const hstring& query,
                                                                                                    const IVectorView<Editor::ProfileViewModel> profileVMs,
                                                                                                    const IVectorView<Editor::FolderEntryViewModel> ntmFolderVMs,
                                                                                                    const IVectorView<Editor::ColorSchemeViewModel> colorSchemeVMs,
@@ -313,7 +313,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (!index)
         {
             // invalid search; do not return any results
-            co_return single_threaded_observable_vector<Windows::Foundation::IInspectable>();
+            co_return single_threaded_observable_vector<winrt::Windows::Foundation::IInspectable>();
         }
 
         co_await winrt::resume_background();
@@ -456,7 +456,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         appendSimpleRuntimeObjectResults(commandVMs, index->actionIndexEntry, [](const auto& cmd) { return cmd.DisplayName(); });
 
         // must be IInspectable to be used as ItemsSource in XAML
-        std::vector<Windows::Foundation::IInspectable> results;
+        std::vector<winrt::Windows::Foundation::IInspectable> results;
         if (scoredResults.empty())
         {
             // Explicitly show "no results"
@@ -473,7 +473,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (cancellationToken())
         {
             // Search was cancelled; do not return any results
-            co_return single_threaded_observable_vector<Windows::Foundation::IInspectable>();
+            co_return single_threaded_observable_vector<winrt::Windows::Foundation::IInspectable>();
         }
         co_return single_threaded_observable_vector(std::move(results));
     }

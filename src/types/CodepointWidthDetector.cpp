@@ -671,6 +671,19 @@ constexpr int ucdLookup(const char32_t cp) noexcept
     const auto s3 = s_stage3[s2 + ((cp >> 0) & 7)];
     return s3;
 }
+// Flattened BMP view of the trie above: one load instead of four dependent ones on the hot path.
+static const auto s_bmpLookup = [] {
+    std::array<uint8_t, 0x10000> table{};
+    for (char32_t cp = 0; cp < 0x10000; ++cp)
+    {
+        table[cp] = static_cast<uint8_t>(ucdLookup(cp));
+    }
+    return table;
+}();
+[[msvc::forceinline]] inline int ucdLookupFast(const char32_t cp) noexcept
+{
+    return cp < 0x10000 ? s_bmpLookup[cp] : ucdLookup(cp);
+}
 constexpr int ucdGraphemeJoins(const int state, const int lead, const int trail) noexcept
 {
     const auto l = lead & 15;
@@ -834,7 +847,7 @@ bool CodepointWidthDetector::_graphemeNext(GraphemeState& s, const std::wstring_
         }
 
         clusterEnd = utf16NextOrFFFD(clusterEnd, end, cp);
-        lead = ucdLookup(cp);
+        lead = ucdLookupFast(cp);
         width = 0;
         state = 0;
 
@@ -868,7 +881,7 @@ bool CodepointWidthDetector::_graphemeNext(GraphemeState& s, const std::wstring_
 
         fetchNext:
             const auto clusterEndNext = utf16NextOrFFFD(clusterEnd, end, cp);
-            const auto trail = ucdLookup(cp);
+            const auto trail = ucdLookupFast(cp);
 
             state = ucdGraphemeJoins(state, lead, trail);
             if (ucdGraphemeDone(state))
@@ -931,7 +944,7 @@ bool CodepointWidthDetector::_graphemePrev(GraphemeState& s, const std::wstring_
         }
 
         clusterBeg = utf16PrevOrFFFD(clusterBeg, beg, cp);
-        trail = ucdLookup(cp);
+        trail = ucdLookupFast(cp);
         width = 0;
         state = 0;
 
@@ -965,7 +978,7 @@ bool CodepointWidthDetector::_graphemePrev(GraphemeState& s, const std::wstring_
 
         fetchNext:
             const auto clusterBegNext = utf16PrevOrFFFD(clusterBeg, beg, cp);
-            const auto lead = ucdLookup(cp);
+            const auto lead = ucdLookupFast(cp);
 
             state = ucdGraphemeJoins(state, lead, trail);
             if (ucdGraphemeDone(state))
@@ -1028,7 +1041,7 @@ bool CodepointWidthDetector::_graphemeNextWcswidth(GraphemeState& s, const std::
     {
         char32_t cp;
         const auto clusterEndNext = utf16NextOrFFFD(clusterEnd, end, cp);
-        const auto val = ucdLookup(cp);
+        const auto val = ucdLookupFast(cp);
 
         auto w = ucdToCharacterWidth(val);
         if (w == 3)
@@ -1093,7 +1106,7 @@ bool CodepointWidthDetector::_graphemePrevWcswidth(GraphemeState& s, const std::
         {
             char32_t cp;
             clusterBeg = utf16PrevOrFFFD(clusterBeg, beg, cp);
-            const auto val = ucdLookup(cp);
+            const auto val = ucdLookupFast(cp);
 
             auto w = ucdToCharacterWidth(val);
             if (w == 3)
@@ -1150,7 +1163,7 @@ bool CodepointWidthDetector::_graphemeNextConsole(GraphemeState& s, const std::w
         char32_t cp;
         clusterEnd = utf16NextOrFFFD(clusterEnd, end, cp);
 
-        const auto val = ucdLookup(cp);
+        const auto val = ucdLookupFast(cp);
         width = ucdToCharacterWidth(val);
         if (width == 3)
         {
@@ -1196,7 +1209,7 @@ bool CodepointWidthDetector::_graphemePrevConsole(GraphemeState& s, const std::w
         char32_t cp;
         clusterBeg = utf16PrevOrFFFD(clusterEnd, beg, cp);
 
-        const auto val = ucdLookup(cp);
+        const auto val = ucdLookupFast(cp);
         width = ucdToCharacterWidth(val);
         if (width == 3)
         {

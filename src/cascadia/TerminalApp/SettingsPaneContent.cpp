@@ -6,10 +6,10 @@
 #include "Utils.h"
 
 using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 
-#define ASSERT_UI_THREAD() assert(_sui.Dispatcher().HasThreadAccess())
+#define ASSERT_UI_THREAD() assert(_sui.DispatcherQueue().HasThreadAccess())
 
 namespace winrt::TerminalApp::implementation
 {
@@ -30,7 +30,7 @@ namespace winrt::TerminalApp::implementation
         _requestedTheme = settings.GlobalSettings().CurrentTheme(windowSettings).RequestedTheme();
     }
 
-    winrt::Windows::UI::Xaml::FrameworkElement SettingsPaneContent::GetRoot()
+    winrt::Microsoft::UI::Xaml::FrameworkElement SettingsPaneContent::GetRoot()
     {
         return _sui;
     }
@@ -38,7 +38,7 @@ namespace winrt::TerminalApp::implementation
     {
         return { 1, 1 };
     }
-    void SettingsPaneContent::Focus(winrt::Windows::UI::Xaml::FocusState reason)
+    void SettingsPaneContent::Focus(winrt::Microsoft::UI::Xaml::FocusState reason)
     {
         if (reason != FocusState::Unfocused)
         {
@@ -61,12 +61,12 @@ namespace winrt::TerminalApp::implementation
         return winrt::hstring{ glyph };
     }
 
-    Windows::Foundation::IReference<winrt::Windows::UI::Color> SettingsPaneContent::TabColor() const noexcept
+    winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> SettingsPaneContent::TabColor() const noexcept
     {
         return nullptr;
     }
 
-    winrt::Windows::UI::Xaml::Media::Brush SettingsPaneContent::BackgroundBrush()
+    winrt::Microsoft::UI::Xaml::Media::Brush SettingsPaneContent::BackgroundBrush()
     {
         // Look up the color we should use for the settings tab item from our
         // resources. This should only be used for when "terminalBackground" is
@@ -75,6 +75,6 @@ namespace winrt::TerminalApp::implementation
         // You can't just do a Application::Current().Resources().TryLookup
         // lookup, cause the app theme never changes! Do the hacky version
         // instead.
-        return ThemeLookup(Application::Current().Resources(), _requestedTheme, key).try_as<winrt::Windows::UI::Xaml::Media::Brush>();
+        return ThemeLookup(Application::Current().Resources(), _requestedTheme, key).try_as<winrt::Microsoft::UI::Xaml::Media::Brush>();
     }
 }

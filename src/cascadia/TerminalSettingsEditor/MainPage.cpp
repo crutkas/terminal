@@ -29,15 +29,15 @@
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
+    namespace WUX = Microsoft::UI::Xaml;
 }
 
 using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::System;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Windows::Foundation::Collections;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
@@ -46,16 +46,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // Popups and set the theme on their Child element. In XAML Islands,
     // popup children render in the PopupRoot (separate from the content
     // tree), so they don't inherit our page's RequestedTheme
-    static void _setThemeOnPopups(const winrt::Windows::UI::Xaml::DependencyObject& element,
-                                  const winrt::Windows::UI::Xaml::ElementTheme theme)
+    static void _setThemeOnPopups(const winrt::Microsoft::UI::Xaml::DependencyObject& element,
+                                  const winrt::Microsoft::UI::Xaml::ElementTheme theme)
     {
-        const auto childCount = winrt::Windows::UI::Xaml::Media::VisualTreeHelper::GetChildrenCount(element);
+        const auto childCount = winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetChildrenCount(element);
         for (int32_t i = 0; i < childCount; i++)
         {
-            const auto child = winrt::Windows::UI::Xaml::Media::VisualTreeHelper::GetChild(element, i);
-            if (const auto popup = child.try_as<winrt::Windows::UI::Xaml::Controls::Primitives::Popup>())
+            const auto child = winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetChild(element, i);
+            if (const auto popup = child.try_as<winrt::Microsoft::UI::Xaml::Controls::Primitives::Popup>())
             {
-                if (const auto popupChild = popup.Child().try_as<winrt::Windows::UI::Xaml::FrameworkElement>())
+                if (const auto popupChild = popup.Child().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>())
                 {
                     popupChild.RequestedTheme(theme);
                 }
@@ -73,7 +73,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return icon;
     }
 
-    static Editor::ProfileViewModel _viewModelForProfile(const Model::Profile& profile, const Model::CascadiaSettings& appSettings, const Model::WindowSettings& windowSettings, const Windows::UI::Core::CoreDispatcher& dispatcher)
+    static Editor::ProfileViewModel _viewModelForProfile(const Model::Profile& profile, const Model::CascadiaSettings& appSettings, const Model::WindowSettings& windowSettings, const winrt::Microsoft::UI::Dispatching::DispatcherQueue& dispatcher)
     {
         return winrt::make<implementation::ProfileViewModel>(profile, appSettings, windowSettings, dispatcher);
     }
@@ -189,9 +189,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         OpenJsonNavItem().Icon(_fontIconForNavTag(openJsonTag));
         WUX::Controls::ToolTipService::SetToolTip(OpenJsonNavItem(), box_value(RS_(L"Nav_OpenJSON/Content")));
 
-        Automation::AutomationProperties::SetHelpText(SaveButton(), RS_(L"Settings_SaveSettingsButton/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"));
-        Automation::AutomationProperties::SetHelpText(ResetButton(), RS_(L"Settings_ResetSettingsButton/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"));
-        Automation::AutomationProperties::SetHelpText(OpenJsonNavItem(), RS_(L"Nav_OpenJSON/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"));
+        Automation::AutomationProperties::SetHelpText(SaveButton(), RS_(L"Settings_SaveSettingsButton/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
+        Automation::AutomationProperties::SetHelpText(ResetButton(), RS_(L"Settings_ResetSettingsButton/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
+        Automation::AutomationProperties::SetHelpText(OpenJsonNavItem(), RS_(L"Nav_OpenJSON/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
 
         _breadcrumbs = single_threaded_observable_vector<IInspectable>();
         _UpdateSearchIndex();
@@ -399,9 +399,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             {
                 if (*navString == openJsonTag)
                 {
-                    const auto window = CoreWindow::GetForCurrentThread();
-                    const auto rAltState = window.GetKeyState(VirtualKey::RightMenu);
-                    const auto lAltState = window.GetKeyState(VirtualKey::LeftMenu);
+                    const auto rAltState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightMenu);
+                    const auto lAltState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftMenu);
                     const auto altPressed = WI_IsFlagSet(lAltState, CoreVirtualKeyStates::Down) ||
                                             WI_IsFlagSet(rAltState, CoreVirtualKeyStates::Down);
                     const auto target = altPressed ? SettingsTarget::DefaultsFile : SettingsTarget::SettingsFile;
@@ -530,7 +529,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         if (!_profileDefaultsVM)
         {
-            _profileDefaultsVM = _viewModelForProfile(_settingsClone.ProfileDefaults(), _settingsClone, _windowSettingsClone, Dispatcher());
+            _profileDefaultsVM = _viewModelForProfile(_settingsClone.ProfileDefaults(), _settingsClone, _windowSettingsClone, DispatcherQueue());
             _profileDefaultsVM.SetupAppearances(_colorSchemesPageVM.AllColorSchemes());
             _profileDefaultsVM.IsBaseLayer(true);
         }
@@ -867,7 +866,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             if (!profile.Deleted())
             {
-                auto profileVM = _viewModelForProfile(profile, _settingsClone, _windowSettingsClone, Dispatcher());
+                auto profileVM = _viewModelForProfile(profile, _settingsClone, _windowSettingsClone, DispatcherQueue());
                 profileVM.SetupAppearances(_colorSchemesPageVM.AllColorSchemes());
                 profileVM.DeleteProfileRequested({ this, &MainPage::_DeleteProfile });
                 profileVMs.Append(profileVM);
@@ -911,7 +910,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void MainPage::_CreateAndNavigateToNewProfile(const Model::Profile& profile)
     {
         const auto newProfile{ profile ? profile : _settingsClone.CreateNewProfile() };
-        const auto profileViewModel{ _viewModelForProfile(newProfile, _settingsClone, _windowSettingsClone, Dispatcher()) };
+        const auto profileViewModel{ _viewModelForProfile(newProfile, _settingsClone, _windowSettingsClone, DispatcherQueue()) };
         profileViewModel.SetupAppearances(_colorSchemesPageVM.AllColorSchemes());
         profileViewModel.DeleteProfileRequested({ this, &MainPage::_DeleteProfile });
 
@@ -1028,7 +1027,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         });
     }
 
-    winrt::Windows::UI::Xaml::Media::Brush MainPage::BackgroundBrush()
+    winrt::Microsoft::UI::Xaml::Media::Brush MainPage::BackgroundBrush()
     {
         return SettingsNav().Background();
     }
@@ -1038,7 +1037,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void MainPage::_UpdateBackgroundForMica()
     {
         // If we're in high contrast mode, don't override the theme.
-        if (Windows::UI::ViewManagement::AccessibilitySettings accessibilitySettings; accessibilitySettings.HighContrast())
+        if (winrt::Windows::UI::ViewManagement::AccessibilitySettings accessibilitySettings; accessibilitySettings.HighContrast())
         {
             return;
         }
@@ -1089,7 +1088,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // currently requested theme.
         if (const auto bgColor = ThemeLookup(Resources(), requestedTheme, winrt::box_value(bgKey)))
         {
-            SettingsNav().Background(winrt::WUX::Media::SolidColorBrush(winrt::unbox_value<Windows::UI::Color>(bgColor)));
+            SettingsNav().Background(winrt::WUX::Media::SolidColorBrush(winrt::unbox_value<winrt::Windows::UI::Color>(bgColor)));
         }
     }
 

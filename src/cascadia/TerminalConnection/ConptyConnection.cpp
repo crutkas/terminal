@@ -400,7 +400,9 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
     void ConptyConnection::Start()
     try
     {
+        const std::lock_guard guard{ _startMutex };
         _transitionToState(ConnectionState::Connecting);
+        WT_STARTUP_MARK("connectionStart");
 
         const til::size dimensions{ gsl::narrow<til::CoordType>(_cols), gsl::narrow<til::CoordType>(_rows) };
 
@@ -424,6 +426,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             }
 
             _LaunchAttachedClient();
+            WT_STARTUP_MARK("clientLaunched");
         }
         // But if it was an inbound handoff... attempt to synchronize the size of it with what our connection
         // window is expecting it to be on the first layout.
@@ -601,6 +604,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
     void ConptyConnection::Resize(uint32_t rows, uint32_t columns)
     {
+        const std::lock_guard guard{ _startMutex };
         // Always keep these in case we ever want to disconnect/restart
         _rows = rows;
         _cols = columns;
@@ -613,6 +617,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
     void ConptyConnection::ResetSize()
     {
+        const std::lock_guard guard{ _startMutex };
         if (_isConnected())
         {
             THROW_IF_FAILED(ConptyResizePseudoConsole(_hPC.get(), { Utils::ClampToShortMax(_cols, 1), Utils::ClampToShortMax(_rows, 1) }));
@@ -621,6 +626,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
     void ConptyConnection::ClearBuffer(bool keepCursorRow)
     {
+        const std::lock_guard guard{ _startMutex };
         // If we haven't connected yet, then we really don't need to do
         // anything. The connection should already start clear!
         if (_isConnected())
@@ -631,6 +637,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
     void ConptyConnection::ShowHide(const bool show)
     {
+        const std::lock_guard guard{ _startMutex };
         // If we haven't connected yet, then stash for when we do connect.
         if (_isConnected())
         {
@@ -644,6 +651,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
     void ConptyConnection::ReparentWindow(const uint64_t newParent)
     {
+        const std::lock_guard guard{ _startMutex };
         // If we haven't started connecting at all, stash this HWND to use once we have started.
         if (!_isStateAtOrBeyond(ConnectionState::Connecting))
         {
@@ -667,6 +675,10 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
     void ConptyConnection::Close() noexcept
     try
     {
+        // Wait for a concurrent Start() to finish, but don't hold the lock while joining the output thread.
+        {
+            const std::lock_guard guard{ _startMutex };
+        }
         _transitionToState(ConnectionState::Closing);
 
         // This will signal ConPTY to send out a CTRL_CLOSE_EVENT to all attached clients.
@@ -790,6 +802,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
                                       TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
                                       TelemetryPrivacyDataTag(PDT_ProductAndServicePerformance));
                     _receivedFirstByte = true;
+                    WT_STARTUP_MARK("firstOutput");
                 }
 
                 try

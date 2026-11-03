@@ -7,9 +7,9 @@
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Graphics::Display;
 using namespace winrt::Windows::UI;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Windows::UI::Core;
-using namespace winrt::Windows::UI::Xaml::Media;
+using namespace winrt::Microsoft::UI::Xaml::Media;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 using namespace winrt::Microsoft::Terminal::Control;
 using namespace winrt::Microsoft::Terminal::TerminalConnection;
@@ -976,7 +976,7 @@ void Pane::_ContentGotFocusHandler(const winrt::Windows::Foundation::IInspectabl
                                    const RoutedEventArgs& /* args */)
 {
     auto f = FocusState::Programmatic;
-    if (const auto o = sender.try_as<winrt::Windows::UI::Xaml::Controls::Control>())
+    if (const auto o = sender.try_as<winrt::Microsoft::UI::Xaml::Controls::Control>())
     {
         f = o.FocusState();
     }
@@ -3061,7 +3061,7 @@ void Pane::BroadcastString(const winrt::Microsoft::Terminal::Control::TermContro
     });
 }
 
-winrt::Windows::UI::Xaml::Media::SolidColorBrush Pane::_ComputeBorderColor()
+winrt::Microsoft::UI::Xaml::Media::SolidColorBrush Pane::_ComputeBorderColor()
 {
     if (_lastActive)
     {
@@ -3076,7 +3076,7 @@ winrt::Windows::UI::Xaml::Media::SolidColorBrush Pane::_ComputeBorderColor()
     return _themeResources.unfocusedBorderBrush;
 }
 
-void Pane::_borderTappedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Windows::UI::Xaml::Input::TappedRoutedEventArgs& e)
+void Pane::_borderTappedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Input::TappedRoutedEventArgs& e)
 {
     _FocusFirstChild();
     e.Handled(true);

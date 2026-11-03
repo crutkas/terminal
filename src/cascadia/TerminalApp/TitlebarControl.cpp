@@ -11,7 +11,7 @@
 
 #include "TitlebarControl.g.cpp"
 
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 
 namespace winrt::TerminalApp::implementation
 {
@@ -33,7 +33,7 @@ namespace winrt::TerminalApp::implementation
         // This is how you register a PropertyChanged event for the Background
         // property of a Grid. The Background property is defined in the base
         // class Panel.
-        const auto bgProperty{ winrt::Windows::UI::Xaml::Controls::Panel::BackgroundProperty() };
+        const auto bgProperty{ winrt::Microsoft::UI::Xaml::Controls::Panel::BackgroundProperty() };
         RegisterPropertyChangedCallback(bgProperty, [weakThis = get_weak(), bgProperty](auto& /*sender*/, auto& e) {
             if (auto self{ weakThis.get() })
             {
@@ -74,7 +74,7 @@ namespace winrt::TerminalApp::implementation
     }
 
     void TitlebarControl::Root_SizeChanged(const IInspectable& /*sender*/,
-                                           const Windows::UI::Xaml::SizeChangedEventArgs& /*e*/)
+                                           const Microsoft::UI::Xaml::SizeChangedEventArgs& /*e*/)
     {
         const auto windowWidth = ActualWidth();
         const auto minMaxCloseWidth = MinMaxCloseControl().ActualWidth();
@@ -110,17 +110,17 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    void TitlebarControl::Maximize_Click(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Windows::UI::Xaml::RoutedEventArgs& /*e*/)
+    void TitlebarControl::Maximize_Click(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& /*e*/)
     {
         _OnMaximizeOrRestore(HTMAXBUTTON);
     }
 
-    void TitlebarControl::DragBar_DoubleTapped(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Windows::UI::Xaml::Input::DoubleTappedRoutedEventArgs& /*e*/)
+    void TitlebarControl::DragBar_DoubleTapped(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs& /*e*/)
     {
         _OnMaximizeOrRestore(HTCAPTION);
     }
 
-    void TitlebarControl::Minimize_Click(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Windows::UI::Xaml::RoutedEventArgs& /*e*/)
+    void TitlebarControl::Minimize_Click(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& /*e*/)
     {
         if (_window)
         {
@@ -128,7 +128,7 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    void TitlebarControl::Close_Click(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Windows::UI::Xaml::RoutedEventArgs& /*e*/)
+    void TitlebarControl::Close_Click(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& /*e*/)
     {
         ::PostMessage(_window, WM_SYSCOMMAND, SC_CLOSE, 0);
     }
@@ -157,7 +157,7 @@ namespace winrt::TerminalApp::implementation
         // the "Hovered" state when we minimize. This will leave the button
         // visibly hovered in the taskbar preview for our window.
         auto weakThis{ get_weak() };
-        co_await MinMaxCloseControl().Dispatcher();
+        co_await wil::resume_foreground(MinMaxCloseControl().DispatcherQueue());
         if (auto self{ weakThis.get() })
         {
             // Just handle this in the same way we would if the button were
@@ -181,15 +181,15 @@ namespace winrt::TerminalApp::implementation
         MinMaxCloseControl().ReleaseButtons();
     }
 
-    void TitlebarControl::_backgroundChanged(winrt::Windows::UI::Xaml::Media::Brush brush)
+    void TitlebarControl::_backgroundChanged(winrt::Microsoft::UI::Xaml::Media::Brush brush)
     {
         // Loosely cribbed from TerminalPage::_SetNewTabButtonColor
         til::color c;
-        if (auto acrylic = brush.try_as<winrt::Windows::UI::Xaml::Media::AcrylicBrush>())
+        if (auto acrylic = brush.try_as<winrt::Microsoft::UI::Xaml::Media::AcrylicBrush>())
         {
             c = acrylic.TintColor();
         }
-        else if (auto solidColor = brush.try_as<winrt::Windows::UI::Xaml::Media::SolidColorBrush>())
+        else if (auto solidColor = brush.try_as<winrt::Microsoft::UI::Xaml::Media::SolidColorBrush>())
         {
             c = solidColor.Color();
         }
@@ -200,8 +200,8 @@ namespace winrt::TerminalApp::implementation
 
         constexpr auto lightnessThreshold = 0.6f;
         const auto isBrightColor = ColorFix::GetLightness(c) >= lightnessThreshold;
-        MinMaxCloseControl().RequestedTheme(isBrightColor ? winrt::Windows::UI::Xaml::ElementTheme::Light :
-                                                            winrt::Windows::UI::Xaml::ElementTheme::Dark);
+        MinMaxCloseControl().RequestedTheme(isBrightColor ? winrt::Microsoft::UI::Xaml::ElementTheme::Light :
+                                                            winrt::Microsoft::UI::Xaml::ElementTheme::Dark);
     }
 
 }

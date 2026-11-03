@@ -34,18 +34,18 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     private:
         static void _InitializeProperties();
-        static void _OnTargetChanged(const Windows::UI::Xaml::DependencyObject& d, const Windows::UI::Xaml::DependencyPropertyChangedEventArgs& e);
-        static void _OnSettingNameChanged(const Windows::UI::Xaml::DependencyObject& d, const Windows::UI::Xaml::DependencyPropertyChangedEventArgs& e);
+        static void _OnTargetChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
+        static void _OnSettingNameChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
 
         void _ResubscribeToTarget();
-        void _OnTargetPropertyChanged(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::Data::PropertyChangedEventArgs& args);
+        void _OnTargetPropertyChanged(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args);
         void _Update();
-        void _OnClick(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& args);
-        hstring _GenerateOverrideMessage(const Windows::Foundation::IInspectable& settingOrigin);
+        void _OnClick(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
+        hstring _GenerateOverrideMessage(const winrt::Windows::Foundation::IInspectable& settingOrigin);
 
-        Windows::UI::Xaml::Controls::Control _FindFocusTarget();
+        Microsoft::UI::Xaml::Controls::Control _FindFocusTarget();
 
-        Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _targetPropertyChangedRevoker;
+        Microsoft::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _targetPropertyChangedRevoker;
     };
 }
 

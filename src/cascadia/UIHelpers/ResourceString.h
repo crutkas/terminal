@@ -29,6 +29,10 @@ namespace winrt::Microsoft::Terminal::UI::implementation
         }
 
         winrt::Windows::Foundation::IInspectable ProvideValue();
+        winrt::Windows::Foundation::IInspectable ProvideValue(const winrt::Microsoft::UI::Xaml::IXamlServiceProvider&)
+        {
+            return ProvideValue();
+        }
 
     private:
         winrt::hstring tree_;

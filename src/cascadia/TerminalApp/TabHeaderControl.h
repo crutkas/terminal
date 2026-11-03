@@ -15,7 +15,7 @@ namespace winrt::TerminalApp::implementation
         void BeginRename();
 
         void RenameBoxLostFocusHandler(const winrt::Windows::Foundation::IInspectable& sender,
-                                       const winrt::Windows::UI::Xaml::RoutedEventArgs& e);
+                                       const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
 
         bool InRename();
 

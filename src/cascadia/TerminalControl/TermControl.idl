@@ -30,11 +30,11 @@ namespace Microsoft.Terminal.Control
         event Windows.Foundation.TypedEventHandler<Object, Object> Closed;
     }
 
-    [default_interface] runtimeclass TermControl : Windows.UI.Xaml.Controls.UserControl,
+    [default_interface] runtimeclass TermControl : Microsoft.UI.Xaml.Controls.UserControl,
                                                    IDirectKeyListener,
                                                    IMouseWheelListener,
                                                    ICoreState,
-                                                   Windows.UI.Xaml.Data.INotifyPropertyChanged
+                                                   Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         static IContentHandle CreateContent(IControlSettings settings,
                                             IControlAppearance unfocusedAppearance,
@@ -98,9 +98,9 @@ namespace Microsoft.Terminal.Control
 
         Microsoft.UI.Xaml.Controls.CommandBarFlyout ContextMenu { get; };
         Microsoft.UI.Xaml.Controls.CommandBarFlyout SelectionContextMenu { get; };
-        Windows.UI.Xaml.Controls.MenuFlyout QuickFixMenu { get; };
+        Microsoft.UI.Xaml.Controls.MenuFlyout QuickFixMenu { get; };
 
-        event Windows.Foundation.TypedEventHandler<TermControl, Windows.UI.Xaml.RoutedEventArgs> Initialized;
+        event Windows.Foundation.TypedEventHandler<TermControl, Microsoft.UI.Xaml.RoutedEventArgs> Initialized;
         // This is an event handler forwarder for the underlying connection.
         // We expose this and ConnectionState here so that it might eventually be data bound.
         event Windows.Foundation.TypedEventHandler<Object, IInspectable> ConnectionStateChanged;
@@ -165,7 +165,7 @@ namespace Microsoft.Terminal.Control
 
         CursorDisplayState CursorVisibility;
 
-        Windows.UI.Xaml.Media.Brush BackgroundBrush { get; };
+        Microsoft.UI.Xaml.Media.Brush BackgroundBrush { get; };
 
         void ColorSelection(SelectionColor fg, SelectionColor bg, Microsoft.Terminal.Core.MatchMode matchMode);
 

@@ -6,10 +6,10 @@
 #include "SettingResetButton.g.cpp"
 
 using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Automation;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Data;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Automation;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Data;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
@@ -140,7 +140,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     }
 
     // Picks where focus goes after this button is disabled
-    Windows::UI::Xaml::Controls::Control SettingResetButton::_FindFocusTarget()
+    Microsoft::UI::Xaml::Controls::Control SettingResetButton::_FindFocusTarget()
     {
         auto scope{ Media::VisualTreeHelper::GetParent(*this) };
 

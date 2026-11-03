@@ -8,10 +8,10 @@
 
 #include <WtExeUtils.h>
 
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
-using namespace winrt::Windows::UI::Xaml::Data;
+using namespace winrt::Microsoft::UI::Xaml::Data;
 
 static constexpr std::wstring_view StartupTaskName = L"StartTerminalOnLoginTask";
 

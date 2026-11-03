@@ -13,10 +13,10 @@
 
 using namespace winrt::Windows::UI::Text;
 using namespace winrt::Windows::UI::Core;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Data;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Data;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
@@ -954,7 +954,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 break;
             }
         }
-        alignmentResourceKey = alignmentResourceKey + L"/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip";
+        alignmentResourceKey = alignmentResourceKey + L"/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip";
 
         // We can't use the RS_ macro here because the resource key is dynamic
         return GetLibraryResourceString(alignmentResourceKey);
@@ -1054,7 +1054,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 #undef HANDLE
     }
 
-    Windows::Foundation::IInspectable AppearanceViewModel::SettingOverrideSource(const hstring& name)
+    winrt::Windows::Foundation::IInspectable AppearanceViewModel::SettingOverrideSource(const hstring& name)
     {
         const std::wstring_view n{ name };
         if (n == L"ColorScheme")
@@ -1109,12 +1109,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         LightColorSchemeName(val.Name());
     }
 
-    static inline Windows::UI::Color _getColorPreview(const IReference<Microsoft::Terminal::Core::Color>& modelVal, Windows::UI::Color deducedVal)
+    static inline winrt::Windows::UI::Color _getColorPreview(const IReference<Microsoft::Terminal::Core::Color>& modelVal, winrt::Windows::UI::Color deducedVal)
     {
         if (modelVal)
         {
             // user defined an override value
-            return Windows::UI::Color{
+            return winrt::Windows::UI::Color{
                 .A = 255,
                 .R = modelVal.Value().R,
                 .G = modelVal.Value().G,
@@ -1125,22 +1125,22 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return deducedVal;
     }
 
-    Windows::UI::Color AppearanceViewModel::ForegroundPreview() const
+    winrt::Windows::UI::Color AppearanceViewModel::ForegroundPreview() const
     {
         return _getColorPreview(_appearance.Foreground(), CurrentColorScheme().ForegroundColor().Color());
     }
 
-    Windows::UI::Color AppearanceViewModel::BackgroundPreview() const
+    winrt::Windows::UI::Color AppearanceViewModel::BackgroundPreview() const
     {
         return _getColorPreview(_appearance.Background(), CurrentColorScheme().BackgroundColor().Color());
     }
 
-    Windows::UI::Color AppearanceViewModel::SelectionBackgroundPreview() const
+    winrt::Windows::UI::Color AppearanceViewModel::SelectionBackgroundPreview() const
     {
         return _getColorPreview(_appearance.SelectionBackground(), CurrentColorScheme().SelectionBackgroundColor().Color());
     }
 
-    Windows::UI::Color AppearanceViewModel::CursorColorPreview() const
+    winrt::Windows::UI::Color AppearanceViewModel::CursorColorPreview() const
     {
         return _getColorPreview(_appearance.CursorColor(), CurrentColorScheme().CursorColor().Color());
     }
@@ -1188,7 +1188,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         INITIALIZE_BINDABLE_ENUM_SETTING(CursorShape, CursorStyle, winrt::Microsoft::Terminal::Core::CursorStyle, L"Profile_CursorShape", L"Content");
         INITIALIZE_BINDABLE_ENUM_SETTING(AdjustIndistinguishableColors, AdjustIndistinguishableColors, winrt::Microsoft::Terminal::Core::AdjustTextMode, L"Profile_AdjustIndistinguishableColors", L"Content");
-        INITIALIZE_BINDABLE_ENUM_SETTING_REVERSE_ORDER(BackgroundImageStretchMode, BackgroundImageStretchMode, winrt::Windows::UI::Xaml::Media::Stretch, L"Profile_BackgroundImageStretchMode", L"Content");
+        INITIALIZE_BINDABLE_ENUM_SETTING_REVERSE_ORDER(BackgroundImageStretchMode, BackgroundImageStretchMode, winrt::Microsoft::UI::Xaml::Media::Stretch, L"Profile_BackgroundImageStretchMode", L"Content");
 
         // manually add Custom FontWeight option. Don't add it to the Map
         INITIALIZE_BINDABLE_ENUM_SETTING(FontWeight, FontWeight, uint16_t, L"Profile_FontWeight", L"Content");
@@ -1223,9 +1223,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             Automation::AutomationProperties::SetName(biButton, unbox_value<hstring>(tooltip));
         }
 
-        Automation::AutomationProperties::SetFullDescription(ShowAllFontsCheckbox(), RS_(L"Profile_FontFaceShowAllFonts/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"));
-        Automation::AutomationProperties::SetFullDescription(UseDesktopImageCheckBox(), RS_(L"Profile_UseDesktopImage/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"));
-        Automation::AutomationProperties::SetName(BackgroundImageBrowse(), RS_(L"Profile_BackgroundImageBrowse/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"));
+        Automation::AutomationProperties::SetFullDescription(ShowAllFontsCheckbox(), RS_(L"Profile_FontFaceShowAllFonts/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
+        Automation::AutomationProperties::SetFullDescription(UseDesktopImageCheckBox(), RS_(L"Profile_UseDesktopImage/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
+        Automation::AutomationProperties::SetName(BackgroundImageBrowse(), RS_(L"Profile_BackgroundImageBrowse/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
 
         INITIALIZE_BINDABLE_ENUM_SETTING(IntenseTextStyle, IntenseTextStyle, winrt::Microsoft::Terminal::Settings::Model::IntenseStyle, L"Appearance_IntenseTextStyle", L"Content");
     }
@@ -1278,7 +1278,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void Appearances::FontFaceBox_GotFocus(const Windows::Foundation::IInspectable& sender, const RoutedEventArgs&)
+    void Appearances::FontFaceBox_GotFocus(const winrt::Windows::Foundation::IInspectable& sender, const RoutedEventArgs&)
     {
         const auto box = sender.as<AutoSuggestBox>();
         _updateFontNameFilter({});
@@ -1337,7 +1337,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         //
         // Queue the selected-suggestion commit so AutoSuggestBox can finish processing Enter before we change its text/model.
         // Do not manually unfocus the AutoSuggestBox here. Its Focus(FocusState::Unfocused) path crashes during keyboard commits.
-        Dispatcher().RunAsync(CoreDispatcherPriority::Normal, [weakThis{ get_weak() }, weakSender{ winrt::make_weak(sender) }, fontSpec{ std::move(fontSpec) }]() {
+        DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Normal, [weakThis{ get_weak() }, weakSender{ winrt::make_weak(sender) }, fontSpec{ std::move(fontSpec) }]() {
             if (const auto self{ weakThis.get() })
             {
                 self->_fontFaceBoxHasUserInput = false;
@@ -1629,7 +1629,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             if (ee != _CustomFontWeight)
             {
                 const auto weight{ winrt::unbox_value<uint16_t>(ee.EnumValue()) };
-                const Windows::UI::Text::FontWeight setting{ weight };
+                const winrt::Windows::UI::Text::FontWeight setting{ weight };
                 Appearance().FontWeight(setting);
 
                 // Appearance does not have observable properties

@@ -17,7 +17,7 @@
     <Terminal_NuGetEXE>&quot;$(SolutionDir)dep\nuget\nuget.exe&quot;</Terminal_NuGetEXE>
     <Terminal_GlobalPackagesConfigPath>$(SolutionDir)dep\nuget\packages.config</Terminal_GlobalPackagesConfigPath>
 
-    <WebView2PackageRoot>$(MSBuildThisFileDirectory)..\packages\Microsoft.Web.WebView2.1.0.1661.34</WebView2PackageRoot>
+    <WebView2PackageRoot>$(MSBuildThisFileDirectory)..\packages\Microsoft.Web.WebView2.1.0.3719.77</WebView2PackageRoot>
   </PropertyGroup>
 
   <Target Name="_Terminal_NuGetPackageManager"
@@ -52,14 +52,19 @@
     <!-- VisualStudioSetup -->
     <Import Project="$(MSBuildThisFileDirectory)..\packages\Microsoft.VisualStudio.Setup.Configuration.Native.2.3.2262\build\native\Microsoft.VisualStudio.Setup.Configuration.Native.targets" Condition="'$(TerminalVisualStudioSetup)' == 'true' and Exists('$(MSBuildThisFileDirectory)..\packages\Microsoft.VisualStudio.Setup.Configuration.Native.2.3.2262\build\native\Microsoft.VisualStudio.Setup.Configuration.Native.targets')" />
 
-    <!-- WinUI (which depends on WebView2 as of 2.8.0) -->
-    <Import Project="$(MSBuildThisFileDirectory)..\packages\Microsoft.UI.Xaml.2.8.4\build\native\Microsoft.UI.Xaml.targets" Condition="'$(TerminalMUX)' == 'true' and Exists('$(MSBuildThisFileDirectory)..\packages\Microsoft.UI.Xaml.2.8.4\build\native\Microsoft.UI.Xaml.targets')" />
+    <!-- WinUI 3 / Windows App SDK (see common.nugetversions.props) -->
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.Windows.SDK.BuildTools.MSIX.$(TerminalMsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.targets" Condition="'$(TerminalWinAppSDK)' == 'true' and Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.Windows.SDK.BuildTools.MSIX.$(TerminalMsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.targets')" />
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Base.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Base.targets" Condition="'$(TerminalWinAppSDK)' == 'true' and Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Base.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Base.targets')" />
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Foundation.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Foundation.targets" Condition="'$(TerminalWinAppSDK)' == 'true' and Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Foundation.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Foundation.targets')" />
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.InteractiveExperiences.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.InteractiveExperiences.targets" Condition="'$(TerminalWinAppSDK)' == 'true' and Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.InteractiveExperiences.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.InteractiveExperiences.targets')" />
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.WinUI.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.targets" Condition="'$(TerminalWinAppSDK)' == 'true' and Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.WinUI.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.targets')" />
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Runtime.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Runtime.targets" Condition="'$(TerminalWinAppSDK)' == 'true' and Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Runtime.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Runtime.targets')" />
     <!--
-      Instead of adding our dependency on WebView2, fake it with another set of rules for XAML.
-      See Microsoft.UI.Xaml.Additional.targets for more info.
-      Make sure to update WebView2PackageRoot above to match the WebView2 dependency version.
+      WinUI 3's metadata references Microsoft.Web.WebView2.Core, but we don't host WebView2.
+      Reference only the winmd instead of taking the whole WebView2 package; see
+      Microsoft.UI.Xaml.Additional.targets. Keep WebView2PackageRoot above in sync.
     -->
-    <Import Project="$(MSBuildThisFileDirectory)..\build\rules\Microsoft.UI.Xaml.Additional.targets" Condition="'$(TerminalMUX)' == 'true'" />
+    <Import Project="$(MSBuildThisFileDirectory)..\build\rules\Microsoft.UI.Xaml.Additional.targets" Condition="'$(TerminalWinAppSDK)' == 'true'" />
 
     <!-- WIL (so widely used that this one does not have a TerminalWIL opt-in property; it is automatic) -->
     <Import Project="$(MSBuildThisFileDirectory)..\packages\Microsoft.Windows.ImplementationLibrary.1.0.250325.1\build\native\Microsoft.Windows.ImplementationLibrary.targets" Condition="Exists('$(MSBuildThisFileDirectory)..\packages\Microsoft.Windows.ImplementationLibrary.1.0.250325.1\build\native\Microsoft.Windows.ImplementationLibrary.targets')" />
@@ -90,9 +95,14 @@
     <!-- VisualStudioSetup -->
     <Error Condition="'$(TerminalVisualStudioSetup)' == 'true' AND !Exists('$(MSBuildThisFileDirectory)..\packages\Microsoft.VisualStudio.Setup.Configuration.Native.2.3.2262\build\native\Microsoft.VisualStudio.Setup.Configuration.Native.targets')" Text="$([System.String]::Format('$(ErrorText)', '$(MSBuildThisFileDirectory)..\packages\Microsoft.VisualStudio.Setup.Configuration.Native.2.3.2262\build\native\Microsoft.VisualStudio.Setup.Configuration.Native.targets'))" />
 
-    <!-- WinUI (which depends on WebView2 as of 2.8.0) -->
-    <Error Condition="'$(TerminalMUX)' == 'true' AND !Exists('$(MSBuildThisFileDirectory)..\packages\Microsoft.UI.Xaml.2.8.4\build\native\Microsoft.UI.Xaml.targets')" Text="$([System.String]::Format('$(ErrorText)', '$(MSBuildThisFileDirectory)..\packages\Microsoft.UI.Xaml.2.8.4\build\native\Microsoft.UI.Xaml.targets'))" />
-    <Error Condition="'$(TerminalMUX)' == 'true' AND !Exists('$(MSBuildThisFileDirectory)..\packages\Microsoft.Web.WebView2.1.0.1661.34\build\native\Microsoft.Web.WebView2.targets')" Text="$([System.String]::Format('$(ErrorText)', '$(MSBuildThisFileDirectory)..\packages\Microsoft.Web.WebView2.1.0.1661.34\build\native\Microsoft.Web.WebView2.targets'))" />
+    <!-- WinUI 3 / Windows App SDK -->
+    <Error Condition="'$(TerminalWinAppSDK)' == 'true' AND !Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.Windows.SDK.BuildTools.MSIX.$(TerminalMsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.targets')" Text="$([System.String]::Format('$(ErrorText)', '$(TerminalWinAppSDKPackagesRoot)Microsoft.Windows.SDK.BuildTools.MSIX.$(TerminalMsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.targets'))" />
+    <Error Condition="'$(TerminalWinAppSDK)' == 'true' AND !Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Base.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Base.targets')" Text="$([System.String]::Format('$(ErrorText)', '$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Base.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Base.targets'))" />
+    <Error Condition="'$(TerminalWinAppSDK)' == 'true' AND !Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Foundation.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Foundation.targets')" Text="$([System.String]::Format('$(ErrorText)', '$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Foundation.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Foundation.targets'))" />
+    <Error Condition="'$(TerminalWinAppSDK)' == 'true' AND !Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.InteractiveExperiences.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.InteractiveExperiences.targets')" Text="$([System.String]::Format('$(ErrorText)', '$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.InteractiveExperiences.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.InteractiveExperiences.targets'))" />
+    <Error Condition="'$(TerminalWinAppSDK)' == 'true' AND !Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.WinUI.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.targets')" Text="$([System.String]::Format('$(ErrorText)', '$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.WinUI.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.targets'))" />
+    <Error Condition="'$(TerminalWinAppSDK)' == 'true' AND !Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Runtime.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Runtime.targets')" Text="$([System.String]::Format('$(ErrorText)', '$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Runtime.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Runtime.targets'))" />
+    <Error Condition="'$(TerminalWinAppSDK)' == 'true' AND !Exists('$(WebView2PackageRoot)\lib\Microsoft.Web.WebView2.Core.winmd')" Text="$([System.String]::Format('$(ErrorText)', '$(WebView2PackageRoot)\lib\Microsoft.Web.WebView2.Core.winmd'))" />
 
     <!-- WIL (so widely used that this one does not have a TerminalWIL opt-in property; it is automatic) -->
     <Error Condition="!Exists('$(MSBuildThisFileDirectory)..\packages\Microsoft.Windows.ImplementationLibrary.1.0.250325.1\build\native\Microsoft.Windows.ImplementationLibrary.targets')" Text="$([System.String]::Format('$(ErrorText)', '$(MSBuildThisFileDirectory)..\packages\Microsoft.Windows.ImplementationLibrary.1.0.250325.1\build\native\Microsoft.Windows.ImplementationLibrary.targets'))" />

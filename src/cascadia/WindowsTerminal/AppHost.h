@@ -44,6 +44,8 @@ private:
     LARGE_INTEGER _lastActivatedTime{};
     winrt::guid _virtualDesktopId{};
     WindowInitializedState _isWindowInitialized{ WindowInitializedState::NotInitialized };
+    wil::shared_event _firstFrameRendered{ wil::EventOptions::ManualReset };
+    winrt::event_token _firstFrameRenderedToken{};
     winrt::Microsoft::Terminal::Settings::Model::LaunchMode _launchMode{};
     uint32_t _launchShowWindowCommand{ SW_NORMAL };
     bool _useNonClientArea{ false };
@@ -57,7 +59,7 @@ private:
     void _HandleCreateWindow(HWND hwnd, const til::rect& proposedRect);
 
     void _UpdateTitleBarContent(const winrt::Windows::Foundation::IInspectable& sender,
-                                const winrt::Windows::UI::Xaml::UIElement& arg);
+                                const winrt::Microsoft::UI::Xaml::UIElement& arg);
     void _UpdateTheme(const winrt::Windows::Foundation::IInspectable&,
                       const winrt::Microsoft::Terminal::Settings::Model::Theme& arg);
     void _FocusModeChanged(const winrt::Windows::Foundation::IInspectable& sender,
@@ -123,7 +125,7 @@ private:
     void _updateTheme();
 
     void _PropertyChangedHandler(const winrt::Windows::Foundation::IInspectable& sender,
-                                 const winrt::Windows::UI::Xaml::Data::PropertyChangedEventArgs& args);
+                                 const winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args);
 
     void _initialResizeAndRepositionWindow(HWND hwnd, til::rect proposedRect, winrt::Microsoft::Terminal::Settings::Model::LaunchMode& launchMode);
 

@@ -54,9 +54,9 @@ enum class SplitState : int
 
 struct PaneResources
 {
-    winrt::Windows::UI::Xaml::Media::SolidColorBrush focusedBorderBrush{ nullptr };
-    winrt::Windows::UI::Xaml::Media::SolidColorBrush unfocusedBorderBrush{ nullptr };
-    winrt::Windows::UI::Xaml::Media::SolidColorBrush broadcastBorderBrush{ nullptr };
+    winrt::Microsoft::UI::Xaml::Media::SolidColorBrush focusedBorderBrush{ nullptr };
+    winrt::Microsoft::UI::Xaml::Media::SolidColorBrush unfocusedBorderBrush{ nullptr };
+    winrt::Microsoft::UI::Xaml::Media::SolidColorBrush broadcastBorderBrush{ nullptr };
 };
 
 class Pane : public std::enable_shared_from_this<Pane>
@@ -90,7 +90,7 @@ public:
         return nullptr;
     }
 
-    winrt::Windows::UI::Xaml::Controls::Grid GetRootElement();
+    winrt::Microsoft::UI::Xaml::Controls::Grid GetRootElement();
     winrt::TerminalApp::IPaneContent GetContent() const noexcept { return _IsLeaf() ? _content : nullptr; }
 
     bool WasLastFocused() const noexcept;
@@ -219,7 +219,7 @@ public:
     til::event<winrt::delegate<>> ClosedByParent;
     til::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> Closed;
 
-    using gotFocusArgs = winrt::delegate<std::shared_ptr<Pane>, winrt::Windows::UI::Xaml::FocusState>;
+    using gotFocusArgs = winrt::delegate<std::shared_ptr<Pane>, winrt::Microsoft::UI::Xaml::FocusState>;
 
     til::event<gotFocusArgs> GotFocus;
     til::event<winrt::delegate<std::shared_ptr<Pane>>> LostFocus;
@@ -232,9 +232,9 @@ private:
     struct SnapChildrenSizeResult;
     struct LayoutSizeNode;
 
-    winrt::Windows::UI::Xaml::Controls::Grid _root{};
-    winrt::Windows::UI::Xaml::Controls::Border _borderFirst{};
-    winrt::Windows::UI::Xaml::Controls::Border _borderSecond{};
+    winrt::Microsoft::UI::Xaml::Controls::Grid _root{};
+    winrt::Microsoft::UI::Xaml::Controls::Border _borderFirst{};
+    winrt::Microsoft::UI::Xaml::Controls::Border _borderSecond{};
 
     PaneResources _themeResources;
 
@@ -253,8 +253,8 @@ private:
     winrt::event_token _firstClosedToken{ 0 };
     winrt::event_token _secondClosedToken{ 0 };
 
-    winrt::Windows::UI::Xaml::UIElement::GotFocus_revoker _gotFocusRevoker;
-    winrt::Windows::UI::Xaml::UIElement::LostFocus_revoker _lostFocusRevoker;
+    winrt::Microsoft::UI::Xaml::UIElement::GotFocus_revoker _gotFocusRevoker;
+    winrt::Microsoft::UI::Xaml::UIElement::LostFocus_revoker _lostFocusRevoker;
     winrt::TerminalApp::IPaneContent::CloseRequested_revoker _closeRequestedRevoker;
 
     Borders _borders{ Borders::None };
@@ -279,7 +279,7 @@ private:
     void _SetupEntranceAnimation();
     void _UpdateBorders();
     Borders _GetCommonBorders();
-    winrt::Windows::UI::Xaml::Media::SolidColorBrush _ComputeBorderColor();
+    winrt::Microsoft::UI::Xaml::Media::SolidColorBrush _ComputeBorderColor();
 
     bool _Resize(const winrt::Microsoft::Terminal::Settings::Model::ResizeDirection& direction);
 
@@ -300,9 +300,9 @@ private:
     void _Focus();
     void _FocusFirstChild();
     void _ContentGotFocusHandler(const winrt::Windows::Foundation::IInspectable& sender,
-                                 const winrt::Windows::UI::Xaml::RoutedEventArgs& e);
+                                 const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
     void _ContentLostFocusHandler(const winrt::Windows::Foundation::IInspectable& sender,
-                                  const winrt::Windows::UI::Xaml::RoutedEventArgs& e);
+                                  const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
 
     std::pair<float, float> _CalcChildrenSizes(const float fullSize) const;
     SnapChildrenSizeResult _CalcSnappedChildrenSizes(const bool widthOrHeight, const float fullSize) const;
@@ -314,7 +314,7 @@ private:
 
     SplitState _convertAutomaticOrDirectionalSplitState(const winrt::Microsoft::Terminal::Settings::Model::SplitDirection& splitType) const;
 
-    void _borderTappedHandler(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Windows::UI::Xaml::Input::TappedRoutedEventArgs& e);
+    void _borderTappedHandler(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::TappedRoutedEventArgs& e);
 
     // Function Description:
     // - Returns true if the given direction can be used with the given split

@@ -12,38 +12,38 @@ using namespace Microsoft::Console::Utils;
 
 namespace winrt::Microsoft::Terminal::Settings
 {
-    static std::tuple<Windows::UI::Xaml::HorizontalAlignment, Windows::UI::Xaml::VerticalAlignment> ConvertConvergedAlignment(Model::ConvergedAlignment alignment)
+    static std::tuple<Microsoft::UI::Xaml::HorizontalAlignment, Microsoft::UI::Xaml::VerticalAlignment> ConvertConvergedAlignment(Model::ConvergedAlignment alignment)
     {
         using Model::ConvergedAlignment;
         // extract horizontal alignment
-        Windows::UI::Xaml::HorizontalAlignment horizAlign;
+        Microsoft::UI::Xaml::HorizontalAlignment horizAlign;
         switch (alignment & static_cast<ConvergedAlignment>(0x0F))
         {
         case ConvergedAlignment::Horizontal_Left:
-            horizAlign = Windows::UI::Xaml::HorizontalAlignment::Left;
+            horizAlign = Microsoft::UI::Xaml::HorizontalAlignment::Left;
             break;
         case ConvergedAlignment::Horizontal_Right:
-            horizAlign = Windows::UI::Xaml::HorizontalAlignment::Right;
+            horizAlign = Microsoft::UI::Xaml::HorizontalAlignment::Right;
             break;
         case ConvergedAlignment::Horizontal_Center:
         default:
-            horizAlign = Windows::UI::Xaml::HorizontalAlignment::Center;
+            horizAlign = Microsoft::UI::Xaml::HorizontalAlignment::Center;
             break;
         }
 
         // extract vertical alignment
-        Windows::UI::Xaml::VerticalAlignment vertAlign;
+        Microsoft::UI::Xaml::VerticalAlignment vertAlign;
         switch (alignment & static_cast<ConvergedAlignment>(0xF0))
         {
         case ConvergedAlignment::Vertical_Top:
-            vertAlign = Windows::UI::Xaml::VerticalAlignment::Top;
+            vertAlign = Microsoft::UI::Xaml::VerticalAlignment::Top;
             break;
         case ConvergedAlignment::Vertical_Bottom:
-            vertAlign = Windows::UI::Xaml::VerticalAlignment::Bottom;
+            vertAlign = Microsoft::UI::Xaml::VerticalAlignment::Bottom;
             break;
         case ConvergedAlignment::Vertical_Center:
         default:
-            vertAlign = Windows::UI::Xaml::VerticalAlignment::Center;
+            vertAlign = Microsoft::UI::Xaml::VerticalAlignment::Center;
             break;
         }
 
@@ -214,35 +214,35 @@ namespace winrt::Microsoft::Terminal::Settings
     }
 
     void TerminalSettings::_ApplyAppearanceSettings(const Model::IAppearanceConfig& appearance,
-                                                    const Windows::Foundation::Collections::IMapView<winrt::hstring, Model::ColorScheme>& schemes,
+                                                    const winrt::Windows::Foundation::Collections::IMapView<winrt::hstring, Model::ColorScheme>& schemes,
                                                     const winrt::Microsoft::Terminal::Settings::Model::Theme currentTheme)
     {
         _CursorShape = appearance.CursorShape();
         _CursorHeight = appearance.CursorHeight();
 
         auto requestedTheme = currentTheme.RequestedTheme();
-        if (requestedTheme == winrt::Windows::UI::Xaml::ElementTheme::Default)
+        if (requestedTheme == winrt::Microsoft::UI::Xaml::ElementTheme::Default)
         {
             requestedTheme = Model::Theme::IsSystemInDarkTheme() ?
-                                 winrt::Windows::UI::Xaml::ElementTheme::Dark :
-                                 winrt::Windows::UI::Xaml::ElementTheme::Light;
+                                 winrt::Microsoft::UI::Xaml::ElementTheme::Dark :
+                                 winrt::Microsoft::UI::Xaml::ElementTheme::Light;
         }
 
         switch (requestedTheme)
         {
-        case winrt::Windows::UI::Xaml::ElementTheme::Light:
+        case winrt::Microsoft::UI::Xaml::ElementTheme::Light:
             if (const auto scheme = schemes.TryLookup(appearance.LightColorSchemeName()))
             {
                 ApplyColorScheme(scheme);
             }
             break;
-        case winrt::Windows::UI::Xaml::ElementTheme::Dark:
+        case winrt::Microsoft::UI::Xaml::ElementTheme::Dark:
             if (const auto scheme = schemes.TryLookup(appearance.DarkColorSchemeName()))
             {
                 ApplyColorScheme(scheme);
             }
             break;
-        case winrt::Windows::UI::Xaml::ElementTheme::Default:
+        case winrt::Microsoft::UI::Xaml::ElementTheme::Default:
             // This shouldn't happen!
             break;
         }

@@ -67,7 +67,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     ControlCore::ControlCore(Control::IControlSettings settings,
                              Control::IControlAppearance unfocusedAppearance,
                              TerminalConnection::ITerminalConnection connection,
-                             Windows::System::DispatcherQueue dispatcher) :
+                             winrt::Windows::System::DispatcherQueue dispatcher) :
         _dispatcher{ dispatcher }
     {
         static const auto textMeasurementInit = [&]() {
@@ -184,7 +184,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         if (!_dispatcher)
         {
             // Get our dispatcher. If we're hosted in-proc with XAML, this will get
-            // us the same dispatcher as TermControl::Dispatcher(). If we're out of
+            // us the same dispatcher as TermControl::DispatcherQueue(). If we're out of
             // proc, this'll return null. We'll need to instead make a new
             // DispatcherQueue (on a new thread), so we can use that for throttled
             // functions.
@@ -941,9 +941,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return {};
     }
 
-    Windows::Foundation::IReference<Core::Point> ControlCore::HoveredCell() const
+    winrt::Windows::Foundation::IReference<Core::Point> ControlCore::HoveredCell() const
     {
-        return _lastHoveredCell.has_value() ? Windows::Foundation::IReference<Core::Point>{ _lastHoveredCell.value().to_core_point() } : nullptr;
+        return _lastHoveredCell.has_value() ? winrt::Windows::Foundation::IReference<Core::Point>{ _lastHoveredCell.value().to_core_point() } : nullptr;
     }
 
     // Method Description:
@@ -1585,11 +1585,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _terminal->IsXtermBracketedPasteModeEnabled();
     }
 
-    Windows::Foundation::IReference<winrt::Windows::UI::Color> ControlCore::TabColor() noexcept
+    winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> ControlCore::TabColor() noexcept
     {
         const auto lock = _terminal->LockForReading();
         auto coreColor = _terminal->GetTabColor();
-        return coreColor.has_value() ? Windows::Foundation::IReference<winrt::Windows::UI::Color>{ static_cast<winrt::Windows::UI::Color>(coreColor.value()) } :
+        return coreColor.has_value() ? winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>{ static_cast<winrt::Windows::UI::Color>(coreColor.value()) } :
                                        nullptr;
     }
 
@@ -2506,7 +2506,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _cachedQuickFixes && _cachedQuickFixes.Size() > 0;
     }
 
-    void ControlCore::UpdateQuickFixes(const Windows::Foundation::Collections::IVector<hstring>& quickFixes)
+    void ControlCore::UpdateQuickFixes(const winrt::Windows::Foundation::Collections::IVector<hstring>& quickFixes)
     {
         _cachedQuickFixes = quickFixes;
     }
@@ -2626,7 +2626,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // marks, which is frequently. Fortunately, we don't need to bother with
     // collecting up the actual extents of the marks in here - we just need the
     // rows they start on.
-    Windows::Foundation::Collections::IVector<Control::ScrollMark> ControlCore::ScrollMarks() const
+    winrt::Windows::Foundation::Collections::IVector<Control::ScrollMark> ControlCore::ScrollMarks() const
     {
         const auto lock = _terminal->LockForReading();
         const auto& markRows = _terminal->GetMarkRows();

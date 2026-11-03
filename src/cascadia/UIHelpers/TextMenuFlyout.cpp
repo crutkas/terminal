@@ -6,12 +6,12 @@
 
 #include "TextMenuFlyout.g.cpp"
 
-using namespace ::winrt::Windows::UI::Xaml;
-using namespace ::winrt::Windows::UI::Xaml::Controls;
+using namespace ::winrt::Microsoft::UI::Xaml;
+using namespace ::winrt::Microsoft::UI::Xaml::Controls;
 using namespace ::winrt::Windows::ApplicationModel::Resources::Core;
 using namespace ::winrt::Microsoft::UI::Xaml::Controls;
 using namespace ::winrt::Windows::System;
-using namespace ::winrt::Windows::UI::Xaml::Input;
+using namespace ::winrt::Microsoft::UI::Xaml::Input;
 
 using MenuFlyoutItemClick = void (*)(IInspectable const&, RoutedEventArgs const&);
 

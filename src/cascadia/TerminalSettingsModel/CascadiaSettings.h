@@ -54,8 +54,8 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
         hstring Source() const noexcept { return _source; }
         FragmentScope Scope() const noexcept { return _scope; }
-        Windows::Foundation::Collections::IVectorView<Model::FragmentSettings> FragmentsView() const noexcept { return _fragments.GetView(); }
-        Windows::Foundation::Collections::IVector<Model::FragmentSettings> Fragments() const noexcept { return _fragments; }
+        winrt::Windows::Foundation::Collections::IVectorView<Model::FragmentSettings> FragmentsView() const noexcept { return _fragments.GetView(); }
+        winrt::Windows::Foundation::Collections::IVector<Model::FragmentSettings> Fragments() const noexcept { return _fragments; }
 
         WINRT_PROPERTY(hstring, Icon);
         WINRT_PROPERTY(hstring, DisplayName);
@@ -63,7 +63,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
     private:
         hstring _source;
         FragmentScope _scope;
-        Windows::Foundation::Collections::IVector<Model::FragmentSettings> _fragments;
+        winrt::Windows::Foundation::Collections::IVector<Model::FragmentSettings> _fragments;
     };
 
     struct ParsedSettings
@@ -294,25 +294,25 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         hstring Source() const noexcept { return _source; }
         hstring Json() const noexcept { return _json; }
         hstring Filename() const noexcept { return _filename; }
-        Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry> ModifiedProfiles() const noexcept { return _modifiedProfiles; }
-        void ModifiedProfiles(const Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry>& modifiedProfiles) noexcept { _modifiedProfiles = modifiedProfiles; }
-        Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry> NewProfiles() const noexcept { return _newProfiles; }
-        void NewProfiles(const Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry>& newProfiles) noexcept { _newProfiles = newProfiles; }
-        Windows::Foundation::Collections::IVector<Model::FragmentColorSchemeEntry> ColorSchemes() const noexcept { return _colorSchemes; }
-        void ColorSchemes(const Windows::Foundation::Collections::IVector<Model::FragmentColorSchemeEntry>& colorSchemes) noexcept { _colorSchemes = colorSchemes; }
+        winrt::Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry> ModifiedProfiles() const noexcept { return _modifiedProfiles; }
+        void ModifiedProfiles(const winrt::Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry>& modifiedProfiles) noexcept { _modifiedProfiles = modifiedProfiles; }
+        winrt::Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry> NewProfiles() const noexcept { return _newProfiles; }
+        void NewProfiles(const winrt::Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry>& newProfiles) noexcept { _newProfiles = newProfiles; }
+        winrt::Windows::Foundation::Collections::IVector<Model::FragmentColorSchemeEntry> ColorSchemes() const noexcept { return _colorSchemes; }
+        void ColorSchemes(const winrt::Windows::Foundation::Collections::IVector<Model::FragmentColorSchemeEntry>& colorSchemes) noexcept { _colorSchemes = colorSchemes; }
 
         // views
-        Windows::Foundation::Collections::IVectorView<Model::FragmentProfileEntry> ModifiedProfilesView() const noexcept { return _modifiedProfiles ? _modifiedProfiles.GetView() : nullptr; }
-        Windows::Foundation::Collections::IVectorView<Model::FragmentProfileEntry> NewProfilesView() const noexcept { return _newProfiles ? _newProfiles.GetView() : nullptr; }
-        Windows::Foundation::Collections::IVectorView<Model::FragmentColorSchemeEntry> ColorSchemesView() const noexcept { return _colorSchemes ? _colorSchemes.GetView() : nullptr; }
+        winrt::Windows::Foundation::Collections::IVectorView<Model::FragmentProfileEntry> ModifiedProfilesView() const noexcept { return _modifiedProfiles ? _modifiedProfiles.GetView() : nullptr; }
+        winrt::Windows::Foundation::Collections::IVectorView<Model::FragmentProfileEntry> NewProfilesView() const noexcept { return _newProfiles ? _newProfiles.GetView() : nullptr; }
+        winrt::Windows::Foundation::Collections::IVectorView<Model::FragmentColorSchemeEntry> ColorSchemesView() const noexcept { return _colorSchemes ? _colorSchemes.GetView() : nullptr; }
 
     private:
         hstring _source;
         hstring _json;
         hstring _filename;
-        Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry> _modifiedProfiles;
-        Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry> _newProfiles;
-        Windows::Foundation::Collections::IVector<Model::FragmentColorSchemeEntry> _colorSchemes;
+        winrt::Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry> _modifiedProfiles;
+        winrt::Windows::Foundation::Collections::IVector<Model::FragmentProfileEntry> _newProfiles;
+        winrt::Windows::Foundation::Collections::IVector<Model::FragmentColorSchemeEntry> _colorSchemes;
     };
 }
 

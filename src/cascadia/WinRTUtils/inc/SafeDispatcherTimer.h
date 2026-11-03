@@ -78,15 +78,15 @@ struct SafeDispatcherTimer
     }
 
 private:
-    ::winrt::Windows::UI::Xaml::DispatcherTimer& _getTimer()
+    ::winrt::Microsoft::UI::Xaml::DispatcherTimer& _getTimer()
     {
         if (!_timer)
         {
-            _timer = ::winrt::Windows::UI::Xaml::DispatcherTimer{};
+            _timer = ::winrt::Microsoft::UI::Xaml::DispatcherTimer{};
         }
         return _timer;
     }
 
-    ::winrt::Windows::UI::Xaml::DispatcherTimer _timer{ nullptr };
+    ::winrt::Microsoft::UI::Xaml::DispatcherTimer _timer{ nullptr };
     winrt::event_token _token;
 };

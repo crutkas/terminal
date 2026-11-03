@@ -3,12 +3,12 @@
 
 namespace Microsoft.Terminal.Settings.Editor
 {
-    runtimeclass ColorToBrushConverter : [default] Windows.UI.Xaml.Data.IValueConverter
+    runtimeclass ColorToBrushConverter : [default] Microsoft.UI.Xaml.Data.IValueConverter
     {
         ColorToBrushConverter();
     }
 
-    runtimeclass ColorToStringConverter : [default] Windows.UI.Xaml.Data.IValueConverter
+    runtimeclass ColorToStringConverter : [default] Microsoft.UI.Xaml.Data.IValueConverter
     {
         ColorToStringConverter();
     }

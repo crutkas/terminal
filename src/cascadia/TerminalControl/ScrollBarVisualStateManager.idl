@@ -1,7 +1,7 @@
 namespace Microsoft.Terminal.Control
 {
     [default_interface]
-    runtimeclass ScrollBarVisualStateManager : Windows.UI.Xaml.VisualStateManager
+    runtimeclass ScrollBarVisualStateManager : Microsoft.UI.Xaml.VisualStateManager
     {
         ScrollBarVisualStateManager();
     }

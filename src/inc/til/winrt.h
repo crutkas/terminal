@@ -147,9 +147,9 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
     using typed_event = til::event<winrt::Windows::Foundation::TypedEventHandler<SenderT, ArgsT>>;
 
 #endif
-#ifdef WINRT_Windows_UI_Xaml_Data_H
+#ifdef WINRT_Microsoft_UI_Xaml_Data_H
 
-    using property_changed_event = til::event<winrt::Windows::UI::Xaml::Data::PropertyChangedEventHandler>;
+    using property_changed_event = til::event<winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventHandler>;
     // Making a til::observable_property unfortunately doesn't seem feasible.
     // It's gonna just result in more macros, which no one wants.
     //

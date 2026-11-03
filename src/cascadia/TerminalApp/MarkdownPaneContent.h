@@ -20,16 +20,16 @@ namespace winrt::TerminalApp::implementation
         void SetLastActiveControl(const Microsoft::Terminal::Control::TermControl& control);
 
         // TODO! this should just be til::property_changed_event but I don't have that commit here
-        til::event<winrt::Windows::UI::Xaml::Data::PropertyChangedEventHandler> PropertyChanged;
+        til::event<winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> PropertyChanged;
 
 #pragma region IPaneContent
-        winrt::Windows::UI::Xaml::FrameworkElement GetRoot();
+        winrt::Microsoft::UI::Xaml::FrameworkElement GetRoot();
 
         void UpdateSettings(const winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings&,
                             const winrt::Microsoft::Terminal::Settings::Model::WindowSettings&) {};
 
         winrt::Windows::Foundation::Size MinimumSize() { return { 1, 1 }; };
-        void Focus(winrt::Windows::UI::Xaml::FocusState reason = winrt::Windows::UI::Xaml::FocusState::Programmatic) { reason; };
+        void Focus(winrt::Microsoft::UI::Xaml::FocusState reason = winrt::Microsoft::UI::Xaml::FocusState::Programmatic) { reason; };
         void Close();
         winrt::Microsoft::Terminal::Settings::Model::INewContentArgs GetNewTerminalArgs(BuildStartupKind kind) const;
 
@@ -38,8 +38,8 @@ namespace winrt::TerminalApp::implementation
         uint64_t TaskbarProgress() { return 0; }
         bool ReadOnly() { return false; }
         winrt::hstring Icon() const;
-        Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() const noexcept { return nullptr; }
-        winrt::Windows::UI::Xaml::Media::Brush BackgroundBrush() { return Background(); }
+        winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() const noexcept { return nullptr; }
+        winrt::Microsoft::UI::Xaml::Media::Brush BackgroundBrush() { return Background(); }
 
         // See BasicPaneEvents for most generic event definitions
 
@@ -63,9 +63,9 @@ namespace winrt::TerminalApp::implementation
         void _loadText();
         void _loadMarkdown();
 
-        void _loadTapped(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::Input::TappedRoutedEventArgs& e);
-        void _editTapped(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::Input::TappedRoutedEventArgs& e);
-        void _closeTapped(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::Input::TappedRoutedEventArgs& e);
+        void _loadTapped(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::TappedRoutedEventArgs& e);
+        void _editTapped(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::TappedRoutedEventArgs& e);
+        void _closeTapped(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::TappedRoutedEventArgs& e);
     };
 }
 

@@ -5,8 +5,8 @@
 #include "KeyChordVisual.h"
 #include "KeyChordVisual.g.cpp"
 
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Windows::Foundation;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation

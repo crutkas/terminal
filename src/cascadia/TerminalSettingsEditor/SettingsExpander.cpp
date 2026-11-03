@@ -9,10 +9,10 @@
 
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Automation;
-using namespace winrt::Windows::UI::Xaml::Automation::Peers;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Automation;
+using namespace winrt::Microsoft::UI::Xaml::Automation::Peers;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
@@ -343,7 +343,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return {};
     }
 
-    Windows::UI::Xaml::Style SettingsExpanderItemStyleSelector::SelectStyleCore(const winrt::Windows::Foundation::IInspectable& /*item*/, const Windows::UI::Xaml::DependencyObject& container)
+    Microsoft::UI::Xaml::Style SettingsExpanderItemStyleSelector::SelectStyleCore(const winrt::Windows::Foundation::IInspectable& /*item*/, const Microsoft::UI::Xaml::DependencyObject& container)
     {
         // When the prepared container is a clickable SettingsCard, give it the
         // clickable item style (which adds the right padding for the chevron).

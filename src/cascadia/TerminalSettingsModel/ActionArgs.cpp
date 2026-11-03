@@ -816,7 +816,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
         try
         {
-            return winrt::hstring{ RS_switchable_fmt(L"SearchForTextCommandKey", Windows::Foundation::Uri(QueryUrl()).Domain()) };
+            return winrt::hstring{ RS_switchable_fmt(L"SearchForTextCommandKey", winrt::Windows::Foundation::Uri(QueryUrl()).Domain()) };
         }
         CATCH_LOG();
 

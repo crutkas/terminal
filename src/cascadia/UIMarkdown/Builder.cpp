@@ -6,7 +6,7 @@
 
 namespace winrt::Microsoft::Terminal::UI::Markdown::implementation
 {
-    winrt::Windows::UI::Xaml::Controls::RichTextBlock Builder::Convert(const winrt::hstring& text,
+    winrt::Microsoft::UI::Xaml::Controls::RichTextBlock Builder::Convert(const winrt::hstring& text,
                                                                        const winrt::hstring& baseUrl)
     {
         const auto u8String{ til::u16u8(text) };

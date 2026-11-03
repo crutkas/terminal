@@ -12,7 +12,7 @@
 #include "Utils.h"
 
 using namespace winrt::Windows::ApplicationModel::DataTransfer;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Windows::UI::Text;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::Foundation::Collections;
@@ -26,7 +26,7 @@ using namespace ::TerminalApp;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
 }
 
 namespace winrt::TerminalApp::implementation
@@ -682,7 +682,7 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_HandleSetTabColor(const IInspectable& sender,
                                           const ActionEventArgs& args)
     {
-        Windows::Foundation::IReference<Windows::UI::Color> tabColor;
+        winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> tabColor;
 
         if (const auto& realArgs = args.ActionArgs().try_as<SetTabColorArgs>())
         {
@@ -1001,7 +1001,7 @@ namespace winrt::TerminalApp::implementation
             }
         }
 
-        _UpdateTeachingTipTheme(WindowRenamer().try_as<winrt::Windows::UI::Xaml::FrameworkElement>());
+        _UpdateTeachingTipTheme(WindowRenamer().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>());
 
         // BODGY: GH#12021
         //
@@ -1095,7 +1095,7 @@ namespace winrt::TerminalApp::implementation
                 constexpr std::wstring_view queryToken{ L"%s" };
                 if (const auto pos{ queryUrl.find(queryToken) }; pos != std::wstring_view::npos)
                 {
-                    queryUrl.replace(pos, queryToken.length(), Windows::Foundation::Uri::EscapeComponent(searchText));
+                    queryUrl.replace(pos, queryToken.length(), winrt::Windows::Foundation::Uri::EscapeComponent(searchText));
                 }
 
                 winrt::Microsoft::Terminal::Control::OpenHyperlinkEventArgs shortcut{ queryUrl };
@@ -1320,7 +1320,7 @@ namespace winrt::TerminalApp::implementation
                 tip.Closed({ get_weak(), &TerminalPage::_FocusActiveControl });
             }
         }
-        _UpdateTeachingTipTheme(ActionSavedToast().try_as<winrt::Windows::UI::Xaml::FrameworkElement>());
+        _UpdateTeachingTipTheme(ActionSavedToast().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>());
 
         SavedActionName(name);
         SavedActionKeyChord(keyChord);
@@ -1346,7 +1346,7 @@ namespace winrt::TerminalApp::implementation
                 tip.Closed({ get_weak(), &TerminalPage::_FocusActiveControl });
             }
         }
-        _UpdateTeachingTipTheme(ActionSaveFailedToast().try_as<winrt::Windows::UI::Xaml::FrameworkElement>());
+        _UpdateTeachingTipTheme(ActionSaveFailedToast().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>());
 
         ActionSaveFailedMessage().Text(message);
 
@@ -1431,7 +1431,7 @@ namespace winrt::TerminalApp::implementation
     safe_void_coroutine TerminalPage::_doHandleSuggestions(SuggestionsArgs realArgs)
     {
         const auto weak = get_weak();
-        const auto dispatcher = Dispatcher();
+        const auto dispatcher = DispatcherQueue();
         const auto source = realArgs.Source();
         std::vector<Command> commandsCollection;
         Control::CommandHistoryContext context{ nullptr };

@@ -27,20 +27,20 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         SettingsCard();
 
         void OnApplyTemplate();
-        void OnPointerEntered(const Windows::UI::Xaml::Input::PointerRoutedEventArgs& e);
-        void OnPointerExited(const Windows::UI::Xaml::Input::PointerRoutedEventArgs& e);
-        void OnPointerPressed(const Windows::UI::Xaml::Input::PointerRoutedEventArgs& e);
-        void OnPointerReleased(const Windows::UI::Xaml::Input::PointerRoutedEventArgs& e);
-        void OnKeyDown(const Windows::UI::Xaml::Input::KeyRoutedEventArgs& e);
-        void OnKeyUp(const Windows::UI::Xaml::Input::KeyRoutedEventArgs& e);
+        void OnPointerEntered(const Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e);
+        void OnPointerExited(const Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e);
+        void OnPointerPressed(const Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e);
+        void OnPointerReleased(const Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e);
+        void OnKeyDown(const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e);
+        void OnKeyUp(const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e);
 
         // Automation peer override.
-        Windows::UI::Xaml::Automation::Peers::AutomationPeer OnCreateAutomationPeer();
+        Microsoft::UI::Xaml::Automation::Peers::AutomationPeer OnCreateAutomationPeer();
 
-        DEPENDENCY_PROPERTY(Windows::Foundation::IInspectable, Header);
-        DEPENDENCY_PROPERTY(Windows::Foundation::IInspectable, Description);
-        DEPENDENCY_PROPERTY(Windows::UI::Xaml::Controls::IconElement, HeaderIcon);
-        DEPENDENCY_PROPERTY(Windows::Foundation::IInspectable, ActionIcon);
+        DEPENDENCY_PROPERTY(winrt::Windows::Foundation::IInspectable, Header);
+        DEPENDENCY_PROPERTY(winrt::Windows::Foundation::IInspectable, Description);
+        DEPENDENCY_PROPERTY(Microsoft::UI::Xaml::Controls::IconElement, HeaderIcon);
+        DEPENDENCY_PROPERTY(winrt::Windows::Foundation::IInspectable, ActionIcon);
         DEPENDENCY_PROPERTY(hstring, ActionIconToolTip);
         DEPENDENCY_PROPERTY(bool, IsClickEnabled);
         DEPENDENCY_PROPERTY(bool, IsActionIconVisible);
@@ -49,12 +49,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     private:
         static void _InitializeProperties();
-        static void _OnHeaderChanged(const Windows::UI::Xaml::DependencyObject& d, const Windows::UI::Xaml::DependencyPropertyChangedEventArgs& e);
-        static void _OnDescriptionChanged(const Windows::UI::Xaml::DependencyObject& d, const Windows::UI::Xaml::DependencyPropertyChangedEventArgs& e);
-        static void _OnHeaderIconChanged(const Windows::UI::Xaml::DependencyObject& d, const Windows::UI::Xaml::DependencyPropertyChangedEventArgs& e);
-        static void _OnIsClickEnabledChanged(const Windows::UI::Xaml::DependencyObject& d, const Windows::UI::Xaml::DependencyPropertyChangedEventArgs& e);
-        static void _OnIsActionIconVisibleChanged(const Windows::UI::Xaml::DependencyObject& d, const Windows::UI::Xaml::DependencyPropertyChangedEventArgs& e);
-        static void _OnContentAlignmentChanged(const Windows::UI::Xaml::DependencyObject& d, const Windows::UI::Xaml::DependencyPropertyChangedEventArgs& e);
+        static void _OnHeaderChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
+        static void _OnDescriptionChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
+        static void _OnHeaderIconChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
+        static void _OnIsClickEnabledChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
+        static void _OnIsActionIconVisibleChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
+        static void _OnContentAlignmentChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
 
         void _EnableButtonInteraction();
         void _DisableButtonInteraction();
@@ -70,17 +70,17 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void _UpdateContentAlignmentState();
         void _CheckInitialVisualState();
         void _CheckHeaderIconState();
-        void _CheckVerticalSpacingState(const Windows::UI::Xaml::VisualState& state);
+        void _CheckVerticalSpacingState(const Microsoft::UI::Xaml::VisualState& state);
         void _SetAccessibleContentName();
-        Windows::UI::Xaml::FrameworkElement _GetFocusedElement();
+        Microsoft::UI::Xaml::FrameworkElement _GetFocusedElement();
 
         bool _interactionEnabled{ false };
-        Windows::UI::Xaml::Controls::Control::IsEnabledChanged_revoker _isEnabledChangedRevoker;
-        Windows::UI::Xaml::UIElement::PointerEntered_revoker _pointerEnteredRevoker;
-        Windows::UI::Xaml::UIElement::PointerExited_revoker _pointerExitedRevoker;
-        Windows::UI::Xaml::UIElement::PointerCaptureLost_revoker _pointerCaptureLostRevoker;
-        Windows::UI::Xaml::UIElement::PointerCanceled_revoker _pointerCanceledRevoker;
-        Windows::UI::Xaml::VisualStateGroup::CurrentStateChanged_revoker _contentAlignmentStatesChangedRevoker;
+        Microsoft::UI::Xaml::Controls::Control::IsEnabledChanged_revoker _isEnabledChangedRevoker;
+        Microsoft::UI::Xaml::UIElement::PointerEntered_revoker _pointerEnteredRevoker;
+        Microsoft::UI::Xaml::UIElement::PointerExited_revoker _pointerExitedRevoker;
+        Microsoft::UI::Xaml::UIElement::PointerCaptureLost_revoker _pointerCaptureLostRevoker;
+        Microsoft::UI::Xaml::UIElement::PointerCanceled_revoker _pointerCanceledRevoker;
+        Microsoft::UI::Xaml::VisualStateGroup::CurrentStateChanged_revoker _contentAlignmentStatesChangedRevoker;
         int64_t _contentChangedToken{ 0 };
     };
 
@@ -88,15 +88,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // SettingsCardAutomationPeer: only exposes Invoke + Button control type when
     // the card has IsClickEnabled=true; otherwise reports as a Group. We have to use
     // ButtonAutomationPeer to support Invoke.
-    struct SettingsCardAutomationPeer : Windows::UI::Xaml::Automation::Peers::ButtonAutomationPeerT<SettingsCardAutomationPeer>
+    struct SettingsCardAutomationPeer : Microsoft::UI::Xaml::Automation::Peers::ButtonAutomationPeerT<SettingsCardAutomationPeer>
     {
     public:
         SettingsCardAutomationPeer(const Editor::SettingsCard& owner);
 
-        Windows::UI::Xaml::Automation::Peers::AutomationControlType GetAutomationControlTypeCore() const;
+        Microsoft::UI::Xaml::Automation::Peers::AutomationControlType GetAutomationControlTypeCore() const;
         hstring GetClassNameCore() const;
         hstring GetNameCore() const;
-        winrt::Windows::Foundation::IInspectable GetPatternCore(Windows::UI::Xaml::Automation::Peers::PatternInterface patternInterface) const;
+        winrt::Windows::Foundation::IInspectable GetPatternCore(Microsoft::UI::Xaml::Automation::Peers::PatternInterface patternInterface) const;
     };
 }
 

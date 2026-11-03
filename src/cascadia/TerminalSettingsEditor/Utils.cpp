@@ -11,7 +11,7 @@
 using namespace winrt;
 using namespace winrt::Windows::System;
 using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 
 namespace winrt::Microsoft::Terminal::Settings
 {
@@ -200,7 +200,7 @@ namespace winrt::Microsoft::Terminal::Settings
                 // above already reflects the final layout size, but StartBringIntoView() below
                 // measures the current (still-animating) visual position, so calling it too early
                 // undershoots the scroll target. Wait out the animation first.
-                const auto dispatcher = control.Dispatcher();
+                const auto dispatcher = control.DispatcherQueue();
                 co_await winrt::resume_after(std::chrono::milliseconds{ 333 });
                 co_await wil::resume_foreground(dispatcher);
             }

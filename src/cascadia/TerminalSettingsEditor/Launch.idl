@@ -6,7 +6,7 @@ import "LaunchViewModel.idl";
 
 namespace Microsoft.Terminal.Settings.Editor
 {
-    [default_interface] runtimeclass Launch : Windows.UI.Xaml.Controls.Page
+    [default_interface] runtimeclass Launch : Microsoft.UI.Xaml.Controls.Page
     {
         Launch();
         LaunchViewModel ViewModel { get; };

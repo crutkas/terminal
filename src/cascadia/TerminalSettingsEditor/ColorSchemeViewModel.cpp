@@ -130,7 +130,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void ColorSchemeViewModel::Duplicate_Click(const IInspectable& /*sender*/, const Windows::UI::Xaml::RoutedEventArgs& /*e*/)
+    void ColorSchemeViewModel::Duplicate_Click(const IInspectable& /*sender*/, const Microsoft::UI::Xaml::RoutedEventArgs& /*e*/)
     {
         if (const auto parentPageVM{ _parentPageVM.get() })
         {
@@ -138,7 +138,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void ColorSchemeViewModel::DeleteConfirmation_Click(const IInspectable& /*sender*/, const Windows::UI::Xaml::RoutedEventArgs& /*e*/)
+    void ColorSchemeViewModel::DeleteConfirmation_Click(const IInspectable& /*sender*/, const Microsoft::UI::Xaml::RoutedEventArgs& /*e*/)
     {
         if (const auto parentPageVM{ _parentPageVM.get() })
         {
@@ -146,7 +146,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void ColorSchemeViewModel::SetAsDefault_Click(const IInspectable& /*sender*/, const Windows::UI::Xaml::RoutedEventArgs& /*e*/)
+    void ColorSchemeViewModel::SetAsDefault_Click(const IInspectable& /*sender*/, const Microsoft::UI::Xaml::RoutedEventArgs& /*e*/)
     {
         if (const auto parentPageVM{ _parentPageVM.get() })
         {
@@ -166,7 +166,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    ColorTableEntry::ColorTableEntry(uint8_t index, Windows::UI::Color color)
+    ColorTableEntry::ColorTableEntry(uint8_t index, winrt::Windows::UI::Color color)
     {
         static const std::array<hstring, 16> TableColorNames = {
             RS_(L"ColorScheme_Black/Text"),
@@ -194,7 +194,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         PropertyChanged({ get_weak(), &ColorTableEntry::_PropertyChangedHandler });
     }
 
-    ColorTableEntry::ColorTableEntry(std::wstring_view tag, Windows::UI::Color color)
+    ColorTableEntry::ColorTableEntry(std::wstring_view tag, winrt::Windows::UI::Color color)
     {
         Name(LocalizedNameForEnumName(L"ColorScheme_", tag, L"Text"));
         Tag(winrt::box_value(tag));

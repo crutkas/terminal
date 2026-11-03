@@ -35,7 +35,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     ControlInteractivity::ControlInteractivity(IControlSettings settings,
                                                Control::IControlAppearance unfocusedAppearance,
                                                TerminalConnection::ITerminalConnection connection,
-                                               Windows::System::DispatcherQueue dispatcher) :
+                                               winrt::Windows::System::DispatcherQueue dispatcher) :
         _touchAnchor{ std::nullopt },
         _lastMouseClickTimestamp{},
         _lastMouseClickPos{},

@@ -8,13 +8,13 @@ namespace Microsoft.Terminal.UI.Markdown
         String Commandlines { get;};
     }
 
-    [default_interface] runtimeclass CodeBlock : Windows.UI.Xaml.Controls.UserControl,
-                                                 Windows.UI.Xaml.Data.INotifyPropertyChanged
+    [default_interface] runtimeclass CodeBlock : Microsoft.UI.Xaml.Controls.UserControl,
+                                                 Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         CodeBlock(String initialCommandlines);
 
         String Commandlines { get; set; };
-        Windows.UI.Xaml.Visibility PlayButtonVisibility { get; set; };
+        Microsoft.UI.Xaml.Visibility PlayButtonVisibility { get; set; };
 
         event Windows.Foundation.TypedEventHandler<CodeBlock, RequestRunCommandsArgs> RequestRunCommands;
     };

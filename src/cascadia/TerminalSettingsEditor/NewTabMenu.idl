@@ -5,22 +5,22 @@ import "NewTabMenuViewModel.idl";
 
 namespace Microsoft.Terminal.Settings.Editor
 {
-    [default_interface] runtimeclass NewTabMenu : Windows.UI.Xaml.Controls.Page
+    [default_interface] runtimeclass NewTabMenu : Microsoft.UI.Xaml.Controls.Page
     {
         NewTabMenu();
         NewTabMenuViewModel ViewModel { get; };
         IHostedInWindow WindowRoot { get; };
     }
 
-    [default_interface] runtimeclass NewTabMenuEntryTemplateSelector : Windows.UI.Xaml.Controls.DataTemplateSelector
+    [default_interface] runtimeclass NewTabMenuEntryTemplateSelector : Microsoft.UI.Xaml.Controls.DataTemplateSelector
     {
         NewTabMenuEntryTemplateSelector();
 
-        Windows.UI.Xaml.DataTemplate ProfileEntryTemplate;
-        Windows.UI.Xaml.DataTemplate ActionEntryTemplate;
-        Windows.UI.Xaml.DataTemplate SeparatorEntryTemplate;
-        Windows.UI.Xaml.DataTemplate FolderEntryTemplate;
-        Windows.UI.Xaml.DataTemplate MatchProfilesEntryTemplate;
-        Windows.UI.Xaml.DataTemplate RemainingProfilesEntryTemplate;
+        Microsoft.UI.Xaml.DataTemplate ProfileEntryTemplate;
+        Microsoft.UI.Xaml.DataTemplate ActionEntryTemplate;
+        Microsoft.UI.Xaml.DataTemplate SeparatorEntryTemplate;
+        Microsoft.UI.Xaml.DataTemplate FolderEntryTemplate;
+        Microsoft.UI.Xaml.DataTemplate MatchProfilesEntryTemplate;
+        Microsoft.UI.Xaml.DataTemplate RemainingProfilesEntryTemplate;
     }
 }

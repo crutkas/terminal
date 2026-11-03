@@ -64,8 +64,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         CommandViewModel(const winrt::Microsoft::Terminal::Settings::Model::Command& cmd,
                          std::vector<Control::KeyChord> keyChordList,
                          const Editor::ActionsViewModel& actionsPageVM,
-                         Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> availableActionsAndNamesMap,
-                         Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> nameToActionMap);
+                         winrt::Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> availableActionsAndNamesMap,
+                         winrt::Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> nameToActionMap);
         void Initialize();
 
         winrt::hstring DisplayName();
@@ -76,7 +76,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::hstring FirstKeyChordText() const;
         Control::KeyChord FirstKeyChord() const noexcept;
         bool HasNoKeyChords() const noexcept;
-        Windows::UI::Xaml::VerticalAlignment NameVerticalAlignment() const noexcept;
+        Microsoft::UI::Xaml::VerticalAlignment NameVerticalAlignment() const noexcept;
 
         winrt::hstring ID() const noexcept;
         bool IsUserAction() const noexcept;
@@ -103,8 +103,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         VIEW_MODEL_OBSERVABLE_PROPERTY(IInspectable, ProposedShortcutActionName);
         VIEW_MODEL_OBSERVABLE_PROPERTY(Editor::ActionArgsViewModel, ActionArgsVM, nullptr);
-        WINRT_PROPERTY(Windows::Foundation::Collections::IObservableVector<hstring>, AvailableShortcutActions, nullptr);
-        WINRT_PROPERTY(Windows::Foundation::Collections::IObservableVector<Editor::KeyChordViewModel>, KeyChordList, nullptr);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<hstring>, AvailableShortcutActions, nullptr);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<Editor::KeyChordViewModel>, KeyChordList, nullptr);
         WINRT_PROPERTY(bool, IsNewCommand, false);
 
     private:
@@ -112,8 +112,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::Microsoft::Terminal::Settings::Model::Command _command;
         std::vector<Control::KeyChord> _keyChordList;
         weak_ref<Editor::ActionsViewModel> _actionsPageVM{ nullptr };
-        Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> _availableActionsAndNamesMap;
-        Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> _nameToActionMap;
+        winrt::Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> _availableActionsAndNamesMap;
+        winrt::Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> _nameToActionMap;
         void _RegisterKeyChordVMEvents(Editor::KeyChordViewModel kcVM);
         void _RegisterActionArgsVMEvents(Editor::ActionArgsViewModel actionArgsVM);
         void _ReplaceCommandWithUserCopy(bool reinitialize);
@@ -124,7 +124,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     struct ArgWrapper : ArgWrapperT<ArgWrapper>, ViewModelHelper<ArgWrapper>
     {
     public:
-        ArgWrapper(const Model::ArgDescriptor& descriptor, const Windows::Foundation::IInspectable& value);
+        ArgWrapper(const Model::ArgDescriptor& descriptor, const winrt::Windows::Foundation::IInspectable& value);
         void Initialize();
 
         winrt::hstring Name() const noexcept { return _descriptor.Name; };
@@ -135,22 +135,22 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void WindowRoot(const Editor::IHostedInWindow& value) { _WeakWindowRoot = value; }
 
         // We cannot use the macro here because we need to implement additional logic for the setter
-        Windows::Foundation::IInspectable EnumValue() const noexcept { return _EnumValue; };
-        void EnumValue(const Windows::Foundation::IInspectable& value);
-        Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::EnumEntry> EnumList() const noexcept { return _EnumList; };
-        Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::FlagEntry> FlagList() const noexcept { return _FlagList; };
+        winrt::Windows::Foundation::IInspectable EnumValue() const noexcept { return _EnumValue; };
+        void EnumValue(const winrt::Windows::Foundation::IInspectable& value);
+        winrt::Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::EnumEntry> EnumList() const noexcept { return _EnumList; };
+        winrt::Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::FlagEntry> FlagList() const noexcept { return _FlagList; };
 
         // unboxing functions
-        winrt::hstring UnboxString(const Windows::Foundation::IInspectable& value);
-        int32_t UnboxInt32(const Windows::Foundation::IInspectable& value);
-        float UnboxInt32Optional(const Windows::Foundation::IInspectable& value);
-        uint32_t UnboxUInt32(const Windows::Foundation::IInspectable& value);
-        float UnboxUInt32Optional(const Windows::Foundation::IInspectable& value);
-        float UnboxFloat(const Windows::Foundation::IInspectable& value);
-        bool UnboxBool(const Windows::Foundation::IInspectable& value);
-        winrt::Windows::Foundation::IReference<bool> UnboxBoolOptional(const Windows::Foundation::IInspectable& value);
-        winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color> UnboxTerminalCoreColorOptional(const Windows::Foundation::IInspectable& value);
-        winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color> UnboxWindowsUIColorOptional(const Windows::Foundation::IInspectable& value);
+        winrt::hstring UnboxString(const winrt::Windows::Foundation::IInspectable& value);
+        int32_t UnboxInt32(const winrt::Windows::Foundation::IInspectable& value);
+        float UnboxInt32Optional(const winrt::Windows::Foundation::IInspectable& value);
+        uint32_t UnboxUInt32(const winrt::Windows::Foundation::IInspectable& value);
+        float UnboxUInt32Optional(const winrt::Windows::Foundation::IInspectable& value);
+        float UnboxFloat(const winrt::Windows::Foundation::IInspectable& value);
+        bool UnboxBool(const winrt::Windows::Foundation::IInspectable& value);
+        winrt::Windows::Foundation::IReference<bool> UnboxBoolOptional(const winrt::Windows::Foundation::IInspectable& value);
+        winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color> UnboxTerminalCoreColorOptional(const winrt::Windows::Foundation::IInspectable& value);
+        winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color> UnboxWindowsUIColorOptional(const winrt::Windows::Foundation::IInspectable& value);
 
         // bind back functions
         void StringBindBack(const winrt::hstring& newValue);
@@ -160,12 +160,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void UInt32OptionalBindBack(const double newValue);
         void FloatBindBack(const double newValue);
         void BoolBindBack(bool newValue);
-        void BoolOptionalBindBack(const Windows::Foundation::IReference<bool> newValue);
+        void BoolOptionalBindBack(const winrt::Windows::Foundation::IReference<bool> newValue);
         void TerminalCoreColorBindBack(const winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color> newValue);
         void WindowsUIColorBindBack(const winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color> newValue);
 
-        safe_void_coroutine BrowseForFile_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& e);
-        safe_void_coroutine BrowseForFolder_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& e);
+        safe_void_coroutine BrowseForFile_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
+        safe_void_coroutine BrowseForFolder_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
 
         // some argWrappers need to know additional information (like the default color scheme or the list of all color scheme names)
         // to avoid populating all ArgWrappers with that information, instead we emit an event when we need that information
@@ -177,15 +177,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         til::typed_event<IInspectable, Editor::ArgWrapper> WindowRootRequested;
 
         VIEW_MODEL_OBSERVABLE_PROPERTY(Editor::ColorSchemeViewModel, DefaultColorScheme, nullptr);
-        VIEW_MODEL_OBSERVABLE_PROPERTY(Windows::Foundation::IInspectable, Value, nullptr);
-        WINRT_PROPERTY(Windows::Foundation::Collections::IVector<winrt::hstring>, ColorSchemeNamesList, nullptr);
+        VIEW_MODEL_OBSERVABLE_PROPERTY(winrt::Windows::Foundation::IInspectable, Value, nullptr);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IVector<winrt::hstring>, ColorSchemeNamesList, nullptr);
 
     private:
         Model::ArgDescriptor _descriptor;
         winrt::weak_ref<Editor::IHostedInWindow> _WeakWindowRoot{ nullptr };
-        Windows::Foundation::IInspectable _EnumValue{ nullptr };
-        Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::EnumEntry> _EnumList;
-        Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::FlagEntry> _FlagList;
+        winrt::Windows::Foundation::IInspectable _EnumValue{ nullptr };
+        winrt::Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::EnumEntry> _EnumList;
+        winrt::Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::FlagEntry> _FlagList;
 
         template<typename EnumType>
         void _InitializeEnumListAndValue(
@@ -216,7 +216,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         til::typed_event<IInspectable, Editor::ArgWrapper> PropagateColorSchemeNamesRequested;
         til::typed_event<IInspectable, Editor::ArgWrapper> PropagateWindowRootRequested;
 
-        WINRT_PROPERTY(Windows::Foundation::Collections::IObservableVector<Editor::ArgWrapper>, ArgValues, nullptr);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<Editor::ArgWrapper>, ArgValues, nullptr);
 
     private:
         Model::ActionAndArgs _actionAndArgs{ nullptr };
@@ -246,7 +246,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         VIEW_MODEL_OBSERVABLE_PROPERTY(bool, IsInEditMode, false);
         VIEW_MODEL_OBSERVABLE_PROPERTY(Control::KeyChord, ProposedKeys);
         VIEW_MODEL_OBSERVABLE_PROPERTY(winrt::hstring, KeyChordText);
-        VIEW_MODEL_OBSERVABLE_PROPERTY(Windows::UI::Xaml::Controls::Flyout, AcceptChangesFlyout, nullptr);
+        VIEW_MODEL_OBSERVABLE_PROPERTY(Microsoft::UI::Xaml::Controls::Flyout, AcceptChangesFlyout, nullptr);
         VIEW_MODEL_OBSERVABLE_PROPERTY(int32_t, Index, 0);
 
     public:
@@ -271,7 +271,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         void CurrentCommand(const Editor::CommandViewModel& newCommand);
         Editor::CommandViewModel CurrentCommand();
-        void CmdListItemClicked(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Windows::UI::Xaml::Controls::ItemClickEventArgs& e);
+        void CmdListItemClicked(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Controls::ItemClickEventArgs& e);
 
         void DeleteKeyChord(const Control::KeyChord& keys);
         void AttemptAddOrModifyKeyChord(const Editor::KeyChordViewModel& senderVM, winrt::hstring commandID, const Control::KeyChord& newKeys, const Control::KeyChord& oldKeys);
@@ -281,19 +281,19 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Editor::KeyChordViewModel FindKeyChordEditInProgress(const Editor::KeyChordViewModel& exclude) const;
         void CancelPendingKeyChordEdit();
 
-        Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> AvailableShortcutActionsAndNames();
-        Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> NameToActionMap();
+        winrt::Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> AvailableShortcutActionsAndNames();
+        winrt::Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> NameToActionMap();
 
         til::typed_event<Editor::CommandViewModel, Editor::KeyChordViewModel> FocusKeyChordContainerRequested;
 
-        WINRT_PROPERTY(Windows::Foundation::Collections::IObservableVector<Editor::CommandViewModel>, CommandList);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<Editor::CommandViewModel>, CommandList);
         WINRT_OBSERVABLE_PROPERTY(ActionsSubPage, CurrentPage, _propertyChangedHandlers, ActionsSubPage::Base);
 
     private:
         Editor::CommandViewModel _CurrentCommand{ nullptr };
         Model::CascadiaSettings _Settings;
-        Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> _AvailableActionsAndNamesMap;
-        Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> _NameToActionMap;
+        winrt::Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> _AvailableActionsAndNamesMap;
+        winrt::Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> _NameToActionMap;
         bool _CommandListDirty{ false };
 
         void _MakeCommandVMsHelper();

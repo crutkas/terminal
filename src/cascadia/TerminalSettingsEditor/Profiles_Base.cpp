@@ -8,9 +8,9 @@
 
 #include "..\WinRTUtils\inc\Utils.h"
 
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
@@ -18,9 +18,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         InitializeComponent();
 
-        Automation::AutomationProperties::SetFullDescription(StartingDirectoryUseParentCheckbox(), RS_(L"Profile_StartingDirectoryUseParentCheckbox/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"));
-        Automation::AutomationProperties::SetName(CommandlineBrowse(), RS_(L"Profile_CommandlineBrowse/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"));
-        Automation::AutomationProperties::SetName(StartingDirectoryBrowse(), RS_(L"Profile_StartingDirectoryBrowse/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"));
+        Automation::AutomationProperties::SetFullDescription(StartingDirectoryUseParentCheckbox(), RS_(L"Profile_StartingDirectoryUseParentCheckbox/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
+        Automation::AutomationProperties::SetName(CommandlineBrowse(), RS_(L"Profile_CommandlineBrowse/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
+        Automation::AutomationProperties::SetName(StartingDirectoryBrowse(), RS_(L"Profile_StartingDirectoryBrowse/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
 
         AppearanceNavigator().Header(box_value(RS_(L"Profile_Appearance/Header")));
         AppearanceNavigator().Description(box_value(RS_(L"Profile_AppearanceNavigator/Description")));
@@ -48,7 +48,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             Name().Header(box_value(RS_(L"Profile_Name/Header")));
             Name().Description(box_value(RS_(L"Profile_Name/Description")));
-            Automation::AutomationProperties::SetName(Name(), RS_(L"Profile_Name/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name"));
+            Automation::AutomationProperties::SetName(Name(), RS_(L"Profile_Name/[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name"));
         }
 
         // Check the use parent directory box if the starting directory is empty

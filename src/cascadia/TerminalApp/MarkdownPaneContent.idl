@@ -6,9 +6,9 @@ import "FilteredCommand.idl";
 
 namespace TerminalApp
 {
-    [default_interface] runtimeclass MarkdownPaneContent : Windows.UI.Xaml.Controls.UserControl,
+    [default_interface] runtimeclass MarkdownPaneContent : Microsoft.UI.Xaml.Controls.UserControl,
                                                            IPaneContent,
-                                                           Windows.UI.Xaml.Data.INotifyPropertyChanged
+                                                           Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         MarkdownPaneContent();
         MarkdownPaneContent(String originalPath);

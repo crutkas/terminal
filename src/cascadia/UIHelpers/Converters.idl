@@ -9,7 +9,7 @@ namespace Microsoft.Terminal.UI
     {
         // Booleans
         static Boolean InvertBoolean(Boolean value);
-        static Windows.UI.Xaml.Visibility InvertedBooleanToVisibility(Boolean value);
+        static Microsoft.UI.Xaml.Visibility InvertedBooleanToVisibility(Boolean value);
 
         // Numbers
         static Double PercentageToPercentageValue(Double value);
@@ -19,12 +19,12 @@ namespace Microsoft.Terminal.UI
         // Strings
         static Boolean StringsAreNotEqual(String expected, String actual);
         static Boolean StringNotEmpty(String value);
-        static Windows.UI.Xaml.Visibility StringNotEmptyToVisibility(String value);
+        static Microsoft.UI.Xaml.Visibility StringNotEmptyToVisibility(String value);
         static String StringOrEmptyIfPlaceholder(String placeholder, String value);
 
         // Misc
         static Windows.UI.Text.FontWeight DoubleToFontWeight(Double value);
-        static Windows.UI.Xaml.Media.SolidColorBrush ColorToBrush(Windows.UI.Color color);
+        static Microsoft.UI.Xaml.Media.SolidColorBrush ColorToBrush(Windows.UI.Color color);
         static Double FontWeightToDouble(Windows.UI.Text.FontWeight fontWeight);
     }
 }

@@ -35,8 +35,8 @@ public:
     void OnMinimize();
     void OnRestore();
     virtual void OnAppInitialized();
-    virtual void SetContent(winrt::Windows::UI::Xaml::UIElement content);
-    virtual void OnApplicationThemeChanged(const winrt::Windows::UI::Xaml::ElementTheme& requestedTheme);
+    virtual void SetContent(winrt::Microsoft::UI::Xaml::UIElement content);
+    virtual void OnApplicationThemeChanged(const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme);
     virtual til::rect GetNonClientFrame(const UINT dpi) const noexcept;
     virtual til::size GetTotalNonClientExclusiveSize(const UINT dpi) const noexcept;
 
@@ -96,8 +96,8 @@ protected:
 
     HWND _interopWindowHandle;
 
-    winrt::Windows::UI::Xaml::Hosting::DesktopWindowXamlSource _source; // nulled in ctor
-    winrt::Windows::UI::Xaml::Controls::Grid _rootGrid; // nulled in ctor
+    winrt::Microsoft::UI::Xaml::Hosting::DesktopWindowXamlSource _source; // nulled in ctor
+    winrt::Microsoft::UI::Xaml::Controls::Grid _rootGrid; // nulled in ctor
     wil::com_ptr<ITaskbarList3> _taskbar;
 
     std::function<void(const HWND, const til::rect&)> _pfnCreateCallback;

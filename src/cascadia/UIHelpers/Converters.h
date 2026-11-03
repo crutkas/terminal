@@ -11,7 +11,7 @@ namespace winrt::Microsoft::Terminal::UI::implementation
     {
         // Booleans
         static bool InvertBoolean(bool value);
-        static winrt::Windows::UI::Xaml::Visibility InvertedBooleanToVisibility(bool value);
+        static winrt::Microsoft::UI::Xaml::Visibility InvertedBooleanToVisibility(bool value);
 
         // Numbers
         static double PercentageToPercentageValue(double value);
@@ -21,12 +21,12 @@ namespace winrt::Microsoft::Terminal::UI::implementation
         // Strings
         static bool StringsAreNotEqual(const winrt::hstring& expected, const winrt::hstring& actual);
         static bool StringNotEmpty(const winrt::hstring& value);
-        static winrt::Windows::UI::Xaml::Visibility StringNotEmptyToVisibility(const winrt::hstring& value);
+        static winrt::Microsoft::UI::Xaml::Visibility StringNotEmptyToVisibility(const winrt::hstring& value);
         static winrt::hstring StringOrEmptyIfPlaceholder(const winrt::hstring& placeholder, const winrt::hstring& value);
 
         // Misc
         static winrt::Windows::UI::Text::FontWeight DoubleToFontWeight(double value);
-        static winrt::Windows::UI::Xaml::Media::SolidColorBrush ColorToBrush(winrt::Windows::UI::Color color);
+        static winrt::Microsoft::UI::Xaml::Media::SolidColorBrush ColorToBrush(winrt::Windows::UI::Color color);
         static double FontWeightToDouble(winrt::Windows::UI::Text::FontWeight fontWeight);
     };
 }

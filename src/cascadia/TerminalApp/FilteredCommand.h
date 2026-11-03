@@ -35,7 +35,7 @@ namespace winrt::TerminalApp::implementation
     private:
         std::shared_ptr<fzf::matcher::Pattern> _pattern;
         void _update();
-        Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _itemChangedRevoker;
+        Microsoft::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _itemChangedRevoker;
 
         friend class TerminalAppLocalTests::FilteredCommandTests;
     };

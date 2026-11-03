@@ -7,16 +7,16 @@
 
 #include "TermControl.h"
 
-using namespace winrt::Windows::UI::Xaml::Media;
+using namespace winrt::Microsoft::UI::Xaml::Media;
 
 namespace winrt::Microsoft::Terminal::Control::implementation
 {
     bool ScrollBarVisualStateManager::GoToStateCore(
-        winrt::Windows::UI::Xaml::Controls::Control const& control,
-        winrt::Windows::UI::Xaml::FrameworkElement const& templateRoot,
+        winrt::Microsoft::UI::Xaml::Controls::Control const& control,
+        winrt::Microsoft::UI::Xaml::FrameworkElement const& templateRoot,
         winrt::hstring const& stateName,
-        winrt::Windows::UI::Xaml::VisualStateGroup const& group,
-        winrt::Windows::UI::Xaml::VisualState const& state,
+        winrt::Microsoft::UI::Xaml::VisualStateGroup const& group,
+        winrt::Microsoft::UI::Xaml::VisualState const& state,
         bool useTransitions)
     {
         if (!_initialized)

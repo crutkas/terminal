@@ -81,6 +81,8 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         wil::unique_handle _hOutputThread;
         wil::unique_process_information _piClient;
         wil::unique_any<HPCON, decltype(closePseudoConsoleAsync), closePseudoConsoleAsync> _hPC;
+        // Start() may run off the UI thread; serializes it against the methods that touch _hPC.
+        std::recursive_mutex _startMutex;
 
         til::ticket_lock _writeLock;
         wil::unique_event _writeOverlappedEvent;

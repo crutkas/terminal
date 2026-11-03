@@ -31,15 +31,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     public:
         // font face
         static void UpdateFontList() noexcept;
-        static Windows::Foundation::Collections::IObservableVector<Editor::Font> CompleteFontList() noexcept { return _FontList; };
-        static Windows::Foundation::Collections::IObservableVector<Editor::Font> MonospaceFontList() noexcept { return _MonospaceFontList; };
+        static winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> CompleteFontList() noexcept { return _FontList; };
+        static winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> MonospaceFontList() noexcept { return _MonospaceFontList; };
 
-        ProfileViewModel(const Model::Profile& profile, const Model::CascadiaSettings& settings, const Model::WindowSettings& windowSettings, const Windows::UI::Core::CoreDispatcher& dispatcher);
+        ProfileViewModel(const Model::Profile& profile, const Model::CascadiaSettings& settings, const Model::WindowSettings& windowSettings, const winrt::Microsoft::UI::Dispatching::DispatcherQueue& dispatcher);
         Control::IControlSettings TermSettings() const;
         Control::IControlSettings TermSettingsUnfocused() const;
         void DeleteProfile();
 
-        void SetupAppearances(Windows::Foundation::Collections::IObservableVector<Editor::ColorSchemeViewModel> schemesList);
+        void SetupAppearances(winrt::Windows::Foundation::Collections::IObservableVector<Editor::ColorSchemeViewModel> schemesList);
 
         // bell style bits
         hstring BellStylePreview() const;
@@ -74,7 +74,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             return _profile.Icon().Resolved();
         }
-        Windows::UI::Xaml::Controls::IconElement IconPreview() const;
+        Microsoft::UI::Xaml::Controls::IconElement IconPreview() const;
         winrt::hstring LocalizedIcon() const;
         winrt::hstring IconAccessibleName() const;
         winrt::hstring IconPath() const { return _profile.Icon().Path(); }
@@ -113,16 +113,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // IInheritableViewModel
         bool HasSetting(const hstring& name);
         void ClearSetting(const hstring& name);
-        Windows::Foundation::IInspectable SettingOverrideSource(const hstring& name);
+        winrt::Windows::Foundation::IInspectable SettingOverrideSource(const hstring& name);
 
-        Windows::UI::Color TabColorPreview() const;
-        Windows::UI::Color TabThemeColorPreview() const;
+        winrt::Windows::UI::Color TabColorPreview() const;
+        winrt::Windows::UI::Color TabThemeColorPreview() const;
         hstring TabColorAccessibleName() const;
 
         til::typed_event<Editor::ProfileViewModel, Editor::DeleteProfileEventArgs> DeleteProfileRequested;
 
         VIEW_MODEL_OBSERVABLE_PROPERTY(ProfileSubPage, CurrentPage);
-        VIEW_MODEL_OBSERVABLE_PROPERTY(Windows::Foundation::Collections::IObservableVector<Editor::BellSoundViewModel>, CurrentBellSounds);
+        VIEW_MODEL_OBSERVABLE_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<Editor::BellSoundViewModel>, CurrentBellSounds);
 
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(_profile, Guid);
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(_profile, ConnectionType);
@@ -184,15 +184,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::hstring _lastBgImagePath;
         winrt::hstring _lastStartingDirectoryPath;
         Editor::AppearanceViewModel _defaultAppearanceViewModel;
-        Windows::UI::Core::CoreDispatcher _dispatcher;
+        winrt::Microsoft::UI::Dispatching::DispatcherQueue _dispatcher;
 
-        winrt::Windows::UI::Xaml::Thickness _parsedPadding;
+        winrt::Microsoft::UI::Xaml::Thickness _parsedPadding;
 
         void _InitializeCurrentBellSounds();
         void _PrepareModelForBellSoundModification();
         void _MarkDuplicateBellSoundDirectories();
-        static Windows::Foundation::Collections::IObservableVector<Editor::Font> _MonospaceFontList;
-        static Windows::Foundation::Collections::IObservableVector<Editor::Font> _FontList;
+        static winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> _MonospaceFontList;
+        static winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> _FontList;
 
         Model::CascadiaSettings _appSettings;
         Model::WindowSettings _windowSettings{ nullptr };

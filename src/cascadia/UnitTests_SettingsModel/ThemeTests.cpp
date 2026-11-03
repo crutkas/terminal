@@ -67,7 +67,7 @@ namespace SettingsModelUnitTests
         VERIFY_ARE_EQUAL(rgba(0xff, 0x88, 0x44, 0xff), theme->TabRow().UnfocusedBackground().Color());
 
         VERIFY_IS_NOT_NULL(theme->Window());
-        VERIFY_ARE_EQUAL(winrt::Windows::UI::Xaml::ElementTheme::Light, theme->Window().RequestedTheme());
+        VERIFY_ARE_EQUAL(winrt::Microsoft::UI::Xaml::ElementTheme::Light, theme->Window().RequestedTheme());
         VERIFY_ARE_EQUAL(true, theme->Window().UseMica());
     }
 
@@ -83,7 +83,7 @@ namespace SettingsModelUnitTests
         VERIFY_ARE_EQUAL(L"empty", theme->Name());
         VERIFY_IS_NULL(theme->TabRow());
         VERIFY_IS_NULL(theme->Window());
-        VERIFY_ARE_EQUAL(winrt::Windows::UI::Xaml::ElementTheme::Default, theme->RequestedTheme());
+        VERIFY_ARE_EQUAL(winrt::Microsoft::UI::Xaml::ElementTheme::Default, theme->RequestedTheme());
     }
 
     void ThemeTests::ParseNoWindowTheme()
@@ -108,7 +108,7 @@ namespace SettingsModelUnitTests
         VERIFY_ARE_EQUAL(rgb(0x11, 0x22, 0x33), theme->TabRow().Background().Color());
 
         VERIFY_IS_NULL(theme->Window());
-        VERIFY_ARE_EQUAL(winrt::Windows::UI::Xaml::ElementTheme::Default, theme->RequestedTheme());
+        VERIFY_ARE_EQUAL(winrt::Microsoft::UI::Xaml::ElementTheme::Default, theme->RequestedTheme());
     }
 
     void ThemeTests::ParseNullWindowTheme()
@@ -134,7 +134,7 @@ namespace SettingsModelUnitTests
         VERIFY_ARE_EQUAL(rgb(0x11, 0x22, 0x33), theme->TabRow().Background().Color());
 
         VERIFY_IS_NULL(theme->Window());
-        VERIFY_ARE_EQUAL(winrt::Windows::UI::Xaml::ElementTheme::Default, theme->RequestedTheme());
+        VERIFY_ARE_EQUAL(winrt::Microsoft::UI::Xaml::ElementTheme::Default, theme->RequestedTheme());
     }
 
     void ThemeTests::ParseThemeWithNullThemeColor()

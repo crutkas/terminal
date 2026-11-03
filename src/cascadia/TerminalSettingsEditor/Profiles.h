@@ -35,18 +35,18 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void SelectSourceProfile(const Editor::ProfileViewModel& profile);
         bool HasSelectedSourceProfile() const noexcept { return static_cast<bool>(_SelectedSourceProfile); }
         winrt::hstring SelectedSourceProfileLabel() const;
-        Windows::UI::Xaml::Controls::IconElement SelectedSourceProfileIcon() const;
+        Microsoft::UI::Xaml::Controls::IconElement SelectedSourceProfileIcon() const;
 
         // DON'T YOU DARE ADD A `WINRT_CALLBACK(PropertyChanged` TO A CLASS DERIVED FROM ViewModelHelper. Do this instead:
         using ViewModelHelper<ProfilesPageViewModel>::PropertyChanged;
 
-        WINRT_OBSERVABLE_PROPERTY(Windows::Foundation::Collections::IObservableVector<Editor::ProfileViewModel>, Profiles, _propertyChangedHandlers, nullptr);
+        WINRT_OBSERVABLE_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<Editor::ProfileViewModel>, Profiles, _propertyChangedHandlers, nullptr);
 
     public:
-        til::typed_event<Windows::Foundation::IInspectable, Windows::Foundation::IInspectable> OpenDefaultsRequested;
-        til::typed_event<Windows::Foundation::IInspectable, Windows::Foundation::IInspectable> OpenColorSchemesRequested;
-        til::typed_event<Windows::Foundation::IInspectable, winrt::guid> AddProfileRequested;
-        til::typed_event<Windows::Foundation::IInspectable, Editor::ProfileViewModel> OpenProfileRequested;
+        til::typed_event<winrt::Windows::Foundation::IInspectable, winrt::Windows::Foundation::IInspectable> OpenDefaultsRequested;
+        til::typed_event<winrt::Windows::Foundation::IInspectable, winrt::Windows::Foundation::IInspectable> OpenColorSchemesRequested;
+        til::typed_event<winrt::Windows::Foundation::IInspectable, winrt::guid> AddProfileRequested;
+        til::typed_event<winrt::Windows::Foundation::IInspectable, Editor::ProfileViewModel> OpenProfileRequested;
 
     private:
         Editor::ProfileViewModel _SelectedSourceProfile{ nullptr };
@@ -57,11 +57,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     public:
         Profiles();
 
-        void OnNavigatedTo(const winrt::Windows::UI::Xaml::Navigation::NavigationEventArgs& e);
+        void OnNavigatedTo(const winrt::Microsoft::UI::Xaml::Navigation::NavigationEventArgs& e);
 
         void AddProfile_Click(const Microsoft::UI::Xaml::Controls::SplitButton& sender, const Microsoft::UI::Xaml::Controls::SplitButtonClickEventArgs& args);
-        void AddProfileFlyout_Opening(const Windows::Foundation::IInspectable& sender, const Windows::Foundation::IInspectable& args);
-        void Profile_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& args);
+        void AddProfileFlyout_Opening(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Windows::Foundation::IInspectable& args);
+        void Profile_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
 
         til::property_changed_event PropertyChanged;
         WINRT_PROPERTY(Editor::ProfilesPageViewModel, ViewModel, nullptr);

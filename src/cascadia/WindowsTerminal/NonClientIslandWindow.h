@@ -26,7 +26,7 @@ public:
     // this is the same for all DPIs
     static constexpr const int topBorderVisibleHeight = 1;
 
-    NonClientIslandWindow(const winrt::Windows::UI::Xaml::ElementTheme& requestedTheme) noexcept;
+    NonClientIslandWindow(const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme) noexcept;
     ~NonClientIslandWindow();
 
     virtual void Close() override;
@@ -41,11 +41,11 @@ public:
     void Initialize() override;
 
     void OnAppInitialized() override;
-    void SetContent(winrt::Windows::UI::Xaml::UIElement content) override;
-    void SetTitlebarContent(winrt::Windows::UI::Xaml::UIElement content);
-    void OnApplicationThemeChanged(const winrt::Windows::UI::Xaml::ElementTheme& requestedTheme) override;
+    void SetContent(winrt::Microsoft::UI::Xaml::UIElement content) override;
+    void SetTitlebarContent(winrt::Microsoft::UI::Xaml::UIElement content);
+    void OnApplicationThemeChanged(const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme) override;
 
-    void SetTitlebarBackground(winrt::Windows::UI::Xaml::Media::Brush brush);
+    void SetTitlebarBackground(winrt::Microsoft::UI::Xaml::Media::Brush brush);
     void SetShowTabsFullscreen(const bool newShowTabsFullscreen) override;
 
     virtual void UseMica(const bool newValue, const double titlebarOpacity) override;
@@ -58,10 +58,10 @@ private:
     wil::unique_hbrush _backgroundBrush;
     til::color _backgroundBrushColor;
 
-    winrt::Windows::UI::Xaml::Controls::Border _dragBar{ nullptr };
+    winrt::Microsoft::UI::Xaml::Controls::Border _dragBar{ nullptr };
     wil::unique_hwnd _dragBarWindow;
 
-    winrt::Windows::UI::Xaml::ElementTheme _theme;
+    winrt::Microsoft::UI::Xaml::ElementTheme _theme;
 
     bool _useMica{ false };
     double _titlebarOpacity{ 1.0 };
@@ -84,7 +84,7 @@ private:
     [[nodiscard]] LRESULT _OnPaint() noexcept;
     [[nodiscard]] LRESULT _OnSetCursor(WPARAM wParam, LPARAM lParam) const noexcept;
     void _OnMaximizeChange() noexcept;
-    void _OnDragBarSizeChanged(winrt::Windows::Foundation::IInspectable sender, winrt::Windows::UI::Xaml::SizeChangedEventArgs eventArgs);
+    void _OnDragBarSizeChanged(winrt::Windows::Foundation::IInspectable sender, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs eventArgs);
 
     void _SetIsBorderless(const bool borderlessEnabled) override;
     void _SetIsFullscreen(const bool fullscreenEnabled) override;
@@ -97,8 +97,8 @@ private:
 
     struct Revokers
     {
-        winrt::Windows::UI::Xaml::Controls::Border::SizeChanged_revoker dragBarSizeChanged;
-        winrt::Windows::UI::Xaml::Controls::Grid::SizeChanged_revoker rootGridSizeChanged;
+        winrt::Microsoft::UI::Xaml::Controls::Border::SizeChanged_revoker dragBarSizeChanged;
+        winrt::Microsoft::UI::Xaml::Controls::Grid::SizeChanged_revoker rootGridSizeChanged;
         winrt::TerminalApp::TitlebarControl::Loaded_revoker titlebarLoaded;
     } _callbacks{};
 };

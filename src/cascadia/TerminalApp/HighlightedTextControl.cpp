@@ -2,7 +2,8 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
-#include "winrt/Windows.UI.Xaml.Interop.h"
+#include "winrt/Windows.UI.Xaml.Interop.h" // TypeName, xaml_typename
+#include "winrt/Microsoft.UI.Xaml.Interop.h" // WinUI 3 bindable interop
 #include "HighlightedTextControl.h"
 
 #include "HighlightedTextControl.g.cpp"
@@ -10,7 +11,7 @@
 using namespace winrt;
 using namespace winrt::TerminalApp;
 using namespace winrt::Windows::UI::Core;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Windows::System;
 using namespace winrt::Windows::UI::Text;
 using namespace winrt::Windows::Foundation;
@@ -49,13 +50,13 @@ namespace winrt::TerminalApp::implementation
 
             _TextBlockStyleProperty = DependencyProperty::Register(
                 L"TextBlockStyle",
-                xaml_typename<winrt::Windows::UI::Xaml::Style>(),
+                xaml_typename<winrt::Microsoft::UI::Xaml::Style>(),
                 xaml_typename<winrt::TerminalApp::HighlightedTextControl>(),
                 PropertyMetadata{ nullptr });
 
             _HighlightedRunStyleProperty = DependencyProperty::Register(
                 L"HighlightedRunStyle",
-                xaml_typename<winrt::Windows::UI::Xaml::Style>(),
+                xaml_typename<winrt::Microsoft::UI::Xaml::Style>(),
                 xaml_typename<winrt::TerminalApp::HighlightedTextControl>(),
                 PropertyMetadata(nullptr, HighlightedTextControl::_onPropertyChanged));
 
@@ -77,19 +78,19 @@ namespace winrt::TerminalApp::implementation
         _updateTextAndStyle();
     }
 
-    static void _applyStyleToObject(const winrt::Windows::UI::Xaml::Style& style, const winrt::Windows::UI::Xaml::DependencyObject& object)
+    static void _applyStyleToObject(const winrt::Microsoft::UI::Xaml::Style& style, const winrt::Microsoft::UI::Xaml::DependencyObject& object)
     {
         if (!style)
         {
             return;
         }
 
-        static const auto fontWeightProperty{ winrt::Windows::UI::Xaml::Documents::TextElement::FontWeightProperty() };
+        static const auto fontWeightProperty{ winrt::Microsoft::UI::Xaml::Documents::TextElement::FontWeightProperty() };
 
         const auto setters{ style.Setters() };
         for (auto&& setterBase : setters)
         {
-            const auto setter = setterBase.as<winrt::Windows::UI::Xaml::Setter>();
+            const auto setter = setterBase.as<winrt::Microsoft::UI::Xaml::Setter>();
             const auto property = setter.Property();
             auto value = setter.Value();
 
@@ -109,7 +110,7 @@ namespace winrt::TerminalApp::implementation
 
     void HighlightedTextControl::_updateTextAndStyle()
     {
-        const auto textBlock = GetTemplateChild(L"TextView").try_as<winrt::Windows::UI::Xaml::Controls::TextBlock>();
+        const auto textBlock = GetTemplateChild(L"TextView").try_as<winrt::Microsoft::UI::Xaml::Controls::TextBlock>();
         if (!textBlock)
         {
             return;

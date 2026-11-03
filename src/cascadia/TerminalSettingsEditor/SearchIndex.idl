@@ -9,6 +9,6 @@ namespace Microsoft.Terminal.Settings.Editor
     {
         String Label { get; };
         String SecondaryLabel { get; };
-        Windows.UI.Xaml.Controls.IconElement Icon { get; };
+        Microsoft.UI.Xaml.Controls.IconElement Icon { get; };
     }
 }

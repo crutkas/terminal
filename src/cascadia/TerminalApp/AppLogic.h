@@ -32,6 +32,8 @@ namespace winrt::TerminalApp::implementation
 
         AppLogic();
 
+        static void StartSettingsPrefetch();
+
         void Create();
         bool IsRunningElevated() const noexcept;
         bool CanDragDrop() const noexcept;
@@ -41,7 +43,7 @@ namespace winrt::TerminalApp::implementation
 
         Microsoft::Terminal::Settings::Model::CascadiaSettings Settings() const noexcept;
 
-        Windows::Foundation::Collections::IMapView<Microsoft::Terminal::Control::KeyChord, Microsoft::Terminal::Settings::Model::Command> GlobalHotkeys();
+        winrt::Windows::Foundation::Collections::IMapView<Microsoft::Terminal::Control::KeyChord, Microsoft::Terminal::Settings::Model::Command> GlobalHotkeys();
 
         TerminalApp::TerminalWindow CreateNewWindow(const winrt::hstring& windowName);
 

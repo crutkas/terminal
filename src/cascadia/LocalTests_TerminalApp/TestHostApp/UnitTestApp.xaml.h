@@ -19,7 +19,7 @@ namespace TestHostApp
     ref class App sealed
     {
     protected:
-        virtual void OnLaunched(Windows::ApplicationModel::Activation::LaunchActivatedEventArgs ^ e) override;
+        virtual void OnLaunched(winrt::Windows::ApplicationModel::Activation::LaunchActivatedEventArgs ^ e) override;
 
         internal :
             App();

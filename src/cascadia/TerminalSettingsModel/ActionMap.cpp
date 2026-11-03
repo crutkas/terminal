@@ -65,7 +65,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         return GetNameForAction(action, GetLibraryResourceLoader().ResourceContext());
     }
 
-    winrt::hstring ActionArgFactory::GetNameForAction(Model::ShortcutAction action, Windows::ApplicationModel::Resources::Core::ResourceContext context)
+    winrt::hstring ActionArgFactory::GetNameForAction(Model::ShortcutAction action, winrt::Windows::ApplicationModel::Resources::Core::ResourceContext context)
     {
         // Use a magic static to initialize this map, because we won't be able
         // to load the resources at _init_, only at runtime.

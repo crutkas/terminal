@@ -4,6 +4,8 @@
     <ProjectGuid>{CA5CAD1A-9A12-429C-B551-8562EC954746}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>
     <RootNamespace>TerminalApp</RootNamespace>
+    <!-- WinAppSDK MRT Core PRI tooling defaults to TargetName; keep the historical resource subtree name. -->
+    <PriInitialPath>$(RootNamespace)</PriInitialPath>
     <ProjectName>TerminalAppLib</ProjectName>
     <TargetName>TerminalAppLib</TargetName>
     <ConfigurationType>StaticLibrary</ConfigurationType>

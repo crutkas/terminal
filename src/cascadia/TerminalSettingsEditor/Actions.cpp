@@ -8,24 +8,24 @@
 #include "../TerminalSettingsModel/AllShortcutActions.h"
 
 using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
     // Depth-first search of the visual tree under 'root' for the first ItemsControl. Used to
     // locate a command row's nested key chord list so we can resolve a specific chord's row.
-    static Controls::ItemsControl _findChildItemsControl(const Windows::UI::Xaml::DependencyObject& root)
+    static Controls::ItemsControl _findChildItemsControl(const Microsoft::UI::Xaml::DependencyObject& root)
     {
         if (!root)
         {
             return nullptr;
         }
-        const auto count = Windows::UI::Xaml::Media::VisualTreeHelper::GetChildrenCount(root);
+        const auto count = Microsoft::UI::Xaml::Media::VisualTreeHelper::GetChildrenCount(root);
         for (int32_t i = 0; i < count; ++i)
         {
-            const auto child = Windows::UI::Xaml::Media::VisualTreeHelper::GetChild(root, i);
+            const auto child = Microsoft::UI::Xaml::Media::VisualTreeHelper::GetChild(root, i);
             if (const auto itemsControl = child.try_as<Controls::ItemsControl>())
             {
                 return itemsControl;

@@ -52,7 +52,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // WinRT object representing a single filtered search result
     struct FilteredSearchResult : FilteredSearchResultT<FilteredSearchResult>
     {
-        FilteredSearchResult(std::shared_ptr<const IndexData> indexData, const LocalizedIndexEntry* entry, const Windows::Foundation::IInspectable& navigationArgOverride = nullptr, const std::optional<hstring>& label = std::nullopt, const hstring secondaryLabel = {}) :
+        FilteredSearchResult(std::shared_ptr<const IndexData> indexData, const LocalizedIndexEntry* entry, const winrt::Windows::Foundation::IInspectable& navigationArgOverride = nullptr, const std::optional<hstring>& label = std::nullopt, const hstring secondaryLabel = {}) :
             _indexData{ std::move(indexData) },
             _SearchIndexEntry{ entry },
             _NavigationArgOverride{ navigationArgOverride },
@@ -60,7 +60,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             _secondaryLabel{ secondaryLabel } {}
 
         static Editor::FilteredSearchResult CreateNoResultsItem(const winrt::hstring& query);
-        static Editor::FilteredSearchResult CreateRuntimeObjectItem(std::shared_ptr<const IndexData> indexData, const LocalizedIndexEntry* searchIndexEntry, const Windows::Foundation::IInspectable& runtimeObj);
+        static Editor::FilteredSearchResult CreateRuntimeObjectItem(std::shared_ptr<const IndexData> indexData, const LocalizedIndexEntry* searchIndexEntry, const winrt::Windows::Foundation::IInspectable& runtimeObj);
 
         hstring ToString() { return AccessibleName(); }
         winrt::hstring AccessibleName() const;
@@ -68,8 +68,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::hstring SecondaryLabel() const { return _secondaryLabel; };
         bool IsNoResultsPlaceholder() const;
         const LocalizedIndexEntry& SearchIndexEntry() const noexcept { return *_SearchIndexEntry; }
-        Windows::Foundation::IInspectable NavigationArg() const;
-        Windows::UI::Xaml::Controls::IconElement Icon() const;
+        winrt::Windows::Foundation::IInspectable NavigationArg() const;
+        Microsoft::UI::Xaml::Controls::IconElement Icon() const;
 
     private:
         // Prevent the IndexData (and the LocalizedIndexEntry objects within)
@@ -77,7 +77,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const std::shared_ptr<const IndexData> _indexData;
         const std::optional<winrt::hstring> _overrideLabel{ std::nullopt };
         const winrt::hstring _secondaryLabel{};
-        const Windows::Foundation::IInspectable _NavigationArgOverride{ nullptr };
+        const winrt::Windows::Foundation::IInspectable _NavigationArgOverride{ nullptr };
         const LocalizedIndexEntry* _SearchIndexEntry{ nullptr };
     };
 
@@ -99,12 +99,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         SearchIndex& operator=(SearchIndex&&) = delete;
 
         void Reset();
-        Windows::Foundation::IAsyncOperation<Windows::Foundation::Collections::IObservableVector<Windows::Foundation::IInspectable>> SearchAsync(const winrt::hstring& query,
-                                                                                                                                                 const Windows::Foundation::Collections::IVectorView<Editor::ProfileViewModel> profileVMs,
-                                                                                                                                                 const Windows::Foundation::Collections::IVectorView<Editor::FolderEntryViewModel> ntmFolderVMs,
-                                                                                                                                                 const Windows::Foundation::Collections::IVectorView<Editor::ColorSchemeViewModel> colorSchemeVMs,
-                                                                                                                                                 const Windows::Foundation::Collections::IVectorView<Editor::ExtensionPackageViewModel> extensionPkgVMs,
-                                                                                                                                                 const Windows::Foundation::Collections::IVectorView<Editor::CommandViewModel> commandVMs);
+        winrt::Windows::Foundation::IAsyncOperation<winrt::Windows::Foundation::Collections::IObservableVector<winrt::Windows::Foundation::IInspectable>> SearchAsync(const winrt::hstring& query,
+                                                                                                                                                 const winrt::Windows::Foundation::Collections::IVectorView<Editor::ProfileViewModel> profileVMs,
+                                                                                                                                                 const winrt::Windows::Foundation::Collections::IVectorView<Editor::FolderEntryViewModel> ntmFolderVMs,
+                                                                                                                                                 const winrt::Windows::Foundation::Collections::IVectorView<Editor::ColorSchemeViewModel> colorSchemeVMs,
+                                                                                                                                                 const winrt::Windows::Foundation::Collections::IVectorView<Editor::ExtensionPackageViewModel> extensionPkgVMs,
+                                                                                                                                                 const winrt::Windows::Foundation::Collections::IVectorView<Editor::CommandViewModel> commandVMs);
 
     private:
         SearchIndex() = default;

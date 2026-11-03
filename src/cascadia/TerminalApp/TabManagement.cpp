@@ -25,8 +25,8 @@
 
 using namespace winrt;
 using namespace winrt::Windows::Foundation::Collections;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::System;
 using namespace winrt::Windows::ApplicationModel::DataTransfer;
@@ -44,8 +44,8 @@ using namespace ::Microsoft::Console;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
+    namespace WUX = Microsoft::UI::Xaml;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
 }
 
 namespace winrt::TerminalApp::implementation
@@ -353,7 +353,7 @@ namespace winrt::TerminalApp::implementation
 
                     // GH#20188: yield before the dialog so that the Enter from the Command Palette doesn't leak into the terminal.
                     // Low priority, so the Command Palette's close paints first.
-                    co_await wil::resume_foreground(Dispatcher(), CoreDispatcherPriority::Low);
+                    co_await wil::resume_foreground(DispatcherQueue(), winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low);
                     path = co_await SaveFilePicker(*_hostingHwnd, [filename = std::move(filename)](auto&& dialog) {
                         THROW_IF_FAILED(dialog->SetClientGuid(clientGuidExportFile));
                         try
@@ -566,7 +566,7 @@ namespace winrt::TerminalApp::implementation
 
     // Method Description:
     // - Sets focus to the tab to the right or left the currently selected tab.
-    void TerminalPage::_SelectNextTab(const bool bMoveRight, const Windows::Foundation::IReference<Microsoft::Terminal::Settings::Model::TabSwitcherMode>& customTabSwitcherMode)
+    void TerminalPage::_SelectNextTab(const bool bMoveRight, const winrt::Windows::Foundation::IReference<Microsoft::Terminal::Settings::Model::TabSwitcherMode>& customTabSwitcherMode)
     {
         const auto index{ _GetFocusedTabIndex().value_or(0) };
         const auto tabSwitchMode = customTabSwitcherMode ? customTabSwitcherMode.Value() : _currentWindowSettings().TabSwitcherMode();
@@ -731,9 +731,9 @@ namespace winrt::TerminalApp::implementation
         //          sometimes set focus to an incorrect tab after removing some tabs
         auto weakThis{ get_weak() };
 
-        if (!_tabView.Dispatcher().HasThreadAccess())
+        if (!_tabView.DispatcherQueue().HasThreadAccess())
         {
-            co_await winrt::resume_foreground(_tabView.Dispatcher());
+            co_await wil::resume_foreground(_tabView.DispatcherQueue());
         }
 
         if (auto page{ weakThis.get() })
@@ -994,16 +994,16 @@ namespace winrt::TerminalApp::implementation
     // Arguments:
     // - sender: the control that originated this event
     // - eventArgs: the event's constituent arguments
-    void TerminalPage::_OnTabItemsChanged(const IInspectable& /*sender*/, const Windows::Foundation::Collections::IVectorChangedEventArgs& eventArgs)
+    void TerminalPage::_OnTabItemsChanged(const IInspectable& /*sender*/, const winrt::Windows::Foundation::Collections::IVectorChangedEventArgs& eventArgs)
     {
         if (_rearranging)
         {
-            if (eventArgs.CollectionChange() == Windows::Foundation::Collections::CollectionChange::ItemRemoved)
+            if (eventArgs.CollectionChange() == winrt::Windows::Foundation::Collections::CollectionChange::ItemRemoved)
             {
                 _rearrangeFrom = eventArgs.Index();
             }
 
-            if (eventArgs.CollectionChange() == Windows::Foundation::Collections::CollectionChange::ItemInserted)
+            if (eventArgs.CollectionChange() == winrt::Windows::Foundation::Collections::CollectionChange::ItemInserted)
             {
                 _rearrangeTo = eventArgs.Index();
             }
@@ -1016,7 +1016,7 @@ namespace winrt::TerminalApp::implementation
         _UpdateTabView();
     }
 
-    void TerminalPage::_OnTabPointerPressed(const IInspectable& sender, const Windows::UI::Xaml::Input::PointerRoutedEventArgs& e)
+    void TerminalPage::_OnTabPointerPressed(const IInspectable& sender, const Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e)
     {
         if (!_tabItemMiddleClickHookEnabled || !e.GetCurrentPoint(nullptr).Properties().IsMiddleButtonPressed())
         {
@@ -1066,7 +1066,7 @@ namespace winrt::TerminalApp::implementation
         // `TabViewItem` that still contains a `Tab` which has actually already been removed.
         // First we must yield once, to flush out whatever TabView is currently doing.
         const auto weak = get_weak();
-        co_await wil::resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
         const auto strong = weak.get();
         if (!strong)
         {
@@ -1393,7 +1393,7 @@ namespace winrt::TerminalApp::implementation
             {
                 // The toast Activated callback runs on a background thread.
                 // Marshal to the UI thread for tab focus and window summon.
-                page->Dispatcher().RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::Normal, [weakPage{ page->get_weak() }, weakTab, weakContent]() {
+                page->DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Normal, [weakPage{ page->get_weak() }, weakTab, weakContent]() {
                     if (const auto p{ weakPage.get() })
                     {
                         if (const auto t{ weakTab.get() })

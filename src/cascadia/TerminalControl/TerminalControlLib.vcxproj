@@ -5,6 +5,8 @@
     <Keyword>Win32Proj</Keyword>
     <ProjectName>Microsoft.Terminal.Control.Lib</ProjectName>
     <RootNamespace>Microsoft.Terminal.Control</RootNamespace>
+    <!-- WinAppSDK MRT Core PRI tooling defaults to TargetName; keep the historical resource subtree name. -->
+    <PriInitialPath>$(RootNamespace)</PriInitialPath>
     <TargetName>Microsoft.Terminal.ControlLib</TargetName>
     <ConfigurationType>StaticLibrary</ConfigurationType>
     <SubSystem>Console</SubSystem>

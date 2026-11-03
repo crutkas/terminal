@@ -7,16 +7,16 @@
 #include "LibraryResources.h"
 #include "../TerminalSettingsModel/AllShortcutActions.h"
 
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace winrt::Windows::Foundation::Collections;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
     // Depth-first search of the visual tree under 'root' for the first TextBox (the AutoSuggestBox's
     // inner editable TextBox), so we can select its text on focus.
-    static Controls::TextBox _findChildTextBox(const Windows::UI::Xaml::DependencyObject& root)
+    static Controls::TextBox _findChildTextBox(const Microsoft::UI::Xaml::DependencyObject& root)
     {
         if (!root)
         {
@@ -26,10 +26,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             return textBox;
         }
-        const auto count = Windows::UI::Xaml::Media::VisualTreeHelper::GetChildrenCount(root);
+        const auto count = Microsoft::UI::Xaml::Media::VisualTreeHelper::GetChildrenCount(root);
         for (int32_t i = 0; i < count; ++i)
         {
-            const auto child = Windows::UI::Xaml::Media::VisualTreeHelper::GetChild(root, i);
+            const auto child = Microsoft::UI::Xaml::Media::VisualTreeHelper::GetChild(root, i);
             if (const auto found = _findChildTextBox(child))
             {
                 return found;
@@ -56,7 +56,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         if (const auto& element{ sender.try_as<DependencyObject>() })
         {
-            Automation::AutomationProperties::SetName(element, RS_(L"Actions_Browse/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"));
+            Automation::AutomationProperties::SetName(element, RS_(L"Actions_Browse/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
         }
     }
 
@@ -140,11 +140,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void EditAction::ShortcutActionBox_GettingFocus(const IInspectable& /*sender*/, const Windows::UI::Xaml::Input::GettingFocusEventArgs& args)
+    void EditAction::ShortcutActionBox_GettingFocus(const IInspectable& /*sender*/, const Microsoft::UI::Xaml::Input::GettingFocusEventArgs& args)
     {
         // Open on Tab, but not on page entry.
         // FocusState is unreliable, so use InputDevice: "Keyboard" means we tabbed to focus.
-        _openSuggestionsOnFocus = args.InputDevice() == Windows::UI::Xaml::Input::FocusInputDeviceKind::Keyboard && !_isPageEntryFocus;
+        _openSuggestionsOnFocus = args.InputDevice() == Microsoft::UI::Xaml::Input::FocusInputDeviceKind::Keyboard && !_isPageEntryFocus;
     }
 
     void EditAction::ShortcutActionBox_GotFocus(const IInspectable& sender, const RoutedEventArgs&)
@@ -174,7 +174,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         // Select all current text so the user can immediately overwrite it. AutoSuggestBox has no
         // SelectAll, so use the inner TextBox.
-        if (const auto textBox = _findChildTextBox(box.as<Windows::UI::Xaml::DependencyObject>()))
+        if (const auto textBox = _findChildTextBox(box.as<Microsoft::UI::Xaml::DependencyObject>()))
         {
             textBox.SelectAll();
         }

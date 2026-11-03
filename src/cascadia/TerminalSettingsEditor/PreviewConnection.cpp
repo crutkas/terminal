@@ -35,7 +35,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         TerminalOutput.raise(winrt_wstring_to_array_view(text));
     }
 
-    void PreviewConnection::Initialize(const Windows::Foundation::Collections::ValueSet& /*settings*/) noexcept
+    void PreviewConnection::Initialize(const winrt::Windows::Foundation::Collections::ValueSet& /*settings*/) noexcept
     {
     }
 

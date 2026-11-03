@@ -44,9 +44,9 @@ using namespace winrt::Windows::System;
 using namespace winrt::Windows::UI;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::UI::Text;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Media;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Media;
 using namespace ::TerminalApp;
 using namespace ::Microsoft::Console;
 using namespace ::Microsoft::Terminal::Core;
@@ -57,9 +57,9 @@ using namespace std::chrono_literals;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
-    using VirtualKeyModifiers = Windows::System::VirtualKeyModifiers;
+    namespace WUX = Microsoft::UI::Xaml;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
+    using VirtualKeyModifiers = winrt::Windows::System::VirtualKeyModifiers;
 }
 
 namespace clipboard
@@ -270,7 +270,7 @@ namespace winrt::TerminalApp::implementation
     // INVARIANT: This needs to be called on OUR UI thread!
     void TerminalPage::SetSettings(CascadiaSettings settings, bool needRefreshUI)
     {
-        assert(Dispatcher().HasThreadAccess());
+        assert(DispatcherQueue().HasThreadAccess());
         if (_settings == nullptr)
         {
             // Create this only on the first time we load the settings.
@@ -391,7 +391,7 @@ namespace winrt::TerminalApp::implementation
             // looking up the correct ThemeResource from and App dictionary is a
             // capital-H Hard problem.
             const auto transparent = Media::SolidColorBrush();
-            transparent.Color(Windows::UI::Colors::Transparent());
+            transparent.Color(winrt::Windows::UI::Colors::Transparent());
             _tabRow.Background(transparent);
         }
         _updateThemeColors();
@@ -489,7 +489,7 @@ namespace winrt::TerminalApp::implementation
             });
     }
 
-    Windows::UI::Xaml::Automation::Peers::AutomationPeer TerminalPage::OnCreateAutomationPeer()
+    Microsoft::UI::Xaml::Automation::Peers::AutomationPeer TerminalPage::OnCreateAutomationPeer()
     {
         return Automation::Peers::FrameworkElementAutomationPeer(*this);
     }
@@ -605,7 +605,7 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    safe_void_coroutine TerminalPage::_NewTerminalByDrop(const Windows::Foundation::IInspectable&, winrt::Windows::UI::Xaml::DragEventArgs e)
+    safe_void_coroutine TerminalPage::_NewTerminalByDrop(const winrt::Windows::Foundation::IInspectable&, winrt::Microsoft::UI::Xaml::DragEventArgs e)
     try
     {
         const auto data = e.DataView();
@@ -687,6 +687,7 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     void TerminalPage::_OnFirstLayout(const IInspectable& /*sender*/, const IInspectable& /*eventArgs*/)
     {
+        WT_STARTUP_MARK("pageFirstLayout");
         // Only let this succeed once.
         _layoutUpdatedRevoker.revoke();
 
@@ -771,7 +772,7 @@ namespace winrt::TerminalApp::implementation
         {
             if (suspend)
             {
-                co_await wil::resume_foreground(Dispatcher(), CoreDispatcherPriority::Low);
+                co_await wil::resume_foreground(DispatcherQueue(), winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low);
             }
 
             _actionDispatch->DoAction(actions[i]);
@@ -797,7 +798,7 @@ namespace winrt::TerminalApp::implementation
         // This is the exact same logic as in ProcessStartupActions.
         if (_tabs.Size() > 0)
         {
-            co_await wil::resume_foreground(Dispatcher(), CoreDispatcherPriority::Low);
+            co_await wil::resume_foreground(DispatcherQueue(), winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low);
         }
 
         NewTerminalArgs newTerminalArgs;
@@ -864,7 +865,7 @@ namespace winrt::TerminalApp::implementation
             // To mitigate this, we're gonna wait for the UI thread to finish
             // everything it's gotta do for the initial init, and _then_ fire
             // our Initialized event. By waiting for everything else to finish
-            // (CoreDispatcherPriority::Low), we let all the tabs and panes
+            // (winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low), we let all the tabs and panes
             // actually get created. In the window layer, we're gonna cloak the
             // window till this event is fired, so we don't actually see this
             // frame until we're actually all ready to go.
@@ -877,9 +878,10 @@ namespace winrt::TerminalApp::implementation
             // initialization is finished. However, there are still a few frames
             // after the frame is displayed before the XAML content first draws,
             // so that didn't actually resolve any issues.
-            Dispatcher().RunAsync(CoreDispatcherPriority::Low, [weak = get_weak()]() {
+            DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Normal, [weak = get_weak()]() {
                 if (auto self{ weak.get() })
                 {
+                    WT_STARTUP_MARK("pageInitializedRaise");
                     self->Initialized.raise(*self, nullptr);
                 }
             });
@@ -1451,22 +1453,21 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_OpenNewTerminalViaDropdown(const NewTerminalArgs newTerminalArgs)
     {
         // if alt is pressed, open a pane
-        const auto window = CoreWindow::GetForCurrentThread();
-        const auto rAltState = window.GetKeyState(VirtualKey::RightMenu);
-        const auto lAltState = window.GetKeyState(VirtualKey::LeftMenu);
+        const auto rAltState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightMenu);
+        const auto lAltState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftMenu);
         const auto altPressed = WI_IsFlagSet(lAltState, CoreVirtualKeyStates::Down) ||
                                 WI_IsFlagSet(rAltState, CoreVirtualKeyStates::Down);
 
-        const auto shiftState{ window.GetKeyState(VirtualKey::Shift) };
-        const auto rShiftState = window.GetKeyState(VirtualKey::RightShift);
-        const auto lShiftState = window.GetKeyState(VirtualKey::LeftShift);
+        const auto shiftState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Shift) };
+        const auto rShiftState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightShift);
+        const auto lShiftState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftShift);
         const auto shiftPressed{ WI_IsFlagSet(shiftState, CoreVirtualKeyStates::Down) ||
                                  WI_IsFlagSet(lShiftState, CoreVirtualKeyStates::Down) ||
                                  WI_IsFlagSet(rShiftState, CoreVirtualKeyStates::Down) };
 
-        const auto ctrlState{ window.GetKeyState(VirtualKey::Control) };
-        const auto rCtrlState = window.GetKeyState(VirtualKey::RightControl);
-        const auto lCtrlState = window.GetKeyState(VirtualKey::LeftControl);
+        const auto ctrlState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Control) };
+        const auto rCtrlState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightControl);
+        const auto lCtrlState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftControl);
         const auto ctrlPressed{ WI_IsFlagSet(ctrlState, CoreVirtualKeyStates::Down) ||
                                 WI_IsFlagSet(rCtrlState, CoreVirtualKeyStates::Down) ||
                                 WI_IsFlagSet(lCtrlState, CoreVirtualKeyStates::Down) };
@@ -1575,7 +1576,7 @@ namespace winrt::TerminalApp::implementation
         TerminalConnection::ITerminalConnection connection{ nullptr };
 
         auto connectionType = profile.ConnectionType();
-        Windows::Foundation::Collections::ValueSet valueSet;
+        winrt::Windows::Foundation::Collections::ValueSet valueSet;
 
         if (connectionType == TerminalConnection::AzureConnection::ConnectionType() &&
             TerminalConnection::AzureConnection::IsAzureConnectionAvailable())
@@ -1628,22 +1629,22 @@ namespace winrt::TerminalApp::implementation
 
             if (inheritCursor)
             {
-                valueSet.Insert(L"inheritCursor", Windows::Foundation::PropertyValue::CreateBoolean(true));
+                valueSet.Insert(L"inheritCursor", winrt::Windows::Foundation::PropertyValue::CreateBoolean(true));
             }
         }
 
         if (!textMeasurement.empty())
         {
-            valueSet.Insert(L"textMeasurement", Windows::Foundation::PropertyValue::CreateString(textMeasurement));
+            valueSet.Insert(L"textMeasurement", winrt::Windows::Foundation::PropertyValue::CreateString(textMeasurement));
         }
         if (ambiguousIsWide)
         {
-            valueSet.Insert(L"ambiguousIsWide", Windows::Foundation::PropertyValue::CreateBoolean(true));
+            valueSet.Insert(L"ambiguousIsWide", winrt::Windows::Foundation::PropertyValue::CreateBoolean(true));
         }
 
         if (const auto id = settings.SessionId(); id != winrt::guid{})
         {
-            valueSet.Insert(L"sessionId", Windows::Foundation::PropertyValue::CreateGuid(id));
+            valueSet.Insert(L"sessionId", winrt::Windows::Foundation::PropertyValue::CreateGuid(id));
         }
 
         connection.Initialize(valueSet);
@@ -1713,18 +1714,17 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_SettingsButtonOnClick(const IInspectable&,
                                               const RoutedEventArgs&)
     {
-        const auto window = CoreWindow::GetForCurrentThread();
 
         // check alt state
-        const auto rAltState{ window.GetKeyState(VirtualKey::RightMenu) };
-        const auto lAltState{ window.GetKeyState(VirtualKey::LeftMenu) };
+        const auto rAltState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightMenu) };
+        const auto lAltState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftMenu) };
         const auto altPressed{ WI_IsFlagSet(lAltState, CoreVirtualKeyStates::Down) ||
                                WI_IsFlagSet(rAltState, CoreVirtualKeyStates::Down) };
 
         // check shift state
-        const auto shiftState{ window.GetKeyState(VirtualKey::Shift) };
-        const auto lShiftState{ window.GetKeyState(VirtualKey::LeftShift) };
-        const auto rShiftState{ window.GetKeyState(VirtualKey::RightShift) };
+        const auto shiftState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Shift) };
+        const auto lShiftState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftShift) };
+        const auto rShiftState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightShift) };
         const auto shiftPressed{ WI_IsFlagSet(shiftState, CoreVirtualKeyStates::Down) ||
                                  WI_IsFlagSet(lShiftState, CoreVirtualKeyStates::Down) ||
                                  WI_IsFlagSet(rShiftState, CoreVirtualKeyStates::Down) };
@@ -1818,7 +1818,7 @@ namespace winrt::TerminalApp::implementation
     // - e: the KeyRoutedEventArgs containing info about the keystroke.
     // Return Value:
     // - <none>
-    void TerminalPage::_KeyDownHandler(const Windows::Foundation::IInspectable& /*sender*/, const Windows::UI::Xaml::Input::KeyRoutedEventArgs& e)
+    void TerminalPage::_KeyDownHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/, const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
     {
         const auto keyStatus = e.KeyStatus();
         const auto vkey = gsl::narrow_cast<WORD>(e.OriginalKey());
@@ -1927,7 +1927,6 @@ namespace winrt::TerminalApp::implementation
     // - The Microsoft::Terminal::Core::ControlKeyStates representing the modifier key states.
     ControlKeyStates TerminalPage::_GetPressedModifierKeys() noexcept
     {
-        const auto window = CoreWindow::GetForCurrentThread();
         // DONT USE
         //      != CoreVirtualKeyStates::None
         // OR
@@ -1956,7 +1955,7 @@ namespace winrt::TerminalApp::implementation
 
         for (const auto& mod : modifiers)
         {
-            const auto state = window.GetKeyState(mod.vkey);
+            const auto state = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(mod.vkey);
             const auto isDown = WI_IsFlagSet(state, CoreVirtualKeyStates::Down);
 
             if (isDown)
@@ -2548,7 +2547,7 @@ namespace winrt::TerminalApp::implementation
     // Arguments:
     // - scrollDirection: ScrollUp will move the viewport up, ScrollDown will move the viewport down
     // - rowsToScroll: a number of lines to move the viewport. If not provided we will use a system default.
-    void TerminalPage::_Scroll(ScrollDirection scrollDirection, const Windows::Foundation::IReference<uint32_t>& rowsToScroll)
+    void TerminalPage::_Scroll(ScrollDirection scrollDirection, const winrt::Windows::Foundation::IReference<uint32_t>& rowsToScroll)
     {
         if (const auto tabImpl{ _GetFocusedTabImpl() })
         {
@@ -2788,7 +2787,7 @@ namespace winrt::TerminalApp::implementation
     // for it. The Title change will be propagated upwards through the tab's
     // PropertyChanged event handler.
     void TerminalPage::_activePaneChanged(winrt::TerminalApp::Tab sender,
-                                          Windows::Foundation::IInspectable /*args*/)
+                                          winrt::Windows::Foundation::IInspectable /*args*/)
     {
         if (const auto tab{ _GetTabImpl(sender) })
         {
@@ -3081,10 +3080,10 @@ namespace winrt::TerminalApp::implementation
         if (keyChord.Vkey() != VK_OEM_COMMA)
         {
             // use the XAML shortcut to give us the automatic capabilities
-            auto menuShortcut = Windows::UI::Xaml::Input::KeyboardAccelerator{};
+            auto menuShortcut = Microsoft::UI::Xaml::Input::KeyboardAccelerator{};
 
             // TODO: Modify this when https://github.com/microsoft/terminal/issues/877 is resolved
-            menuShortcut.Key(static_cast<Windows::System::VirtualKey>(keyChord.Vkey()));
+            menuShortcut.Key(static_cast<winrt::Windows::System::VirtualKey>(keyChord.Vkey()));
 
             // add the modifiers to the shortcut
             menuShortcut.Modifiers(keyChord.Modifiers());
@@ -3140,7 +3139,7 @@ namespace winrt::TerminalApp::implementation
         // The old Win32 clipboard API as used below is somewhere in the order of 300-1000x faster than
         // the WinRT one on average, depending on CPU load. Don't use the WinRT clipboard API if you can.
         const auto weakThis = get_weak();
-        const auto dispatcher = Dispatcher();
+        const auto dispatcher = DispatcherQueue();
         const auto windowSettings = _currentWindowSettings();
         const auto bracketedPaste = eventArgs.BracketedPasteEnabled();
         const auto sourceId = sender.try_as<IContentHandle>().Id();
@@ -3484,7 +3483,7 @@ namespace winrt::TerminalApp::implementation
                                                                   const Microsoft::Terminal::Control::NoticeEventArgs eventArgs)
     {
         auto weakThis = get_weak();
-        co_await wil::resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
         if (auto page = weakThis.get())
         {
             auto message = eventArgs.Message();
@@ -3554,7 +3553,7 @@ namespace winrt::TerminalApp::implementation
     safe_void_coroutine TerminalPage::_SetTaskbarProgressHandler(const IInspectable /*sender*/, const IInspectable /*eventArgs*/)
     {
         const auto weak = get_weak();
-        co_await wil::resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
         if (const auto strong = weak.get())
         {
             SetTaskbarProgress.raise(*this, nullptr);
@@ -3571,7 +3570,7 @@ namespace winrt::TerminalApp::implementation
         ShowWindowChanged.raise(*this, args);
     }
 
-    Windows::Foundation::IAsyncOperation<IVectorView<MatchResult>> TerminalPage::_FindPackageAsync(hstring query)
+    winrt::Windows::Foundation::IAsyncOperation<IVectorView<MatchResult>> TerminalPage::_FindPackageAsync(hstring query)
     {
         const PackageManager packageManager = WindowsPackageManagerFactory::CreatePackageManager();
         PackageCatalogReference catalogRef{
@@ -3609,7 +3608,7 @@ namespace winrt::TerminalApp::implementation
         co_return pkgList;
     }
 
-    Windows::Foundation::IAsyncAction TerminalPage::_SearchMissingCommandHandler(const IInspectable /*sender*/, const Microsoft::Terminal::Control::SearchMissingCommandEventArgs args)
+    winrt::Windows::Foundation::IAsyncAction TerminalPage::_SearchMissingCommandHandler(const IInspectable /*sender*/, const Microsoft::Terminal::Control::SearchMissingCommandEventArgs args)
     {
         if (!Feature_QuickFix::IsEnabled())
         {
@@ -3617,7 +3616,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         const auto weak = get_weak();
-        const auto dispatcher = Dispatcher();
+        const auto dispatcher = DispatcherQueue();
 
         // All of the code until resume_foreground is static and
         // doesn't touch `this`, so we don't need weak/strong_ref.
@@ -3690,7 +3689,7 @@ namespace winrt::TerminalApp::implementation
         // and immediately deadlock. *Tada* 5s app freeze.
         //
         // Solution: Just do it on the UI thread. Just like conhost.
-        co_await wil::resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
 
         if (const auto clipboard = clipboard::open(_hostingHwnd.value_or(nullptr)))
         {
@@ -3906,9 +3905,8 @@ namespace winrt::TerminalApp::implementation
         TerminalConnection::ITerminalConnection debugConnection{ nullptr };
         if (_settings.GlobalSettings().DebugFeaturesEnabled())
         {
-            const auto window = CoreWindow::GetForCurrentThread();
-            const auto rAltState = window.GetKeyState(VirtualKey::RightMenu);
-            const auto lAltState = window.GetKeyState(VirtualKey::LeftMenu);
+            const auto rAltState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightMenu);
+            const auto lAltState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftMenu);
             const auto bothAltsPressed = WI_IsFlagSet(lAltState, CoreVirtualKeyStates::Down) &&
                                          WI_IsFlagSet(rAltState, CoreVirtualKeyStates::Down);
             if (bothAltsPressed)
@@ -4095,10 +4093,10 @@ namespace winrt::TerminalApp::implementation
             return;
         }
 
-        Windows::Foundation::Uri imageUri{ nullptr };
+        winrt::Windows::Foundation::Uri imageUri{ nullptr };
         try
         {
-            imageUri = Windows::Foundation::Uri{ path };
+            imageUri = winrt::Windows::Foundation::Uri{ path };
         }
         catch (...)
         {
@@ -4214,7 +4212,7 @@ namespace winrt::TerminalApp::implementation
             _tabRow.ShowWorkspacesButton(theme.Window() ? theme.Window().ShowWorkspacesButton() : true);
         }
 
-        Media::SolidColorBrush transparent{ Windows::UI::Colors::Transparent() };
+        Media::SolidColorBrush transparent{ winrt::Windows::UI::Colors::Transparent() };
         _tabView.Background(transparent);
 
         ////////////////////////////////////////////////////////////////////////
@@ -4516,8 +4514,8 @@ namespace winrt::TerminalApp::implementation
 
         const auto defaultBackgroundKey = winrt::box_value(L"TabViewItemHeaderBackground");
         const auto defaultForegroundKey = winrt::box_value(L"SystemControlForegroundBaseHighBrush");
-        winrt::Windows::UI::Xaml::Media::SolidColorBrush backgroundBrush;
-        winrt::Windows::UI::Xaml::Media::SolidColorBrush foregroundBrush;
+        winrt::Microsoft::UI::Xaml::Media::SolidColorBrush backgroundBrush;
+        winrt::Microsoft::UI::Xaml::Media::SolidColorBrush foregroundBrush;
 
         // TODO: Related to GH#3917 - I think if the system is set to "Dark"
         // theme, but the app is set to light theme, then this lookup still
@@ -4527,21 +4525,21 @@ namespace winrt::TerminalApp::implementation
         if (res.HasKey(defaultBackgroundKey))
         {
             auto obj = res.Lookup(defaultBackgroundKey);
-            backgroundBrush = obj.try_as<winrt::Windows::UI::Xaml::Media::SolidColorBrush>();
+            backgroundBrush = obj.try_as<winrt::Microsoft::UI::Xaml::Media::SolidColorBrush>();
         }
         else
         {
-            backgroundBrush = winrt::Windows::UI::Xaml::Media::SolidColorBrush{ winrt::Windows::UI::Colors::Black() };
+            backgroundBrush = winrt::Microsoft::UI::Xaml::Media::SolidColorBrush{ winrt::Windows::UI::Colors::Black() };
         }
 
         if (res.HasKey(defaultForegroundKey))
         {
             auto obj = res.Lookup(defaultForegroundKey);
-            foregroundBrush = obj.try_as<winrt::Windows::UI::Xaml::Media::SolidColorBrush>();
+            foregroundBrush = obj.try_as<winrt::Microsoft::UI::Xaml::Media::SolidColorBrush>();
         }
         else
         {
-            foregroundBrush = winrt::Windows::UI::Xaml::Media::SolidColorBrush{ winrt::Windows::UI::Colors::White() };
+            foregroundBrush = winrt::Microsoft::UI::Xaml::Media::SolidColorBrush{ winrt::Windows::UI::Colors::White() };
         }
 
         _newTabButton.Background(backgroundBrush);
@@ -4661,7 +4659,7 @@ namespace winrt::TerminalApp::implementation
 
     TerminalApp::IPaneContent TerminalPage::_makeSettingsContent()
     {
-        if (auto app{ winrt::Windows::UI::Xaml::Application::Current().try_as<winrt::TerminalApp::App>() })
+        if (auto app{ winrt::Microsoft::UI::Xaml::Application::Current().try_as<winrt::TerminalApp::App>() })
         {
             if (auto appPrivate{ winrt::get_self<implementation::App>(app) })
             {
@@ -4689,7 +4687,7 @@ namespace winrt::TerminalApp::implementation
             }
         });
 
-        sui.ShowLoadWarningsDialog([weakThis{ get_weak() }](auto&& /*s*/, const Windows::Foundation::Collections::IVectorView<winrt::Microsoft::Terminal::Settings::Model::SettingsLoadWarnings>& warnings) {
+        sui.ShowLoadWarningsDialog([weakThis{ get_weak() }](auto&& /*s*/, const winrt::Windows::Foundation::Collections::IVectorView<winrt::Microsoft::Terminal::Settings::Model::SettingsLoadWarnings>& warnings) {
             if (auto page{ weakThis.get() })
             {
                 page->ShowLoadWarningsDialog.raise(*page, warnings);
@@ -4777,14 +4775,14 @@ namespace winrt::TerminalApp::implementation
     // - element: The TeachingTip to set the theme on.
     // Return Value:
     // - <none>
-    void TerminalPage::_UpdateTeachingTipTheme(winrt::Windows::UI::Xaml::FrameworkElement element)
+    void TerminalPage::_UpdateTeachingTipTheme(winrt::Microsoft::UI::Xaml::FrameworkElement element)
     {
         auto theme{ _settings.GlobalSettings().CurrentTheme(_currentWindowSettings()) };
         auto requestedTheme{ theme.RequestedTheme() };
         while (element)
         {
             element.RequestedTheme(requestedTheme);
-            element = element.Parent().try_as<winrt::Windows::UI::Xaml::FrameworkElement>();
+            element = element.Parent().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>();
         }
     }
 
@@ -4815,7 +4813,7 @@ namespace winrt::TerminalApp::implementation
                 tip.Closed({ get_weak(), &TerminalPage::_FocusActiveControl });
             }
         }
-        _UpdateTeachingTipTheme(WindowIdToast().try_as<winrt::Windows::UI::Xaml::FrameworkElement>());
+        _UpdateTeachingTipTheme(WindowIdToast().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>());
 
         if (_windowIdToast != nullptr)
         {
@@ -4837,7 +4835,7 @@ namespace winrt::TerminalApp::implementation
                 tip.Closed({ get_weak(), &TerminalPage::_FocusActiveControl });
             }
         }
-        _UpdateTeachingTipTheme(WindowCwdToast().try_as<winrt::Windows::UI::Xaml::FrameworkElement>());
+        _UpdateTeachingTipTheme(WindowCwdToast().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>());
 
         if (_windowCwdToast != nullptr)
         {
@@ -4891,10 +4889,10 @@ namespace winrt::TerminalApp::implementation
     // Return Value:
     // - <none>
     void TerminalPage::_WindowRenamerKeyDown(const IInspectable& /*sender*/,
-                                             const winrt::Windows::UI::Xaml::Input::KeyRoutedEventArgs& e)
+                                             const winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
     {
         const auto key = e.OriginalKey();
-        if (key == Windows::System::VirtualKey::Enter)
+        if (key == winrt::Windows::System::VirtualKey::Enter)
         {
             _renamerPressedEnter = true;
         }
@@ -4908,15 +4906,15 @@ namespace winrt::TerminalApp::implementation
     // Return Value:
     // - <none>
     void TerminalPage::_WindowRenamerKeyUp(const IInspectable& sender,
-                                           const winrt::Windows::UI::Xaml::Input::KeyRoutedEventArgs& e)
+                                           const winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
     {
         const auto key = e.OriginalKey();
-        if (key == Windows::System::VirtualKey::Enter && _renamerPressedEnter)
+        if (key == winrt::Windows::System::VirtualKey::Enter && _renamerPressedEnter)
         {
             // User is done making changes, close the rename box
             _WindowRenamerActionClick(sender, nullptr);
         }
-        else if (key == Windows::System::VirtualKey::Escape)
+        else if (key == winrt::Windows::System::VirtualKey::Escape)
         {
             // User wants to discard the changes they made
             WindowRenamerTextBox().Text(_WindowProperties.WindowName());
@@ -5049,7 +5047,7 @@ namespace winrt::TerminalApp::implementation
         {
             const auto newConnectionState = coreState.ConnectionState();
             const auto weak = get_weak();
-            co_await wil::resume_foreground(Dispatcher());
+            co_await wil::resume_foreground(DispatcherQueue());
             const auto strong = weak.get();
             if (!strong)
             {
@@ -5189,11 +5187,8 @@ namespace winrt::TerminalApp::implementation
             }
 
             const auto acrylicBrush = Media::AcrylicBrush();
-            // Make sure that we use the same backdrop source as TermControl.
-            // If we don't, it'll cause the same flickering as in GH #14384
-            acrylicBrush.BackgroundSource(_currentWindowSettings().EnableUnfocusedAcrylic() ?
-                                              Media::AcrylicBackgroundSource::Backdrop :
-                                              Media::AcrylicBackgroundSource::HostBackdrop);
+            // WinUI 3's AcrylicBrush is in-app only (no BackgroundSource). Host/backdrop
+            // acrylic comes from the window's SystemBackdrop instead.
             acrylicBrush.FallbackColor(bgColor);
             acrylicBrush.TintColor(bgColor);
             acrylicBrush.TintOpacity(0.5);
@@ -5266,7 +5261,7 @@ namespace winrt::TerminalApp::implementation
     // - requestedTheme: this should be the currently active Theme for the app
     // Return Value:
     // - <none>
-    void TerminalPage::_updatePaneResources(const winrt::Windows::UI::Xaml::ElementTheme& requestedTheme)
+    void TerminalPage::_updatePaneResources(const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme)
     {
         const auto res = Application::Current().Resources();
         const auto accentColorKey = winrt::box_value(L"SystemAccentColor");
@@ -5294,7 +5289,7 @@ namespace winrt::TerminalApp::implementation
             // the requestedTheme, not just the value from the resources (which
             // might not respect the settings' requested theme)
             auto obj = ThemeLookup(res, requestedTheme, unfocusedBorderBrushKey);
-            _paneResources.unfocusedBorderBrush = obj.try_as<winrt::Windows::UI::Xaml::Media::SolidColorBrush>();
+            _paneResources.unfocusedBorderBrush = obj.try_as<winrt::Microsoft::UI::Xaml::Media::SolidColorBrush>();
         }
         else
         {
@@ -5309,7 +5304,7 @@ namespace winrt::TerminalApp::implementation
         {
             // MAKE SURE TO USE ThemeLookup
             auto obj = ThemeLookup(res, requestedTheme, broadcastColorKey);
-            _paneResources.broadcastBorderBrush = obj.try_as<winrt::Windows::UI::Xaml::Media::SolidColorBrush>();
+            _paneResources.broadcastBorderBrush = obj.try_as<winrt::Microsoft::UI::Xaml::Media::SolidColorBrush>();
         }
         else
         {
@@ -5463,7 +5458,7 @@ namespace winrt::TerminalApp::implementation
                                                                            args.ReplacementLength());
 
             auto weakThis{ get_weak() };
-            Dispatcher().RunAsync(CoreDispatcherPriority::Normal, [weakThis, commandsCollection, sender]() {
+            DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Normal, [weakThis, commandsCollection, sender]() {
                 // On the UI thread...
                 if (const auto& page{ weakThis.get() })
                 {
@@ -5483,7 +5478,7 @@ namespace winrt::TerminalApp::implementation
 
     {
         // ON THE UI THREAD
-        assert(Dispatcher().HasThreadAccess());
+        assert(DispatcherQueue().HasThreadAccess());
 
         if (commandsCollection == nullptr)
         {
@@ -5511,7 +5506,7 @@ namespace winrt::TerminalApp::implementation
         const auto cursorPos{ control.CursorPositionInDips() };
         const auto controlTransform = control.TransformToVisual(this->Root());
         const auto realCursorPos{ controlTransform.TransformPoint({ cursorPos.X, cursorPos.Y }) }; // == controlTransform + cursorPos
-        const Windows::Foundation::Size windowDimensions{ gsl::narrow_cast<float>(ActualWidth()), gsl::narrow_cast<float>(ActualHeight()) };
+        const winrt::Windows::Foundation::Size windowDimensions{ gsl::narrow_cast<float>(ActualWidth()), gsl::narrow_cast<float>(ActualHeight()) };
 
         sxnUi.Open(mode,
                    commandsCollection,
@@ -6049,7 +6044,7 @@ namespace winrt::TerminalApp::implementation
     }
 
     void TerminalPage::_onTabStripDragOver(const winrt::Windows::Foundation::IInspectable& /*sender*/,
-                                           const winrt::Windows::UI::Xaml::DragEventArgs& e)
+                                           const winrt::Microsoft::UI::Xaml::DragEventArgs& e)
     {
         // We must mark that we can accept the drag/drop. The system will never
         // call TabStripDrop on us if we don't indicate that we're willing.
@@ -6072,7 +6067,7 @@ namespace winrt::TerminalApp::implementation
     //   to find who the tab came from. We'll then ask the Monarch to ask the
     //   sender to move that tab to us.
     void TerminalPage::_onTabStripDrop(winrt::Windows::Foundation::IInspectable /*sender*/,
-                                       winrt::Windows::UI::Xaml::DragEventArgs e)
+                                       winrt::Microsoft::UI::Xaml::DragEventArgs e)
     {
         // Get the PID and make sure it is the same as ours.
         if (const auto& pidObj{ e.DataView().Properties().TryLookup(L"pid") })
@@ -6155,8 +6150,11 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_onTabDroppedOutside(winrt::IInspectable /*sender*/,
                                             winrt::MUX::Controls::TabViewTabDroppedOutsideEventArgs /*e*/)
     {
-        // Get the current pointer point from the CoreWindow
-        const auto& pointerPoint{ CoreWindow::GetForCurrentThread().PointerPosition() };
+        // Get the current cursor position in screen DIPs (WinUI 3 has no CoreWindow).
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        const auto cursorScale = XamlRoot() ? static_cast<float>(XamlRoot().RasterizationScale()) : 1.0f;
+        const winrt::Windows::Foundation::Point pointerPoint{ cursor.x / cursorScale, cursor.y / cursorScale };
 
         // This is called when a tab FROM OUR WINDOW was dropped outside the
         // tabview. We already know which tab was being dragged. We'll just

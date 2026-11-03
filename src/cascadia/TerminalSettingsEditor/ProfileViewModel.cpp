@@ -13,10 +13,10 @@
 #include "../TerminalSettingsAppAdapterLib/TerminalSettings.h"
 
 using namespace winrt::Windows::UI::Text;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Data;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Data;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
@@ -25,10 +25,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
     static Editor::Font fontObjectForDWriteFont(IDWriteFontFamily* family, const wchar_t* locale);
 
-    Windows::Foundation::Collections::IObservableVector<Editor::Font> ProfileViewModel::_MonospaceFontList{ nullptr };
-    Windows::Foundation::Collections::IObservableVector<Editor::Font> ProfileViewModel::_FontList{ nullptr };
+    winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> ProfileViewModel::_MonospaceFontList{ nullptr };
+    winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> ProfileViewModel::_FontList{ nullptr };
 
-    ProfileViewModel::ProfileViewModel(const Model::Profile& profile, const Model::CascadiaSettings& appSettings, const Model::WindowSettings& windowSettings, const Windows::UI::Core::CoreDispatcher& dispatcher) :
+    ProfileViewModel::ProfileViewModel(const Model::Profile& profile, const Model::CascadiaSettings& appSettings, const Model::WindowSettings& windowSettings, const winrt::Microsoft::UI::Dispatching::DispatcherQueue& dispatcher) :
         _profile{ profile },
         _defaultAppearanceViewModel{ winrt::make<implementation::AppearanceViewModel>(profile.DefaultAppearance().try_as<AppearanceConfig>()) },
         _originalProfileGuid{ profile.Guid() },
@@ -370,16 +370,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (hidden && orphaned)
         {
             return til::hstring_format(FMT_COMPILE(L"{}, {}"),
-                                       RS_(L"Profile_HiddenBadge/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"),
-                                       RS_(L"Profile_OrphanedBadge/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"));
+                                       RS_(L"Profile_HiddenBadge/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"),
+                                       RS_(L"Profile_OrphanedBadge/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
         }
         if (hidden)
         {
-            return RS_(L"Profile_HiddenBadge/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip");
+            return RS_(L"Profile_HiddenBadge/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip");
         }
         if (orphaned)
         {
-            return RS_(L"Profile_OrphanedBadge/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip");
+            return RS_(L"Profile_OrphanedBadge/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip");
         }
         return {};
     }
@@ -423,7 +423,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 #undef HANDLE
     }
 
-    Windows::Foundation::IInspectable ProfileViewModel::SettingOverrideSource(const hstring& name)
+    winrt::Windows::Foundation::IInspectable ProfileViewModel::SettingOverrideSource(const hstring& name)
     {
         const std::wstring_view n{ name };
 #define HANDLE(Setting)                   \
@@ -446,13 +446,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 #undef PROFILE_COUNT
 #undef PROFILE_INHERITABLE_SETTINGS
 
-    Windows::UI::Color ProfileViewModel::TabColorPreview() const
+    winrt::Windows::UI::Color ProfileViewModel::TabColorPreview() const
     {
         if (const auto modelVal = _profile.TabColor())
         {
             const auto color = modelVal.Value();
             // user defined an override value
-            return Windows::UI::Color{
+            return winrt::Windows::UI::Color{
                 .A = 255,
                 .R = color.R,
                 .G = color.G,
@@ -463,7 +463,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return TabThemeColorPreview();
     }
 
-    Windows::UI::Color ProfileViewModel::TabThemeColorPreview() const
+    winrt::Windows::UI::Color ProfileViewModel::TabThemeColorPreview() const
     {
         const auto currentTheme = _appSettings.GlobalSettings().CurrentTheme(_windowSettings);
         if (const auto tabTheme = currentTheme.Tab())
@@ -472,9 +472,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             if (const auto tabBackground = tabTheme.Background())
             {
                 const auto& tabBrush = tabBackground.Evaluate(Application::Current().Resources(),
-                                                              Windows::UI::Xaml::Media::SolidColorBrush{ DefaultAppearance().CurrentColorScheme().BackgroundColor().Color() },
+                                                              Microsoft::UI::Xaml::Media::SolidColorBrush{ DefaultAppearance().CurrentColorScheme().BackgroundColor().Color() },
                                                               false);
-                if (const auto& tabColorBrush = tabBrush.try_as<Windows::UI::Xaml::Media::SolidColorBrush>())
+                if (const auto& tabColorBrush = tabBrush.try_as<Microsoft::UI::Xaml::Media::SolidColorBrush>())
                 {
                     const auto brushColor = tabColorBrush.Color();
                     return brushColor;
@@ -488,7 +488,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             const auto appTheme = windowTheme.RequestedTheme();
             if (appTheme == ElementTheme::Dark)
             {
-                return Windows::UI::Color{
+                return winrt::Windows::UI::Color{
                     .A = 0xFF,
                     .R = 0x28,
                     .G = 0x28,
@@ -497,7 +497,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
             else if (appTheme == ElementTheme::Light)
             {
-                return Windows::UI::Color{
+                return winrt::Windows::UI::Color{
                     .A = 0xFF,
                     .R = 0xF9,
                     .G = 0xF9,
@@ -509,14 +509,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // XAML default tab color
         if (Model::Theme::IsSystemInDarkTheme())
         {
-            return Windows::UI::Color{
+            return winrt::Windows::UI::Color{
                 .A = 0xFF,
                 .R = 0x28,
                 .G = 0x28,
                 .B = 0x28
             };
         }
-        return Windows::UI::Color{
+        return winrt::Windows::UI::Color{
             .A = 0xFF,
             .R = 0xF9,
             .G = 0xF9,
@@ -667,7 +667,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return FormatAccessibleName(USES_RESOURCE(L"Profile_Icon/Header"), LocalizedIcon());
     }
 
-    Windows::UI::Xaml::Controls::IconElement ProfileViewModel::IconPreview() const
+    Microsoft::UI::Xaml::Controls::IconElement ProfileViewModel::IconPreview() const
     {
         // IconWUX sets the icon width/height to 32 by default
         auto icon = Microsoft::Terminal::UI::IconPathConverter::IconWUX(EvaluatedIcon());
@@ -916,7 +916,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         DeleteProfileRequested.raise(*this, *deleteProfileArgs);
     }
 
-    void ProfileViewModel::SetupAppearances(Windows::Foundation::Collections::IObservableVector<Editor::ColorSchemeViewModel> schemesList)
+    void ProfileViewModel::SetupAppearances(winrt::Windows::Foundation::Collections::IObservableVector<Editor::ColorSchemeViewModel> schemesList)
     {
         DefaultAppearance().SchemesList(schemesList);
         if (UnfocusedAppearance())
