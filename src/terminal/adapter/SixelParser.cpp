@@ -622,7 +622,13 @@ void SixelParser::_defineColor(const size_t colorNumber, const COLORREF color)
 
 COLORREF SixelParser::_colorFromIndex(const IndexType tableIndex) const noexcept
 {
-    return til::at(_colorTable, tableIndex);
+    // Every IndexType value is in range, so no bounds check is needed. Going
+    // through data() also avoids a v145 optimizer bug that, with STL hardening,
+    // folds the std::array check in the flush loop into an unconditional
+    // fast-fail, crashing on the first opaque sixel pixel.
+    static_assert(std::numeric_limits<IndexType>::max() < MAX_COLORS);
+#pragma warning(suppress : 26481) // Don't use pointer arithmetic. Use span instead (bounds.1).
+    return _colorTable.data()[tableIndex];
 }
 
 constexpr RGBQUAD SixelParser::_makeRGBQUAD(const COLORREF color) noexcept
