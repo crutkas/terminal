@@ -464,3 +464,7 @@ void ConhostInternalGetSet::ShowNotification(std::wstring_view /*title*/, std::w
 {
     // Not implemented for conhost.
 }
+std::wstring ConhostInternalGetSet::GetHostIdentity() const
+{
+    return L"Windows Console Host";
+}

@@ -7,6 +7,8 @@
 
 #include "../src/inc/unicode.hpp"
 
+#include <appmodel.h>
+
 using namespace Microsoft::Terminal::Core;
 using namespace Microsoft::Console::Render;
 using namespace Microsoft::Console::Types;
@@ -387,6 +389,24 @@ void Terminal::ShowNotification(const std::wstring_view title, const std::wstrin
     {
         _pfnShowNotification(title, body);
     }
+}
+
+std::wstring Terminal::GetHostIdentity() const
+{
+    static const auto identity = []() -> std::wstring {
+        UINT32 length = 0;
+        if (GetCurrentPackageId(&length, nullptr) == ERROR_INSUFFICIENT_BUFFER && length >= sizeof(PACKAGE_ID))
+        {
+            std::vector<BYTE> buffer(length);
+            if (GetCurrentPackageId(&length, buffer.data()) == ERROR_SUCCESS)
+            {
+                const auto& v = reinterpret_cast<const PACKAGE_ID*>(buffer.data())->version;
+                return fmt::format(FMT_COMPILE(L"Windows Terminal {}.{}.{}.{}"), v.Major, v.Minor, v.Build, v.Revision);
+            }
+        }
+        return L"Windows Terminal";
+    }();
+    return identity;
 }
 
 void Terminal::NotifyBufferRotation(const int delta)

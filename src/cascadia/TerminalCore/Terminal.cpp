@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "Terminal.hpp"
 #include "../../terminal/adapter/adaptDispatch.hpp"
+#include "../../terminal/adapter/SixelParser.hpp"
 #include "../../terminal/parser/OutputStateMachineEngine.hpp"
 #include "../../inc/unicode.hpp"
 #include "../../types/inc/utils.hpp"
@@ -227,6 +228,13 @@ void Terminal::UpdateColorScheme(const ICoreScheme& scheme)
 {
     auto& renderSettings = GetRenderSettings();
 
+    static constexpr auto isDark = [](const RenderSettings& rs) noexcept {
+        const auto reversed = rs.GetRenderMode(RenderSettings::Mode::ScreenReversed);
+        const auto bg = rs.GetColorAlias(reversed ? ColorAlias::DefaultForeground : ColorAlias::DefaultBackground);
+        return 0.2126f * GetRValue(bg) + 0.7152f * GetGValue(bg) + 0.0722f * GetBValue(bg) < 128.0f;
+    };
+    const auto wasDark = isDark(renderSettings);
+
     const til::color newBackgroundColor{ scheme.DefaultBackground() };
     renderSettings.SetColorAlias(ColorAlias::DefaultBackground, TextColor::DEFAULT_BACKGROUND, newBackgroundColor);
     const til::color newForegroundColor{ scheme.DefaultForeground() };
@@ -246,10 +254,31 @@ void Terminal::UpdateColorScheme(const ICoreScheme& scheme)
         renderSettings.SetColorTableEntry(i, til::color{ til::at(colors, i) });
     }
 
+    // ?2031: notify the application when the scheme switches between dark and light.
+    const auto nowDark = isDark(renderSettings);
+    if (nowDark != wasDark && _getTerminalInput().GetInputMode(TerminalInput::Mode::ColorSchemeUpdates))
+    {
+        ReturnResponse(nowDark ? L"\x1b[?997;1n" : L"\x1b[?997;2n");
+    }
+
     // Tell the control that the scrollbar has somehow changed. Used as a
     // workaround to force the control to redraw any scrollbar marks whose color
     // may have changed.
     _NotifyScrollEvent();
+}
+
+// Method Description:
+// - ?2048: if in-band resize notifications are enabled, report the new text
+//   area size in characters and (virtual) pixels after a resize. The pixel
+//   size uses the same virtual cell size as the CSI 14/16 t reports.
+void Terminal::NotifyInBandResize()
+{
+    if (_getTerminalInput().GetInputMode(TerminalInput::Mode::InBandResize))
+    {
+        const auto size = _GetMutableViewport().Dimensions();
+        const auto pixels = size * SixelParser::CellSizeForLevel();
+        ReturnResponse(fmt::format(FMT_COMPILE(L"\x1b[48;{};{};{};{}t"), size.height, size.width, pixels.height, pixels.width));
+    }
 }
 
 void Terminal::SetHighContrastMode(bool hc) noexcept

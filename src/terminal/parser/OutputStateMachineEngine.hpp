@@ -171,7 +171,8 @@ namespace Microsoft::Console::VirtualTerminal
             KKP_KittyKeyboardSet = VTID("=u"),
             KKP_KittyKeyboardQuery = VTID("?u"),
             KKP_KittyKeyboardPush = VTID(">u"),
-            KKP_KittyKeyboardPop = VTID("<u")
+            KKP_KittyKeyboardPop = VTID("<u"),
+            XT_RequestVersion = VTID(">q")
         };
 
         enum DcsActionCodes : uint64_t

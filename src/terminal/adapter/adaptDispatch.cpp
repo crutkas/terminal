@@ -1422,9 +1422,23 @@ void AdaptDispatch::DeviceStatusReport(const DispatchTypes::StatusType statusTyp
     case DispatchTypes::StatusType::MultipleSessionStatus:
         _DeviceStatusReport(MultipleSessionsNotSupported);
         break;
+    case DispatchTypes::StatusType::ColorSchemeReport:
+        _ReturnCsiResponse(_IsDarkColorScheme() ? L"?997;1n" : L"?997;2n");
+        break;
     default:
         break;
     }
+}
+
+// Routine Description:
+// - Determines whether the current color scheme is dark, based on the
+//   perceived luminance of the effective default background color.
+bool AdaptDispatch::_IsDarkColorScheme() const noexcept
+{
+    const auto reversed = _renderSettings.GetRenderMode(RenderSettings::Mode::ScreenReversed);
+    const auto bg = _renderSettings.GetColorAlias(reversed ? ColorAlias::DefaultForeground : ColorAlias::DefaultBackground);
+    const auto luma = 0.2126f * GetRValue(bg) + 0.7152f * GetGValue(bg) + 0.0722f * GetBValue(bg);
+    return luma < 128.0f;
 }
 
 // Routine Description:
@@ -1481,6 +1495,15 @@ void AdaptDispatch::SecondaryDeviceAttributes()
 void AdaptDispatch::TertiaryDeviceAttributes()
 {
     _ReturnDcsResponse(L"!|00000000");
+}
+
+// Routine Description:
+// - XTVERSION - Reports the terminal name and version.
+// Arguments:
+// - <none>
+void AdaptDispatch::RequestTerminalNameVersion()
+{
+    _ReturnDcsResponse(fmt::format(FMT_COMPILE(L">|{}"), _api.GetHostIdentity()));
 }
 
 // Routine Description:
@@ -1738,11 +1761,21 @@ void AdaptDispatch::_SetColumnMode(const bool enable)
 // - enable - true selects the alternate buffer, false returns to the main buffer.
 // Return Value:
 // - <none>
-void AdaptDispatch::_SetAlternateScreenBufferMode(const bool enable)
+void AdaptDispatch::_SetAlternateScreenBufferMode(const bool enable, const bool saveCursor)
 {
+    // The legacy ?47 and ?1047 modes don't save/restore the cursor, and
+    // shouldn't reset the alternate buffer if it's already active.
+    if (!saveCursor && enable == _usingAltBuffer)
+    {
+        return;
+    }
+
     if (enable)
     {
-        CursorSaveState();
+        if (saveCursor)
+        {
+            CursorSaveState();
+        }
         const auto page = _pages.ActivePage();
         _api.UseAlternateScreenBuffer(_GetEraseAttributes(page));
         _usingAltBuffer = true;
@@ -1751,8 +1784,21 @@ void AdaptDispatch::_SetAlternateScreenBufferMode(const bool enable)
     {
         _api.UseMainScreenBuffer();
         _usingAltBuffer = false;
-        CursorRestoreState();
+        if (saveCursor)
+        {
+            CursorRestoreState();
+        }
     }
+}
+
+// Routine Description:
+// - Reports the text area size in characters and (virtual) pixels, as
+//   used by the in-band resize notification mode (?2048).
+void AdaptDispatch::_ReportInBandResize()
+{
+    const auto size = _pages.VisiblePage().Size();
+    const auto pixels = size * SixelParser::CellSizeForLevel();
+    _ReturnCsiResponse(fmt::format(FMT_COMPILE(L"48;{};{};{};{}t"), size.height, size.width, pixels.height, pixels.width));
 }
 
 // Routine Description:
@@ -1864,6 +1910,12 @@ void AdaptDispatch::_ModeParamsHelper(const DispatchTypes::ModeParams param, con
     case DispatchTypes::ModeParams::SGR_EXTENDED_MODE:
         _terminalInput.SetInputMode(TerminalInput::Mode::SgrMouseEncoding, enable);
         break;
+    case DispatchTypes::ModeParams::URXVT_EXTENDED_MODE:
+        _terminalInput.SetInputMode(TerminalInput::Mode::UrxvtMouseEncoding, enable);
+        break;
+    case DispatchTypes::ModeParams::SGR_PIXEL_EXTENDED_MODE:
+        _terminalInput.SetInputMode(TerminalInput::Mode::SgrPixelMouseEncoding, enable);
+        break;
     case DispatchTypes::ModeParams::FOCUS_EVENT_MODE:
         _terminalInput.SetInputMode(TerminalInput::Mode::FocusEvent, enable);
         // ConPTY always wants to know about focus events, so let it know that it needs to re-enable this mode.
@@ -1877,6 +1929,31 @@ void AdaptDispatch::_ModeParamsHelper(const DispatchTypes::ModeParams param, con
         break;
     case DispatchTypes::ModeParams::ASB_AlternateScreenBuffer:
         _SetAlternateScreenBufferMode(enable);
+        break;
+    case DispatchTypes::ModeParams::ATT_AlternateScreenBuffer:
+    case DispatchTypes::ModeParams::XTERM_AlternateScreenBuffer:
+        _SetAlternateScreenBufferMode(enable, false);
+        break;
+    case DispatchTypes::ModeParams::XTERM_SaveCursor:
+        _modes.set(Mode::SaveCursor1048, enable);
+        if (enable)
+        {
+            CursorSaveState();
+        }
+        else
+        {
+            CursorRestoreState();
+        }
+        break;
+    case DispatchTypes::ModeParams::CSU_ColorSchemeUpdates:
+        _terminalInput.SetInputMode(TerminalInput::Mode::ColorSchemeUpdates, enable);
+        break;
+    case DispatchTypes::ModeParams::IBR_InBandResize:
+        _terminalInput.SetInputMode(TerminalInput::Mode::InBandResize, enable);
+        if (enable)
+        {
+            _ReportInBandResize();
+        }
         break;
     case DispatchTypes::ModeParams::XTERM_BracketedPasteMode:
         _api.SetSystemMode(ITerminalApi::Mode::BracketedPaste, enable);
@@ -2014,6 +2091,12 @@ void AdaptDispatch::RequestMode(const DispatchTypes::ModeParams param)
     case DispatchTypes::ModeParams::SGR_EXTENDED_MODE:
         state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::SgrMouseEncoding));
         break;
+    case DispatchTypes::ModeParams::URXVT_EXTENDED_MODE:
+        state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::UrxvtMouseEncoding));
+        break;
+    case DispatchTypes::ModeParams::SGR_PIXEL_EXTENDED_MODE:
+        state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::SgrPixelMouseEncoding));
+        break;
     case DispatchTypes::ModeParams::FOCUS_EVENT_MODE:
         state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::FocusEvent));
         break;
@@ -2021,7 +2104,18 @@ void AdaptDispatch::RequestMode(const DispatchTypes::ModeParams param)
         state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::AlternateScroll));
         break;
     case DispatchTypes::ModeParams::ASB_AlternateScreenBuffer:
+    case DispatchTypes::ModeParams::ATT_AlternateScreenBuffer:
+    case DispatchTypes::ModeParams::XTERM_AlternateScreenBuffer:
         state = mapTemp(_usingAltBuffer);
+        break;
+    case DispatchTypes::ModeParams::XTERM_SaveCursor:
+        state = mapTemp(_modes.test(Mode::SaveCursor1048));
+        break;
+    case DispatchTypes::ModeParams::CSU_ColorSchemeUpdates:
+        state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::ColorSchemeUpdates));
+        break;
+    case DispatchTypes::ModeParams::IBR_InBandResize:
+        state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::InBandResize));
         break;
     case DispatchTypes::ModeParams::XTERM_BracketedPasteMode:
         state = mapTemp(_api.GetSystemMode(ITerminalApi::Mode::BracketedPaste));
@@ -2618,6 +2712,7 @@ void AdaptDispatch::SetWindowTitle(std::wstring_view title)
         // set by an OSC.
         return;
     }
+    _windowTitle = title;
     _api.SetWindowTitle(title);
 }
 
@@ -3050,6 +3145,10 @@ void AdaptDispatch::HardReset(bool erase)
 
     // Reset the Sixel parser.
     _sixelParser = nullptr;
+
+    // Clear the title stack and the ?1048 save cursor mode.
+    _titleStack.clear();
+    _modes.reset(Mode::SaveCursor1048);
 
     // Completely reset the TerminalOutput state.
     _termOutput = {};
@@ -3516,6 +3615,25 @@ void AdaptDispatch::WindowManipulation(const DispatchTypes::WindowManipulationTy
         break;
     case DispatchTypes::WindowManipulationType::ReportCharacterCellSize:
         reportSize(SixelParser::CellSizeForLevel());
+        break;
+    case DispatchTypes::WindowManipulationType::PushTitle:
+        // Ps2 = 1 refers to the icon label only, which we don't support.
+        if (parameter1.value_or(0) != 1)
+        {
+            if (_titleStack.size() >= TitleStackMaxSize)
+            {
+                _titleStack.erase(_titleStack.begin());
+            }
+            _titleStack.emplace_back(_windowTitle);
+        }
+        break;
+    case DispatchTypes::WindowManipulationType::PopTitle:
+        if (parameter1.value_or(0) != 1 && !_titleStack.empty())
+        {
+            auto title = std::move(_titleStack.back());
+            _titleStack.pop_back();
+            SetWindowTitle(title);
+        }
         break;
     default:
         break;

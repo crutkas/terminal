@@ -94,5 +94,8 @@ namespace Microsoft::Console::VirtualTerminal
         virtual void SearchMissingCommand(const std::wstring_view command) = 0;
 
         virtual void ShowNotification(const std::wstring_view title, const std::wstring_view body) = 0;
+
+        // Name and version reported in response to XTVERSION.
+        virtual std::wstring GetHostIdentity() const = 0;
     };
 }

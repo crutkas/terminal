@@ -358,6 +358,34 @@ size_t AdaptDispatch::_ApplyGraphicsOption(const VTParameters options,
         return 1 + _SetRgbColorsHelper(options.subspan(optionIndex + 1), attr, true);
     case BackgroundExtended:
         return 1 + _SetRgbColorsHelper(options.subspan(optionIndex + 1), attr, false);
+    case UnderlineColor:
+    {
+        // Semicolon form: 58;2;r;g;b or 58;5;n (the colon form is handled
+        // by _ApplyGraphicsOptionWithSubParams).
+        const auto colorOptions = options.subspan(optionIndex + 1);
+        const DispatchTypes::GraphicsOptions typeOpt = colorOptions.at(0);
+        if (typeOpt == DispatchTypes::GraphicsOptions::RGBColorOrFaint)
+        {
+            const size_t red = colorOptions.at(1).value_or(0);
+            const size_t green = colorOptions.at(2).value_or(0);
+            const size_t blue = colorOptions.at(3).value_or(0);
+            if (red <= 255 && green <= 255 && blue <= 255)
+            {
+                attr.SetUnderlineColor(TextColor{ RGB(red, green, blue) });
+            }
+            return 5;
+        }
+        if (typeOpt == DispatchTypes::GraphicsOptions::BlinkOrXterm256Index)
+        {
+            const size_t tableIndex = colorOptions.at(1).value_or(0);
+            if (tableIndex <= 255)
+            {
+                attr.SetUnderlineColor(TextColor{ gsl::narrow_cast<BYTE>(tableIndex), true });
+            }
+            return 3;
+        }
+        return 2;
+    }
     default:
         return 1;
     }

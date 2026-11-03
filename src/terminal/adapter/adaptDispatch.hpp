@@ -79,6 +79,7 @@ namespace Microsoft::Console::VirtualTerminal
         void DeviceAttributes() override; // DA1
         void SecondaryDeviceAttributes() override; // DA2
         void TertiaryDeviceAttributes() override; // DA3
+        void RequestTerminalNameVersion() override; // XTVERSION
         void Vt52DeviceAttributes() override; // VT52 Identify
         void RequestTerminalParameters(const DispatchTypes::ReportingPermission permission) override; // DECREQTPARM
         void ScrollUp(const VTInt distance) override; // SU
@@ -209,7 +210,8 @@ namespace Microsoft::Console::VirtualTerminal
             SixelDisplay,
             EraseColor,
             RectangularChangeExtent,
-            PageCursorCoupling
+            PageCursorCoupling,
+            SaveCursor1048
         };
         enum class ScrollDirection
         {
@@ -279,7 +281,9 @@ namespace Microsoft::Console::VirtualTerminal
         void _MacroChecksumReport(const VTParameter id) const;
 
         void _SetColumnMode(const bool enable);
-        void _SetAlternateScreenBufferMode(const bool enable);
+        void _SetAlternateScreenBufferMode(const bool enable, const bool saveCursor = true);
+        void _ReportInBandResize();
+        bool _IsDarkColorScheme() const noexcept;
         void _ModeParamsHelper(const DispatchTypes::ModeParams param, const bool enable);
 
         void _ClearSingleTabStop();
@@ -335,6 +339,10 @@ namespace Microsoft::Console::VirtualTerminal
         til::enumset<Mode> _modes{ Mode::PageCursorCoupling };
 
         SgrStack _sgrStack;
+
+        static constexpr size_t TitleStackMaxSize = 10;
+        std::wstring _windowTitle;
+        std::vector<std::wstring> _titleStack;
 
         void _SetUnderlineStyleHelper(const VTParameter option, TextAttribute& attr) noexcept;
         size_t _SetRgbColorsHelper(const VTParameters options,

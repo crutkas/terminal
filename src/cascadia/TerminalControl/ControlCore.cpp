@@ -1293,6 +1293,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             _connection.Resize(rows, cols);
         }
 
+        _terminal->NotifyInBandResize();
+
         // TermControl will call Search() once the OutputIdle even fires after 100ms.
         // Until then we need to hide the now-stale search results from the renderer.
         ClearSearch();

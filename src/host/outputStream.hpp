@@ -75,6 +75,7 @@ public:
     void SearchMissingCommand(std::wstring_view missingCommand) override;
 
     void ShowNotification(std::wstring_view title, std::wstring_view body) override;
+    std::wstring GetHostIdentity() const override;
 
 private:
     Microsoft::Console::IIoProvider& _io;

@@ -239,6 +239,11 @@ public:
         Log::Comment(L"ShowNotification MOCK called...");
     }
 
+    std::wstring GetHostIdentity() const override
+    {
+        return L"Test Host 1.0";
+    }
+
     void PrepData()
     {
         PrepData(CursorDirection::UP); // if called like this, the cursor direction doesn't matter.

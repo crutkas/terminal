@@ -39,6 +39,8 @@ namespace Microsoft::Console::VirtualTerminal
 
             Utf8MouseEncoding,
             SgrMouseEncoding,
+            UrxvtMouseEncoding,
+            SgrPixelMouseEncoding,
 
             DefaultMouseTracking,
             ButtonEventMouseTracking,
@@ -46,7 +48,10 @@ namespace Microsoft::Console::VirtualTerminal
 
             FocusEvent,
 
-            AlternateScroll
+            AlternateScroll,
+
+            ColorSchemeUpdates,
+            InBandResize
         };
 
         // Kitty keyboard protocol progressive enhancement flags
@@ -232,6 +237,7 @@ namespace Microsoft::Console::VirtualTerminal
         [[nodiscard]] OutputType _GenerateDefaultSequence(til::point position, unsigned int button, bool isHover, short modifierKeyState, short delta);
         [[nodiscard]] OutputType _GenerateUtf8Sequence(til::point position, unsigned int button, bool isHover, short modifierKeyState, short delta);
         [[nodiscard]] OutputType _GenerateSGRSequence(til::point position, unsigned int button, bool isRelease, bool isHover, short modifierKeyState, short delta);
+        [[nodiscard]] OutputType _GenerateUrxvtSequence(til::point position, unsigned int button, bool isHover, short modifierKeyState, short delta);
 
         [[nodiscard]] OutputType _makeAlternateScrollOutput(unsigned int button, short delta) const;
 
