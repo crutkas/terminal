@@ -1361,6 +1361,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     {
         auto nativePanel = SwapChainPanel().as<ISwapChainPanelNative2>();
         nativePanel->SetSwapChainHandle(swapChainHandle);
+        WT_STARTUP_MARK("termSwapChainAttached");
     }
 
     void TermControl::_RegisterHighContrastChanged()

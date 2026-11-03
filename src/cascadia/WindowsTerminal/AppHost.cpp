@@ -7,6 +7,7 @@
 #include <dwmapi.h>
 #include <TerminalThemeHelpers.h>
 #include <til/latch.h>
+#include <winrt/Microsoft.UI.Xaml.Shapes.h>
 
 #include "VirtualDesktopUtils.h"
 #include "WindowEmperor.h"
@@ -1265,6 +1266,91 @@ void AppHost::_PropertyChangedHandler(const winrt::Windows::Foundation::IInspect
     }
 }
 
+// Diagnostic (WT_EFFECT_PROBE): lists every element in the live tree that uses a
+// brush other than a SolidColorBrush, since those can require the compositor to
+// compile effect shaders before it can present.
+static void _dumpBrushes(const DependencyObject& node, int depth, FILE* file)
+{
+    const auto check = [&](const Media::Brush& brush, const wchar_t* prop) {
+        if (!brush || brush.try_as<Media::SolidColorBrush>())
+        {
+            return;
+        }
+        const auto fe = node.try_as<FrameworkElement>();
+        fwprintf(file, L"%d %s.%s = %s name=%s vis=%d size=%.0fx%.0f", depth, winrt::get_class_name(node).c_str(), prop, winrt::get_class_name(brush).c_str(), fe ? fe.Name().c_str() : L"", fe ? static_cast<int>(fe.Visibility()) : -1, fe ? fe.ActualWidth() : 0.0, fe ? fe.ActualHeight() : 0.0);
+        if (const auto acrylic = brush.try_as<Media::AcrylicBrush>())
+        {
+            const auto t = acrylic.TintColor();
+            const auto f = acrylic.FallbackColor();
+            fwprintf(file, L" tint=#%02x%02x%02x%02x op=%.2f fallback=#%02x%02x%02x%02x alwaysFallback=%d", t.A, t.R, t.G, t.B, acrylic.TintOpacity(), f.A, f.R, f.G, f.B, acrylic.AlwaysUseFallback());
+        }
+        fwprintf(file, L"\n");
+    };
+    if (const auto c = node.try_as<Controls::Control>())
+    {
+        check(c.Background(), L"Background");
+        check(c.BorderBrush(), L"BorderBrush");
+    }
+    else if (const auto p = node.try_as<Controls::Panel>())
+    {
+        check(p.Background(), L"Background");
+    }
+    else if (const auto b = node.try_as<Controls::Border>())
+    {
+        check(b.Background(), L"Background");
+        check(b.BorderBrush(), L"BorderBrush");
+    }
+    else if (const auto cp = node.try_as<Controls::ContentPresenter>())
+    {
+        check(cp.Background(), L"Background");
+        check(cp.BorderBrush(), L"BorderBrush");
+    }
+    else if (const auto s = node.try_as<Shapes::Shape>())
+    {
+        check(s.Fill(), L"Fill");
+        check(s.Stroke(), L"Stroke");
+    }
+    const auto count = Media::VisualTreeHelper::GetChildrenCount(node);
+    for (int32_t i = 0; i < count; ++i)
+    {
+        _dumpBrushes(Media::VisualTreeHelper::GetChild(node, i), depth + 1, file);
+    }
+}
+
+static safe_void_coroutine _dumpBrushesForProbe(UIElement root)
+{
+    wchar_t dir[MAX_PATH];
+    const auto len = GetEnvironmentVariableW(L"WT_EFFECT_PROBE", &dir[0], MAX_PATH);
+    if (len == 0 || len >= MAX_PATH - 16 || !root)
+    {
+        co_return;
+    }
+    const auto dispatcher = root.DispatcherQueue();
+    for (const auto pass : { 0, 1 })
+    {
+        if (pass)
+        {
+            co_await winrt::resume_after(800ms);
+            co_await wil::resume_foreground(dispatcher);
+        }
+        FILE* file = nullptr;
+        if (_wfopen_s(&file, fmt::format(L"{}\\tree{}.txt", std::wstring_view{ dir, len }, pass).c_str(), L"w") || !file)
+        {
+            co_return;
+        }
+        _dumpBrushes(root, 0, file);
+        if (const auto xamlRoot = root.XamlRoot())
+        {
+            for (const auto& popup : Media::VisualTreeHelper::GetOpenPopupsForXamlRoot(xamlRoot))
+            {
+                fwprintf(file, L"popup %s\n", popup.Name().c_str());
+                _dumpBrushes(popup, 1, file);
+            }
+        }
+        fclose(file);
+    }
+}
+
 safe_void_coroutine AppHost::_WindowInitializedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
                                                        const winrt::Windows::Foundation::IInspectable& /*arg*/)
 {
@@ -1309,6 +1395,7 @@ safe_void_coroutine AppHost::_WindowInitializedHandler(const winrt::Windows::Fou
 
     WT_STARTUP_MARK("showWindow");
     ShowWindow(_window->GetHandle(), nCmdShow);
+    _dumpBrushesForProbe(_windowLogic.GetRoot());
 
     // If we didn't start the window hidden (in one way or another), then try to
     // pull ourselves to the foreground. Don't necessarily do a whole "summon",

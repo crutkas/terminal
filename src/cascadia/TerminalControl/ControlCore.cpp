@@ -2050,6 +2050,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         {
             // `this` is safe to use now
 
+            WT_STARTUP_MARK("coreSwapChainOnUi");
             _lastSwapChainHandle = std::move(duplicatedHandle);
             // Now bubble the event up to the control.
             SwapChainChanged.raise(*this, nullptr);

@@ -75,6 +75,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         hstring _clientName{}; // The name of the process hosted by this ConPTY connection (as of launch).
 
         bool _receivedFirstByte{ false };
+        int _traceOutputs{ 0 };
         std::chrono::high_resolution_clock::time_point _startTime{};
 
         wil::unique_hfile _pipe;

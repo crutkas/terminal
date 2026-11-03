@@ -805,6 +805,12 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
                     WT_STARTUP_MARK("firstOutput");
                 }
 
+                if (_traceOutputs < 12)
+                {
+                    ++_traceOutputs;
+                    WT_STARTUP_MARK("connOutput");
+                }
+
                 try
                 {
                     TerminalOutput.raise(winrt_wstring_to_array_view(wstr));

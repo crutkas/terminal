@@ -7,6 +7,8 @@
 // and unwound about once per millisecond for a few seconds. The raw return
 // addresses (with the same QPC clock as WT_STARTUP_MARK) and the module list
 // are written to the file for offline symbolization.
+// WT_STARTUP_SAMPLE_ALL=1 instead samples, for two seconds, every thread that
+// ran since the previous tick, tagging each sample with " t<thread id>".
 // When the variable is unset, Start() costs one environment lookup.
 #pragma once
 
@@ -22,16 +24,21 @@ namespace Microsoft::Console::Utils::StartupSampler
         constexpr int MaxSamples = 2000;
         constexpr int MaxDepth = 96;
 
+        constexpr int MaxSamplesAll = 40000;
+        constexpr int MaxThreads = 512;
+
         struct Sample
         {
             int64_t qpc;
             uint32_t depth;
+            uint32_t tid;
             uint64_t pcs[MaxDepth];
         };
 
         struct State
         {
             HANDLE thread;
+            bool all;
             wchar_t path[MAX_PATH];
         };
 
@@ -196,6 +203,10 @@ namespace Microsoft::Console::Utils::StartupSampler
                 {
                     n += sprintf_s(&line[n], sizeof(line) - n, " %llx", samples[i].pcs[d]);
                 }
+                if (n > 0 && samples[i].tid)
+                {
+                    n += sprintf_s(&line[n], sizeof(line) - n, " t%u", samples[i].tid);
+                }
                 if (n > 0)
                 {
                     line[n++] = '\n';
@@ -205,10 +216,110 @@ namespace Microsoft::Console::Utils::StartupSampler
             CloseHandle(file);
         }
 
+        inline bool SampleThread(HANDLE thread, uint32_t tid, Sample& sample) noexcept
+        {
+            if (SuspendThread(thread) == static_cast<DWORD>(-1))
+            {
+                return false;
+            }
+            CONTEXT ctx{};
+            ctx.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+            const auto ok = GetThreadContext(thread, &ctx) != FALSE;
+            if (ok)
+            {
+                LARGE_INTEGER qpc;
+                QueryPerformanceCounter(&qpc);
+                sample.qpc = qpc.QuadPart;
+                sample.tid = tid;
+                sample.depth = Unwind(ctx, &sample.pcs[0]);
+            }
+            ResumeThread(thread);
+            return ok;
+        }
+
+        // All-threads mode: every thread that consumed cycles during the last
+        // tick is sampled, and samples carry the thread id. The thread list is
+        // refreshed while nothing is suspended, since Toolhelp allocates.
+        inline int RunAll(Sample* samples, HANDLE timer) noexcept
+        {
+            static HANDLE handles[MaxThreads];
+            static DWORD tids[MaxThreads];
+            static ULONG64 cycles[MaxThreads];
+            int threadCount = 0;
+            const auto self = GetCurrentThreadId();
+            int count = 0;
+            LARGE_INTEGER freq, start, now;
+            QueryPerformanceFrequency(&freq);
+            QueryPerformanceCounter(&start);
+            for (int tick = 0; count < MaxSamplesAll - MaxThreads; ++tick)
+            {
+                QueryPerformanceCounter(&now);
+                if (now.QuadPart - start.QuadPart > freq.QuadPart * 2)
+                {
+                    break;
+                }
+                if (tick % 5 == 0)
+                {
+                    // NtGetNextThread walks only this process; a Toolhelp
+                    // snapshot of every thread on the system takes milliseconds.
+                    using NextThreadFn = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
+                    static const auto nextThread = reinterpret_cast<NextThreadFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtGetNextThread"));
+                    HANDLE cursor = nullptr;
+                    HANDLE next = nullptr;
+                    auto cursorKept = false;
+                    while (nextThread && nextThread(GetCurrentProcess(), cursor, THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &next) >= 0)
+                    {
+                        if (cursor && !cursorKept)
+                        {
+                            CloseHandle(cursor);
+                        }
+                        const auto tid = GetThreadId(next);
+                        auto known = tid == self;
+                        for (int i = 0; i < threadCount && !known; ++i)
+                        {
+                            known = tids[i] == tid;
+                        }
+                        cursorKept = !known && threadCount < MaxThreads;
+                        if (cursorKept)
+                        {
+                            handles[threadCount] = next;
+                            tids[threadCount] = tid;
+                            cycles[threadCount] = 0;
+                            ++threadCount;
+                        }
+                        cursor = next;
+                    }
+                    if (cursor && !cursorKept)
+                    {
+                        CloseHandle(cursor);
+                    }
+                }
+                LARGE_INTEGER due;
+                due.QuadPart = -10000; // 1 ms
+                SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE);
+                WaitForSingleObject(timer, INFINITE);
+                for (int i = 0; i < threadCount; ++i)
+                {
+                    ULONG64 c = 0;
+                    if (!QueryThreadCycleTime(handles[i], &c) || c == cycles[i])
+                    {
+                        continue;
+                    }
+                    cycles[i] = c;
+                    if (SampleThread(handles[i], tids[i], samples[count]))
+                    {
+                        ++count;
+                    }
+                }
+            }
+            return count;
+        }
+
         inline DWORD WINAPI Run(void* param) noexcept
         {
             const auto state = static_cast<State*>(param);
-            const auto samples = static_cast<Sample*>(VirtualAlloc(nullptr, sizeof(Sample) * MaxSamples, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+            const auto max = state->all ? MaxSamplesAll : MaxSamples;
+            const auto samples = static_cast<Sample*>(VirtualAlloc(nullptr, sizeof(Sample) * max, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
             const auto timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
             if (!samples || !timer)
             {
@@ -216,28 +327,21 @@ namespace Microsoft::Console::Utils::StartupSampler
             }
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
             int count = 0;
-            while (count < MaxSamples)
+            if (state->all)
+            {
+                count = RunAll(samples, timer);
+            }
+            while (!state->all && count < MaxSamples)
             {
                 LARGE_INTEGER due;
                 due.QuadPart = -10000; // 1 ms
                 SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE);
                 WaitForSingleObject(timer, INFINITE);
-                if (SuspendThread(state->thread) == static_cast<DWORD>(-1))
+                if (!SampleThread(state->thread, 0, samples[count]))
                 {
                     break;
                 }
-                CONTEXT ctx{};
-                ctx.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
-                if (GetThreadContext(state->thread, &ctx))
-                {
-                    auto& sample = samples[count];
-                    LARGE_INTEGER qpc;
-                    QueryPerformanceCounter(&qpc);
-                    sample.qpc = qpc.QuadPart;
-                    sample.depth = Unwind(ctx, &sample.pcs[0]);
-                    ++count;
-                }
-                ResumeThread(state->thread);
+                ++count;
             }
             Write(*state, samples, count);
             CloseHandle(timer);
@@ -258,6 +362,7 @@ namespace Microsoft::Console::Utils::StartupSampler
         {
             return;
         }
+        state.all = GetEnvironmentVariableW(L"WT_STARTUP_SAMPLE_ALL", nullptr, 0) != 0;
         using RegisterFn = LONG(NTAPI*)(ULONG, decltype(&details::OnDllNotification), void*, void**);
         const auto registerFn = reinterpret_cast<RegisterFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "LdrRegisterDllNotification"));
         void* cookie = nullptr;

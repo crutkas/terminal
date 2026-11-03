@@ -7,6 +7,7 @@
 #include "../types/inc/User32Utils.hpp"
 #include <WilErrorReporting.h>
 #include <StartupSampler.h>
+#include <EffectCompileProbe.h>
 
 using namespace winrt;
 using namespace winrt::Windows::UI;
@@ -97,6 +98,7 @@ int __stdcall wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int nCmdShow)
 {
     WT_STARTUP_MARK("wWinMain");
     ::Microsoft::Console::Utils::StartupSampler::Start();
+    ::Microsoft::Console::Utils::EffectCompileProbe::Start();
     TraceLoggingRegister(g_hWindowsTerminalProvider);
     ::Microsoft::Console::ErrorReporting::EnableFallbackFailureReporting(g_hWindowsTerminalProvider);
 

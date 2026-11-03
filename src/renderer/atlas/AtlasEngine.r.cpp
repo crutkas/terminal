@@ -7,6 +7,8 @@
 #include "BackendD2D.h"
 #include "BackendD3D.h"
 
+#include <StartupTrace.h>
+
 // #### NOTE ####
 // If you see any code in here that contains "_api." you might be seeing a race condition.
 // The AtlasEngine::Present() method is called on a background thread without any locks,
@@ -50,8 +52,19 @@ try
         }
     }
 
+    // Startup trace: the first frames (incl. cursor blinks) so first-output-to-present can be attributed.
+    static int s_traceFrames = 0;
+    const auto traceFrame = s_traceFrames < 40 && ++s_traceFrames;
+    if (traceFrame)
+    {
+        WT_STARTUP_MARK("aeRender");
+    }
     _b->Render(_p);
     _present();
+    if (traceFrame)
+    {
+        WT_STARTUP_MARK("aePresented");
+    }
     return S_OK;
 }
 catch (const wil::ResultException& exception)
@@ -384,6 +397,7 @@ bool AtlasEngine::_createSwapChain(HANDLE shutdownEvent)
     _p.swapChain.waitForPresentation = true;
 
     LOG_IF_FAILED(_p.swapChain.swapChain->SetMaximumFrameLatency(1));
+    WT_STARTUP_MARK("aeSwapChainCreated");
 
     if (!_waitUntilCanRender(shutdownEvent))
     {
