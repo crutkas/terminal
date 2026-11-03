@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <StaticColors.h>
 #include "TermControl.h"
 
 #include <DefaultSettings.h>
@@ -296,7 +297,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         _isInternalScrollBarUpdate{ false },
         _searchBox{ nullptr }
     {
+        WT_STARTUP_MARK("termCtorStart");
         InitializeComponent();
+        WT_STARTUP_MARK("termXamlLoaded");
 
         _core = _interactivity->Core();
 
@@ -361,12 +364,14 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             // in any layout change chain. That gives us great flexibility in finding the right point
             // at which to initialize our renderer (and our terminal).
             // Any earlier than the last layout update and we may not know the terminal's starting size.
+            WT_STARTUP_MARK("termLayoutUpdated");
             if (_InitializeTerminal(InitializeReason::Create))
             {
                 // Only let this succeed once.
                 _layoutUpdatedRevoker.revoke();
             }
         });
+        WT_STARTUP_MARK("termCtorEnd");
 
         // Get our dispatcher. This will get us the same dispatcher as
         // TermControl::DispatcherQueue().
@@ -1078,7 +1083,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         auto transparentBg = settings.UseBackgroundImageForWindow();
         if (transparentBg)
         {
-            bgColor = winrt::Windows::UI::Colors::Transparent();
+            bgColor = StaticColors::Transparent;
         }
         // GH#11743: Make sure to use the Core's current UseAcrylic value, not
         // the one from the settings. The Core's runtime UseAcrylic may have
@@ -1155,7 +1160,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         auto transparent_bg = _core->Settings().UseBackgroundImageForWindow();
         if (transparent_bg)
         {
-            bg = winrt::Windows::UI::Colors::Transparent();
+            bg = StaticColors::Transparent;
         }
 
         if (auto acrylic = RootGrid().Background().try_as<Media::AcrylicBrush>())
@@ -1400,9 +1405,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         if (windowWidth == 0 || windowHeight == 0)
         {
+            WT_STARTUP_MARK("termInitZeroSize");
             return false;
         }
 
+        WT_STARTUP_MARK("termInitSized");
         _RegisterHighContrastChanged();
 
         // If we're re-attaching an existing content, then we want to proceed even though the Terminal was already initialized.

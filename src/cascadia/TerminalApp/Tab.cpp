@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <StaticColors.h>
 #include "ColorPickupFlyout.h"
 #include "Tab.h"
 #include "SettingsPaneContent.h"
@@ -1128,7 +1129,7 @@ namespace winrt::TerminalApp::implementation
                     // active control in this tab. We'll just recalculate the
                     // current color anyways.
                     tab->_RecalculateAndApplyTabColor();
-                    tab->_tabStatus.TabColorIndicator(tab->GetTabColor().value_or(winrt::Windows::UI::Colors::Transparent()));
+                    tab->_tabStatus.TabColorIndicator(tab->GetTabColor().value_or(StaticColors::Transparent));
                 }
             });
 
@@ -1953,7 +1954,7 @@ namespace winrt::TerminalApp::implementation
 
         _runtimeTabColor.reset();
         _RecalculateAndApplyTabColor();
-        _tabStatus.TabColorIndicator(GetTabColor().value_or(winrt::Windows::UI::Colors::Transparent()));
+        _tabStatus.TabColorIndicator(GetTabColor().value_or(StaticColors::Transparent));
     }
 
     winrt::Microsoft::UI::Xaml::Media::Brush Tab::_BackgroundBrush()
@@ -2367,19 +2368,19 @@ namespace winrt::TerminalApp::implementation
         // see https://www.w3.org/TR/WCAG20/#relativeluminancedef
         if (ColorFix::GetLightness(color) >= lightnessThreshold)
         {
-            auto subtleFillColorSecondary = winrt::Windows::UI::Colors::Black();
+            auto subtleFillColorSecondary = StaticColors::Black;
             subtleFillColorSecondary.A = 0x09;
             subtleFillColorSecondaryBrush.Color(subtleFillColorSecondary);
-            auto subtleFillColorTertiary = winrt::Windows::UI::Colors::Black();
+            auto subtleFillColorTertiary = StaticColors::Black;
             subtleFillColorTertiary.A = 0x06;
             subtleFillColorTertiaryBrush.Color(subtleFillColorTertiary);
         }
         else
         {
-            auto subtleFillColorSecondary = winrt::Windows::UI::Colors::White();
+            auto subtleFillColorSecondary = StaticColors::White;
             subtleFillColorSecondary.A = 0x0F;
             subtleFillColorSecondaryBrush.Color(subtleFillColorSecondary);
-            auto subtleFillColorTertiary = winrt::Windows::UI::Colors::White();
+            auto subtleFillColorTertiary = StaticColors::White;
             subtleFillColorTertiary.A = 0x0A;
             subtleFillColorTertiaryBrush.Color(subtleFillColorTertiary);
         }
@@ -2388,16 +2389,16 @@ namespace winrt::TerminalApp::implementation
         const auto layeredTabColor = color.layer_over(_tabRowColor);
         if (ColorFix::GetLightness(layeredTabColor) >= lightnessThreshold)
         {
-            fontBrush.Color(winrt::Windows::UI::Colors::Black());
-            auto secondaryFontColor = winrt::Windows::UI::Colors::Black();
+            fontBrush.Color(StaticColors::Black);
+            auto secondaryFontColor = StaticColors::Black;
             // For alpha value see: https://github.com/microsoft/microsoft-ui-xaml/blob/7a33ad772d77d908aa6b316ec24e6d2eb3ebf571/dev/CommonStyles/Common_themeresources_any.xaml#L269
             secondaryFontColor.A = 0x9E;
             secondaryFontBrush.Color(secondaryFontColor);
         }
         else
         {
-            fontBrush.Color(winrt::Windows::UI::Colors::White());
-            auto secondaryFontColor = winrt::Windows::UI::Colors::White();
+            fontBrush.Color(StaticColors::White);
+            auto secondaryFontColor = StaticColors::White;
             // For alpha value see: https://github.com/microsoft/microsoft-ui-xaml/blob/7a33ad772d77d908aa6b316ec24e6d2eb3ebf571/dev/CommonStyles/Common_themeresources_any.xaml#L14
             secondaryFontColor.A = 0xC5;
             secondaryFontBrush.Color(secondaryFontColor);
@@ -2450,11 +2451,11 @@ namespace winrt::TerminalApp::implementation
         const auto deselectedActualColor = deselectedTabColor.layer_over(_tabRowColor);
         if (ColorFix::GetLightness(deselectedActualColor) >= lightnessThreshold)
         {
-            deselectedFontBrush.Color(winrt::Windows::UI::Colors::Black());
+            deselectedFontBrush.Color(StaticColors::Black);
         }
         else
         {
-            deselectedFontBrush.Color(winrt::Windows::UI::Colors::White());
+            deselectedFontBrush.Color(StaticColors::White);
         }
 
         // Add the empty theme dictionaries
@@ -2589,7 +2590,7 @@ namespace winrt::TerminalApp::implementation
         // GH#11382 DON'T set the background to null. If you do that, then the
         // tab won't be hit testable at all. Transparent, however, is a totally
         // valid hit test target. That makes sense.
-        TabViewItem().Background(WUX::Media::SolidColorBrush{ winrt::Windows::UI::Colors::Transparent() });
+        TabViewItem().Background(WUX::Media::SolidColorBrush{ StaticColors::Transparent });
 
         _RefreshVisualState();
     }

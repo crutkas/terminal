@@ -25,7 +25,9 @@ static const int CombinedPaneBorderSize = 2 * PaneBorderSize;
 // 200ms was chosen because it's quick enough that it doesn't break your
 // flow, but not too quick to see
 static const int AnimationDurationInMilliseconds = 200;
-static const Duration AnimationDuration = DurationHelper::FromTimeSpan(winrt::Windows::Foundation::TimeSpan(std::chrono::milliseconds(AnimationDurationInMilliseconds)));
+// Built directly rather than via DurationHelper so that loading TerminalApp.dll
+// doesn't activate a XAML factory from a static initializer (~12% of App ctor time).
+static const Duration AnimationDuration{ std::chrono::milliseconds(AnimationDurationInMilliseconds), DurationType::TimeSpan };
 
 Pane::Pane(IPaneContent content, const bool lastFocused) :
     _lastActive{ lastFocused }

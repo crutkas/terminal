@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <StaticColors.h>
 #include "NullableColorPicker.h"
 #include "NullableColorPicker.g.cpp"
 
@@ -88,7 +89,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                     L"NullColorPreview",
                     xaml_typename<winrt::Windows::UI::Color>(),
                     xaml_typename<Editor::NullableColorPicker>(),
-                    PropertyMetadata{ box_value(winrt::Windows::UI::Colors::Transparent()) });
+                    PropertyMetadata{ box_value(StaticColors::Transparent) });
         }
     }
 
@@ -117,11 +118,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         };
         if (isColorLight(color))
         {
-            return SolidColorBrush(Colors::Black());
+            return SolidColorBrush(StaticColors::Black);
         }
         else
         {
-            return SolidColorBrush(Colors::White());
+            return SolidColorBrush(StaticColors::White);
         }
     }
 

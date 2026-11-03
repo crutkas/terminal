@@ -3,6 +3,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <StaticColors.h>
 #include "TerminalPage.h"
 
 #include <TerminalCore/ControlKeyStates.hpp>
@@ -391,7 +392,7 @@ namespace winrt::TerminalApp::implementation
             // looking up the correct ThemeResource from and App dictionary is a
             // capital-H Hard problem.
             const auto transparent = Media::SolidColorBrush();
-            transparent.Color(winrt::Windows::UI::Colors::Transparent());
+            transparent.Color(StaticColors::Transparent);
             _tabRow.Background(transparent);
         }
         _updateThemeColors();
@@ -708,6 +709,7 @@ namespace winrt::TerminalApp::implementation
             {
                 ProcessStartupActions(std::move(_startupActions));
             }
+            WT_STARTUP_MARK("tabsCreated");
 
             _CompleteInitialization();
         }
@@ -1324,7 +1326,7 @@ namespace winrt::TerminalApp::implementation
         if (profile.Guid() == _currentWindowSettings().DefaultProfile())
         {
             // Contrast the default profile with others in font weight.
-            profileMenuItem.FontWeight(FontWeights::Bold());
+            profileMenuItem.FontWeight(StaticFontWeights::Bold);
         }
 
         auto newTabRun = WUX::Documents::Run();
@@ -4212,7 +4214,7 @@ namespace winrt::TerminalApp::implementation
             _tabRow.ShowWorkspacesButton(theme.Window() ? theme.Window().ShowWorkspacesButton() : true);
         }
 
-        Media::SolidColorBrush transparent{ winrt::Windows::UI::Colors::Transparent() };
+        Media::SolidColorBrush transparent{ StaticColors::Transparent };
         _tabView.Background(transparent);
 
         ////////////////////////////////////////////////////////////////////////
@@ -4444,7 +4446,7 @@ namespace winrt::TerminalApp::implementation
         const auto hoverColorAdjustment = isLightAccentColor ? -0.05f : 0.05f;
         const auto pressedColorAdjustment = isLightAccentColor ? -0.1f : 0.1f;
 
-        const auto foregroundColor = isBrightColor ? Colors::Black() : Colors::White();
+        const auto foregroundColor = isBrightColor ? StaticColors::Black : StaticColors::White;
         const auto hoverColor = til::color{ ColorFix::AdjustLightness(accentColor, hoverColorAdjustment) };
         const auto pressedColor = til::color{ ColorFix::AdjustLightness(accentColor, pressedColorAdjustment) };
 
@@ -4529,7 +4531,7 @@ namespace winrt::TerminalApp::implementation
         }
         else
         {
-            backgroundBrush = winrt::Microsoft::UI::Xaml::Media::SolidColorBrush{ winrt::Windows::UI::Colors::Black() };
+            backgroundBrush = winrt::Microsoft::UI::Xaml::Media::SolidColorBrush{ StaticColors::Black };
         }
 
         if (res.HasKey(defaultForegroundKey))
@@ -4539,7 +4541,7 @@ namespace winrt::TerminalApp::implementation
         }
         else
         {
-            foregroundBrush = winrt::Microsoft::UI::Xaml::Media::SolidColorBrush{ winrt::Windows::UI::Colors::White() };
+            foregroundBrush = winrt::Microsoft::UI::Xaml::Media::SolidColorBrush{ StaticColors::White };
         }
 
         _newTabButton.Background(backgroundBrush);
@@ -5271,7 +5273,7 @@ namespace winrt::TerminalApp::implementation
             // If SystemAccentColor is _not_ a Color for some reason, use
             // Transparent as the color, so we don't do this process again on
             // the next pane (by leaving s_focusedBorderBrush nullptr)
-            auto actualColor = winrt::unbox_value_or<Color>(colorFromResources, Colors::Black());
+            auto actualColor = winrt::unbox_value_or<Color>(colorFromResources, StaticColors::Black);
             _paneResources.focusedBorderBrush = SolidColorBrush(actualColor);
         }
         else
@@ -5279,7 +5281,7 @@ namespace winrt::TerminalApp::implementation
             // DON'T use Transparent here - if it's "Transparent", then it won't
             // be able to hittest for clicks, and then clicking on the border
             // will eat focus.
-            _paneResources.focusedBorderBrush = SolidColorBrush{ Colors::Black() };
+            _paneResources.focusedBorderBrush = SolidColorBrush{ StaticColors::Black };
         }
 
         const auto unfocusedBorderBrushKey = winrt::box_value(L"UnfocusedBorderBrush");
@@ -5296,7 +5298,7 @@ namespace winrt::TerminalApp::implementation
             // DON'T use Transparent here - if it's "Transparent", then it won't
             // be able to hittest for clicks, and then clicking on the border
             // will eat focus.
-            _paneResources.unfocusedBorderBrush = SolidColorBrush{ Colors::Black() };
+            _paneResources.unfocusedBorderBrush = SolidColorBrush{ StaticColors::Black };
         }
 
         const auto broadcastColorKey = winrt::box_value(L"BroadcastPaneBorderColor");
@@ -5311,7 +5313,7 @@ namespace winrt::TerminalApp::implementation
             // DON'T use Transparent here - if it's "Transparent", then it won't
             // be able to hittest for clicks, and then clicking on the border
             // will eat focus.
-            _paneResources.broadcastBorderBrush = SolidColorBrush{ Colors::Black() };
+            _paneResources.broadcastBorderBrush = SolidColorBrush{ StaticColors::Black };
         }
     }
 

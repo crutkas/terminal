@@ -6,6 +6,7 @@
 #include "resource.h"
 #include "../types/inc/User32Utils.hpp"
 #include <WilErrorReporting.h>
+#include <StartupSampler.h>
 
 using namespace winrt;
 using namespace winrt::Windows::UI;
@@ -29,6 +30,16 @@ TRACELOGGING_DEFINE_PROVIDER(
 // you want localized for WindowsTerminal.exe should be stuck in
 // ...\TerminalApp\Resources\en-US\Resources.resw
 UTILS_DEFINE_LIBRARY_RESOURCE_SCOPE(L"TerminalApp/Resources");
+
+// Runs before the CRT's user-level static initializers, splitting pre-wWinMain
+// time into process creation, image loading and static initialization.
+#pragma warning(suppress : 4073) // initializers put in library initialization area
+#pragma init_seg(lib)
+static const bool s_crtInitMark = []() noexcept {
+    ::Microsoft::Console::Utils::StartupTrace::MarkProcessCreated();
+    WT_STARTUP_MARK("crtInit");
+    return true;
+}();
 
 // Routine Description:
 // - Takes an image architecture and locates a string resource that maps to that architecture.
@@ -85,6 +96,7 @@ static void EnsureNativeArchitecture()
 int __stdcall wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int nCmdShow)
 {
     WT_STARTUP_MARK("wWinMain");
+    ::Microsoft::Console::Utils::StartupSampler::Start();
     TraceLoggingRegister(g_hWindowsTerminalProvider);
     ::Microsoft::Console::ErrorReporting::EnableFallbackFailureReporting(g_hWindowsTerminalProvider);
 

@@ -25,22 +25,50 @@ namespace Microsoft::Console::Utils::StartupTrace
         return file;
     }
 
-    inline void Mark(const char* name) noexcept
+    inline void MarkAt(long long qpc, const char* name) noexcept
     {
         const auto file = File();
         if (file == INVALID_HANDLE_VALUE)
         {
             return;
         }
-        LARGE_INTEGER qpc;
-        QueryPerformanceCounter(&qpc);
         char line[160];
-        const auto n = sprintf_s(&line[0], sizeof(line), "%lld %lu %s\n", qpc.QuadPart, GetCurrentThreadId(), name);
+        const auto n = sprintf_s(&line[0], sizeof(line), "%lld %lu %s\n", qpc, GetCurrentThreadId(), name);
         if (n > 0)
         {
             DWORD written;
             WriteFile(file, &line[0], static_cast<DWORD>(n), &written, nullptr);
         }
+    }
+
+    inline void Mark(const char* name) noexcept
+    {
+        if (File() == INVALID_HANDLE_VALUE)
+        {
+            return;
+        }
+        LARGE_INTEGER qpc;
+        QueryPerformanceCounter(&qpc);
+        MarkAt(qpc.QuadPart, name);
+    }
+
+    // Emits "processCreated" at the kernel's process creation time, translated
+    // onto the QPC clock, so time spent before any of our code runs is visible.
+    inline void MarkProcessCreated() noexcept
+    {
+        if (File() == INVALID_HANDLE_VALUE)
+        {
+            return;
+        }
+        FILETIME created, exited, kernel, user, now;
+        LARGE_INTEGER qpc, freq;
+        GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
+        GetSystemTimePreciseAsFileTime(&now);
+        QueryPerformanceCounter(&qpc);
+        QueryPerformanceFrequency(&freq);
+        const auto ft = [](const FILETIME& f) { return (static_cast<long long>(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
+        const auto ago100ns = ft(now) - ft(created);
+        MarkAt(qpc.QuadPart - ago100ns * freq.QuadPart / 10'000'000, "processCreated");
     }
 }
 

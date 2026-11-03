@@ -189,6 +189,7 @@ void AppHost::Initialize()
 {
     // You aren't allowed to do ANY XAML before this line!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
     _window->Initialize();
+    WT_STARTUP_MARK("ahWindowInit");
 
     // Signals once XAML has produced a frame, so ShowWindow never reveals an unpainted window (GH#11561).
     _firstFrameRenderedToken = winrt::Microsoft::UI::Xaml::Media::CompositionTarget::Rendered([ev = _firstFrameRendered](auto&&, auto&&) {
@@ -203,6 +204,7 @@ void AppHost::Initialize()
     {
         // You aren't allowed to do anything with the TerminalPage before this line!!!!!!!
         withWindow->Initialize(_window->GetHandle());
+        WT_STARTUP_MARK("ahWithWindow");
     }
 
     if (_useNonClientArea)
@@ -271,7 +273,9 @@ void AppHost::Initialize()
     _revokers.PropertyChanged = _windowLogic.PropertyChanged(winrt::auto_revoke, { this, &AppHost::_PropertyChangedHandler });
 
     _appLogic.Create();
+    WT_STARTUP_MARK("ahAppCreate");
     _windowLogic.Create();
+    WT_STARTUP_MARK("ahWindowCreate");
 
     _revokers.TitleChanged = _windowLogic.TitleChanged(winrt::auto_revoke, { this, &AppHost::_AppTitleChanged });
     _revokers.CloseWindowRequested = _windowLogic.CloseWindowRequested(winrt::auto_revoke, { this, &AppHost::_CloseRequested });

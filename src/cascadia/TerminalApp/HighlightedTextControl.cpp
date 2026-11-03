@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <StaticColors.h>
 #include "winrt/Windows.UI.Xaml.Interop.h" // TypeName, xaml_typename
 #include "winrt/Microsoft.UI.Xaml.Interop.h" // WinUI 3 bindable interop
 #include "HighlightedTextControl.h"
@@ -154,7 +155,7 @@ namespace winrt::TerminalApp::implementation
                     else
                     {
                         // Default style: bold
-                        run.FontWeight(FontWeights::Bold());
+                        run.FontWeight(StaticFontWeights::Bold);
                     }
                     inlinesCollection.Append(run);
 

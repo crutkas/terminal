@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <StaticColors.h>
 #include "TermControl.h"
 #include "XamlLights.h"
 #include "VisualBellLight.g.cpp"
@@ -44,7 +45,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         if (!CompositionLight())
         {
             auto spotLight{ winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(newElement).Compositor().CreateAmbientLight() };
-            spotLight.Color(winrt::Windows::UI::Colors::Gray());
+            spotLight.Color(StaticColors::Gray);
             CompositionLight(spotLight);
         }
     }

@@ -349,6 +349,63 @@ AppHost* WindowEmperor::_mostRecentWindow() const noexcept
     return mostRecent;
 }
 
+// Loading a .lnk through IShellLink resolves its target through the shell
+// namespace, which costs milliseconds per pin on every unpackaged launch. A
+// shortcut to us stores our file name verbatim (UTF-16 in its ID list, ANSI in
+// its LinkInfo), so a raw byte scan cheaply rules out shortcuts to other apps.
+// Returns true when unsure, so the caller falls back to the full check.
+static bool lnkMayTarget(const std::wstring& lnkPath, const std::wstring_view exeName)
+{
+    const wil::unique_hfile file{ CreateFileW(lnkPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr) };
+    LARGE_INTEGER size{};
+    if (!file || !GetFileSizeEx(file.get(), &size) || size.QuadPart > 1024 * 1024 || exeName.empty())
+    {
+        return true;
+    }
+
+    std::string data(gsl::narrow_cast<size_t>(size.QuadPart), '\0');
+    DWORD read = 0;
+    if (!ReadFile(file.get(), data.data(), gsl::narrow_cast<DWORD>(data.size()), &read, nullptr))
+    {
+        return true;
+    }
+    data.resize(read);
+
+    const auto lower = [](const wchar_t ch) noexcept { return ch >= L'A' && ch <= L'Z' ? ch | 0x20 : ch; };
+    for (const auto ch : exeName)
+    {
+        if (ch >= 0x80)
+        {
+            return true;
+        }
+    }
+
+    const auto matchesAt = [&](const size_t offset, const size_t stride) noexcept {
+        for (size_t i = 0; i < exeName.size(); ++i)
+        {
+            const auto pos = offset + i * stride;
+            if (lower(static_cast<unsigned char>(data[pos])) != lower(exeName[i]) || (stride == 2 && data[pos + 1] != '\0'))
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    for (const size_t stride : { 1, 2 })
+    {
+        const auto span = (exeName.size() - 1) * stride + stride;
+        for (size_t offset = 0; offset + span <= data.size(); ++offset)
+        {
+            if (matchesAt(offset, stride))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // GH#20053: The shell resolves taskbar grouping identity as: per-window AUMID >
 // per-process AUMID > auto-derived from exe path. Before we started setting a
 // process AUMID, both the pinned .lnk and the process used auto-derived
@@ -373,6 +430,7 @@ AppHost* WindowEmperor::_mostRecentWindow() const noexcept
 void WindowEmperor::_setupAumid(const std::wstring& aumid)
 {
     const auto ourExePath = wil::GetModuleFileNameW<std::wstring>(nullptr);
+    const auto ourExeName = std::wstring_view{ ourExePath }.substr(ourExePath.rfind(L'\\') + 1);
 
     bool needsDeferredStamping = false;
     std::wstring pinnedLnkPath;
@@ -390,6 +448,11 @@ void WindowEmperor::_setupAumid(const std::wstring& aumid)
         do
         {
             const auto lnkPath = taskbarDir + findData.cFileName;
+
+            if (!lnkMayTarget(lnkPath, ourExeName))
+            {
+                continue;
+            }
 
             wil::com_ptr<IShellLinkW> shellLink;
             if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&shellLink))))

@@ -4,6 +4,7 @@
 *                                                       *
 ********************************************************/
 #include "pch.h"
+#include <StaticColors.h>
 #include "NonClientIslandWindow.h"
 
 #include <dwmapi.h>
@@ -1036,7 +1037,7 @@ void NonClientIslandWindow::_UpdateFrameMargins() const noexcept
         const auto backgroundSolidBrush = backgroundBrush.try_as<Media::SolidColorBrush>();
         const auto backgroundAcrylicBrush = backgroundBrush.try_as<Media::AcrylicBrush>();
 
-        til::color backgroundColor = Colors::Black();
+        til::color backgroundColor = StaticColors::Black;
         if (backgroundSolidBrush)
         {
             backgroundColor = backgroundSolidBrush.Color();
