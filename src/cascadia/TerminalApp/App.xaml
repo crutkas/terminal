@@ -194,6 +194,28 @@
 
                             <SolidColorBrush x:Key="BroadcastPaneBorderColor"
                                              Color="{StaticResource SystemAccentColorDark2}" />
+
+                            <!--
+                                WinUI 3 paints the ScrollBar track with
+                                AcrylicInAppFillColorDefaultBrush. In-app
+                                acrylic is composited in-process, so the first
+                                frame waits ~250ms for its effect shaders to be
+                                compiled at runtime. The track sits over opaque
+                                content anyway, so use acrylic's own fallback
+                                color as a solid brush instead.
+                            -->
+                            <SolidColorBrush x:Key="ScrollBarTrackFill"
+                                             Color="#2C2C2C" />
+                            <StaticResource x:Key="ScrollBarTrackFillPointerOver"
+                                            ResourceKey="ScrollBarTrackFill" />
+                            <StaticResource x:Key="ScrollBarTrackFillDisabled"
+                                            ResourceKey="ScrollBarTrackFill" />
+                            <StaticResource x:Key="ScrollBarTrackStroke"
+                                            ResourceKey="ScrollBarTrackFill" />
+                            <StaticResource x:Key="ScrollBarTrackStrokePointerOver"
+                                            ResourceKey="ScrollBarTrackFill" />
+                            <StaticResource x:Key="ScrollBarTrackStrokeDisabled"
+                                            ResourceKey="ScrollBarTrackFill" />
                         </ResourceDictionary>
 
                         <ResourceDictionary x:Key="Light">
@@ -213,6 +235,20 @@
 
                             <SolidColorBrush x:Key="BroadcastPaneBorderColor"
                                              Color="{StaticResource SystemAccentColorLight2}" />
+
+                            <!--  See the Dark ScrollBarTrackFill comment above.  -->
+                            <SolidColorBrush x:Key="ScrollBarTrackFill"
+                                             Color="#F9F9F9" />
+                            <StaticResource x:Key="ScrollBarTrackFillPointerOver"
+                                            ResourceKey="ScrollBarTrackFill" />
+                            <StaticResource x:Key="ScrollBarTrackFillDisabled"
+                                            ResourceKey="ScrollBarTrackFill" />
+                            <StaticResource x:Key="ScrollBarTrackStroke"
+                                            ResourceKey="ScrollBarTrackFill" />
+                            <StaticResource x:Key="ScrollBarTrackStrokePointerOver"
+                                            ResourceKey="ScrollBarTrackFill" />
+                            <StaticResource x:Key="ScrollBarTrackStrokeDisabled"
+                                            ResourceKey="ScrollBarTrackFill" />
                         </ResourceDictionary>
 
                         <ResourceDictionary x:Key="HighContrast">
@@ -236,6 +272,20 @@
 
                             <SolidColorBrush x:Key="BroadcastPaneBorderColor"
                                              Color="{StaticResource SystemColorHighlightColor}" />
+
+                            <!--  WinUI's own (already solid) HighContrast ScrollBar track values.  -->
+                            <StaticResource x:Key="ScrollBarTrackFill"
+                                            ResourceKey="SystemControlPageBackgroundChromeLowBrush" />
+                            <StaticResource x:Key="ScrollBarTrackFillPointerOver"
+                                            ResourceKey="SystemControlPageBackgroundChromeLowBrush" />
+                            <StaticResource x:Key="ScrollBarTrackFillDisabled"
+                                            ResourceKey="SystemControlDisabledTransparentBrush" />
+                            <StaticResource x:Key="ScrollBarTrackStroke"
+                                            ResourceKey="SystemControlForegroundTransparentBrush" />
+                            <StaticResource x:Key="ScrollBarTrackStrokePointerOver"
+                                            ResourceKey="SystemControlForegroundTransparentBrush" />
+                            <StaticResource x:Key="ScrollBarTrackStrokeDisabled"
+                                            ResourceKey="SystemControlDisabledTransparentBrush" />
                         </ResourceDictionary>
 
                     </ResourceDictionary.ThemeDictionaries>
