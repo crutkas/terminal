@@ -5,6 +5,7 @@
 
 #include "CommonState.hpp"
 #include "../directio.h"
+#include "../misc.h"
 #include "../../terminal/adapter/InteractDispatch.hpp"
 #include "../../terminal/parser/InputStateMachineEngine.hpp"
 
@@ -37,6 +38,27 @@ constexpr CHAR_INFO ci_blu(wchar_t ch) noexcept
 #define decawm(h) "\x1b[?7" #h // DECAWM: Autowrap Mode
 #define decsc() "\x1b\x37" // DECSC: DEC Save Cursor (+ attributes)
 #define decrc() "\x1b\x38" // DECRC: DEC Restore Cursor (+ attributes)
+
+// Makes the bytes of a test failure readable.
+static std::wstring escapeBytes(std::string_view str)
+{
+    std::wstring result;
+    for (const auto ch : str)
+    {
+        const auto byte = static_cast<uint8_t>(ch);
+        if (byte >= 0x20 && byte < 0x7F && byte != '\\')
+        {
+            result.push_back(static_cast<wchar_t>(byte));
+        }
+        else
+        {
+            wchar_t buf[8];
+            swprintf_s(buf, L"\\x%02X", static_cast<unsigned>(byte));
+            result.append(buf);
+        }
+    }
+    return result;
+}
 
 // The escape sequences that ci_red() / ci_blu() result in.
 #define sgr_red(s) "\x1b[0;31;42m" s
@@ -284,6 +306,190 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         expected = "a\t\r\n\r\nb";
         actual = readOutput();
         VERIFY_ARE_EQUAL(expected, actual);
+    }
+
+    // WriteConsoleA with UTF-8 forwards the text it received as is, instead of encoding the UTF-16 it was converted to.
+    // That has to be indistinguishable from what WriteConsoleW produces for the same text.
+    TEST_METHOD(WriteConsoleAUtf8)
+    {
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        const auto initialMode = screenInfo->OutputMode;
+        const auto initialCP = gci.OutputCP;
+        const auto restore = wil::scope_exit([&]() {
+            screenInfo->OutputMode = initialMode;
+            gci.OutputCP = initialCP;
+            SetConsoleCPInfo(TRUE);
+        });
+        gci.OutputCP = CP_UTF8;
+        SetConsoleCPInfo(TRUE);
+
+        const auto begin = [&](bool noAutoReturn) {
+            resetContents();
+            screenInfo->OutputMode = initialMode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+            WI_UpdateFlag(screenInfo->OutputMode, DISABLE_NEWLINE_AUTO_RETURN, noAutoReturn);
+            std::ignore = readOutput();
+        };
+        const auto writeA = [&](std::string_view text) {
+            if (!text.empty())
+            {
+                size_t read = 0;
+                THROW_IF_FAILED(routines.WriteConsoleAImpl(*screenInfo, text, read, nullptr));
+                VERIFY_ARE_EQUAL(text.size(), read);
+            }
+            return std::string{ readOutput() };
+        };
+        const auto writeW = [&](std::string_view text) {
+            if (!text.empty())
+            {
+                std::wstring wide(text.size(), L'\0');
+                const auto len = MultiByteToWideChar(CP_UTF8, 0, text.data(), gsl::narrow<int>(text.size()), wide.data(), gsl::narrow<int>(wide.size()));
+                VERIFY_IS_TRUE(len > 0);
+                wide.resize(gsl::narrow<size_t>(len));
+                size_t read = 0;
+                THROW_IF_FAILED(routines.WriteConsoleWImpl(*screenInfo, wide, read, nullptr));
+            }
+            return std::string{ readOutput() };
+        };
+
+        size_t failures = 0;
+        const auto fail = [&](const std::wstring& message) {
+            if (failures++ < 8)
+            {
+                Log::Comment(message.c_str());
+            }
+        };
+
+        // LF is translated to CRLF, unless it's the first character, or already preceded by a CR or LF.
+        {
+            struct Case
+            {
+                std::string_view input;
+                std::string_view crlf;
+            };
+            static constexpr Case cases[]{
+                { "abc", "abc" },
+                { "\n", "\r\n" },
+                { "a\nb", "a\r\nb" },
+                { "a\r\nb", "a\r\nb" },
+                { "a\n\nb", "a\r\n\nb" },
+                { "\n\r\n", "\r\n\r\n" },
+                { "a\r\n\r\nb", "a\r\n\r\nb" },
+                { "\xC3\xA9\n\xE2\x82\xAC\n\xF0\x9F\x98\x80", "\xC3\xA9\r\n\xE2\x82\xAC\r\n\xF0\x9F\x98\x80" },
+                // Long enough for the SIMD loop that looks for LFs.
+                { "ab\ncd\r\nef\ngh\r\nij\nkl\r\nmn\nop\r\nqr\nst\n", "ab\r\ncd\r\nef\r\ngh\r\nij\r\nkl\r\nmn\r\nop\r\nqr\r\nst\r\n" },
+            };
+
+            for (const auto noAutoReturn : { false, true })
+            {
+                for (const auto& c : cases)
+                {
+                    begin(noAutoReturn);
+                    const auto actual = writeA(c.input);
+                    const auto expected = noAutoReturn ? c.input : c.crlf;
+                    if (actual != expected)
+                    {
+                        fail(L"input " + escapeBytes(c.input) + L" noAutoReturn=" + std::to_wstring(noAutoReturn) + L": expected " + escapeBytes(expected) + L" but got " + escapeBytes(actual));
+                    }
+                }
+            }
+        }
+
+        uint32_t rng = 0x9E3779B9;
+        const auto next = [&](size_t n) {
+            rng = rng * 1664525u + 1013904223u;
+            return static_cast<size_t>(rng >> 8) % n;
+        };
+        static constexpr std::string_view pieces[]{ "a", "a", "a", " ", "\r", "\n", "\n", "\xC3\xA9", "\xE2\x82\xAC", "\xF0\x9F\x98\x80" };
+        // With noWrap, no line reaches the right edge of the 8 column wide buffer, which makes the expected output simple.
+        const auto makeText = [&](size_t target, bool noWrap) {
+            std::string text;
+            size_t col = 0;
+            while (text.size() < target)
+            {
+                const auto piece = pieces[next(std::size(pieces))];
+                if (piece == "\r" || piece == "\n")
+                {
+                    col = 0;
+                }
+                else
+                {
+                    if (noWrap && col + 2 > 6)
+                    {
+                        text.push_back('\n');
+                        col = 0;
+                    }
+                    col += piece.size() == 4 ? 2 : 1;
+                }
+                text.append(piece);
+            }
+            return text;
+        };
+
+        std::vector<std::pair<std::string, bool>> texts;
+        for (size_t target = 1; target < 72; ++target)
+        {
+            texts.emplace_back(makeText(target, false), false);
+            texts.emplace_back(makeText(target, true), true);
+        }
+        // Text that has VT sequences in it, which make conhost inject mode changes into the output.
+        texts.emplace_back("a\x1b" "cb\nc", false);
+        texts.emplace_back("\x1b[?1004h\xC3\xA9\n\xE2\x82\xAC", false);
+        texts.emplace_back("\x1b[?9001hx\ny", false);
+        texts.emplace_back("x\x1b[20hy\nz\n", false);
+
+        for (const auto noAutoReturn : { false, true })
+        {
+            for (const auto& [text, noWrap] : texts)
+            {
+                // An independent implementation of the LF -> CRLF translation.
+                if (noWrap)
+                {
+                    std::string expected;
+                    for (size_t i = 0; i < text.size(); ++i)
+                    {
+                        if (!noAutoReturn && text[i] == '\n' && (i == 0 || (text[i - 1] != '\r' && text[i - 1] != '\n')))
+                        {
+                            expected.push_back('\r');
+                        }
+                        expected.push_back(text[i]);
+                    }
+
+                    begin(noAutoReturn);
+                    const auto actual = writeA(text);
+                    if (actual != expected)
+                    {
+                        fail(L"input " + escapeBytes(text) + L" noAutoReturn=" + std::to_wstring(noAutoReturn) + L": expected " + escapeBytes(expected) + L" but got " + escapeBytes(actual));
+                    }
+                }
+
+                // The same text is written in two calls, which may end in the middle of a character.
+                // In that case WriteConsoleA holds the incomplete character back until the next call.
+                for (size_t cut = 0; cut <= text.size(); ++cut)
+                {
+                    auto split = cut;
+                    while (split > 0 && split < text.size() && (static_cast<uint8_t>(text[split]) & 0xC0) == 0x80)
+                    {
+                        --split;
+                    }
+
+                    const std::string_view view{ text };
+
+                    begin(noAutoReturn);
+                    // The order of evaluation of the operands of `+` is unspecified (MSVC does it right to left), so these can't be a single expression.
+                    auto actual = writeA(view.substr(0, cut));
+                    actual += writeA(view.substr(cut));
+                    begin(noAutoReturn);
+                    auto expected = writeW(view.substr(0, split));
+                    expected += writeW(view.substr(split));
+                    if (actual != expected)
+                    {
+                        fail(L"input " + escapeBytes(text) + L" noAutoReturn=" + std::to_wstring(noAutoReturn) + L" cut=" + std::to_wstring(cut) + L": WriteConsoleW produced " + escapeBytes(expected) + L" but WriteConsoleA " + escapeBytes(actual));
+                    }
+                }
+            }
+        }
+
+        VERIFY_ARE_EQUAL(size_t{ 0 }, failures);
     }
 
     // Proves that graphics sequences (Kitty APC, Sixel DCS) emitted by a shell are

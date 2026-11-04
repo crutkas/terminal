@@ -388,7 +388,7 @@ void WriteCharsLegacy(SCREEN_INFORMATION& screenInfo, const std::wstring_view& t
 
 // This is the main entrypoint for conhost to write VT to the buffer.
 // This wrapper around StateMachine exists so that we can add the necessary ConPTY transformations.
-void WriteCharsVT(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str)
+void WriteCharsVT(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str, std::string_view utf8)
 {
     auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
     auto& stateMachine = screenInfo.GetStateMachine();
@@ -407,6 +407,23 @@ void WriteCharsVT(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str)
     if (writer)
     {
         const auto& injections = stateMachine.GetInjections();
+
+        // If the caller already has the text as well-formed UTF-8 and nothing needs to be injected into it,
+        // we can forward it as is, instead of encoding the UTF-16 `str` again.
+        if (!utf8.empty() && injections.empty())
+        {
+            if (disableNewlineTranslation)
+            {
+                writer.WriteUTF8(utf8);
+            }
+            else
+            {
+                writer.WriteUTF8TranslateCRLF(utf8);
+            }
+            writer.Submit();
+            return;
+        }
+
         size_t offset = 0;
 
         // DISABLE_NEWLINE_AUTO_RETURN not being set is equivalent to a LF -> CRLF translation.
@@ -483,7 +500,7 @@ void WriteClearScreen(SCREEN_INFORMATION& screenInfo)
 // - pwchBuffer - wide character text to be inserted into buffer
 // - pcbBuffer - byte count of pwchBuffer on the way in, number of bytes consumed on the way out.
 // - screenInfo - Screen Information class to write the text into at the current cursor position
-[[nodiscard]] HRESULT DoWriteConsole(SCREEN_INFORMATION& screenInfo, std::wstring_view str)
+[[nodiscard]] HRESULT DoWriteConsole(SCREEN_INFORMATION& screenInfo, std::wstring_view str, std::string_view utf8)
 try
 {
     if (WI_IsAnyFlagClear(screenInfo.OutputMode, ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT))
@@ -492,7 +509,7 @@ try
     }
     else
     {
-        WriteCharsVT(screenInfo, str);
+        WriteCharsVT(screenInfo, str, utf8);
     }
     return S_OK;
 }
@@ -535,13 +552,23 @@ CATCH_RETURN()
         const auto codepage{ consoleInfo.OutputCP };
         auto leadByteCaptured{ false };
         auto leadByteConsumed{ false };
-        std::wstring wstr{};
+        // Reusing the buffer saves an allocation on every call. Like u8State, it's protected by the console lock.
+        static std::wstring wstr;
         static til::u8state u8State{};
+        wstr.clear();
+        // The lock is still held when this runs, as it's declared after `unlock`.
+        const auto trimBuffer = wil::scope_exit([&] {
+            if (wstr.capacity() > 128 * 1024)
+            {
+                std::wstring{}.swap(wstr);
+            }
+        });
+        std::string_view utf8;
 
         // Convert our input parameters to Unicode
         if (codepage == CP_UTF8)
         {
-            RETURN_IF_FAILED(til::u8u16(buffer, wstr, u8State));
+            RETURN_IF_FAILED(til::u8u16(buffer, wstr, u8State, &utf8));
             read = buffer.size();
         }
         else
@@ -644,7 +671,7 @@ CATCH_RETURN()
         }
 
         // Make the W version of the call
-        const auto hr = DoWriteConsole(screenInfo, wstr);
+        const auto hr = DoWriteConsole(screenInfo, wstr, utf8);
 
         // Calculate how many bytes of the original A buffer were consumed in the W version of the call to satisfy mbBufferRead.
         // For UTF-8 conversions, we've already returned this information above.

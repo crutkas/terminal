@@ -571,6 +571,83 @@ void VtIo::Writer::WriteUTF8(std::string_view str) const
     _io->_back.append(str);
 }
 
+// Returns the index of the first LF at or after `i` that WriteUTF16TranslateCRLF prepends a CR to: An LF that's either the
+// first character, or isn't preceded by a CR or LF. Returns `size` if there is none. This is the closed form of the
+// algorithm in WriteUTF16TranslateCRLF. The two are equivalent for UTF-8 as 0x0A and 0x0D never occur inside multi-byte sequences.
+#pragma warning(push)
+#pragma warning(disable : 26472) // Don't use a static_cast for arithmetic conversions. Use brace initialization, gsl::narrow_cast or gsl::narrow (type.1).
+#pragma warning(disable : 26481) // Don't use pointer arithmetic. Use span instead (bounds.1).
+#pragma warning(disable : 26482) // Only index into arrays using constant expressions (bounds.2).
+#pragma warning(disable : 26490) // Don't use reinterpret_cast (type.1).
+static size_t FindLFNeedingCR(const char* const data, const size_t size, size_t i) noexcept
+{
+    if (i == 0)
+    {
+        if (size == 0 || data[0] == '\n')
+        {
+            return 0;
+        }
+        i = 1;
+    }
+
+#if defined(TIL_SSE_INTRINSICS)
+    {
+        const auto cr = _mm_set1_epi8('\r');
+        const auto lf = _mm_set1_epi8('\n');
+        for (; i + 16 <= size; i += 16)
+        {
+            const auto cur = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + i));
+            const auto prev = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + i - 1));
+            const auto prevIsCRLF = _mm_or_si128(_mm_cmpeq_epi8(prev, cr), _mm_cmpeq_epi8(prev, lf));
+            const auto mask = static_cast<unsigned>(_mm_movemask_epi8(_mm_andnot_si128(prevIsCRLF, _mm_cmpeq_epi8(cur, lf))));
+            if (mask)
+            {
+                unsigned long index;
+                _BitScanForward(&index, mask);
+                return i + index;
+            }
+        }
+    }
+#endif
+
+    for (; i < size; ++i)
+    {
+        if (data[i] == '\n' && data[i - 1] != '\r' && data[i - 1] != '\n')
+        {
+            return i;
+        }
+    }
+
+    return size;
+}
+#pragma warning(pop)
+
+// Same as WriteUTF16TranslateCRLF, but for text that already is UTF-8: It doesn't need to be encoded
+// and the LF -> CRLF translation is a single pass that copies the text in the largest possible pieces.
+void VtIo::Writer::WriteUTF8TranslateCRLF(std::string_view str) const
+{
+    const auto data = str.data();
+    const auto size = str.size();
+    size_t copied = 0;
+    size_t pos = 0;
+
+    for (;;)
+    {
+        const auto lf = FindLFNeedingCR(data, size, pos);
+        if (lf == size)
+        {
+            break;
+        }
+
+        _io->_back.append(data + copied, lf - copied);
+        _io->_back.push_back('\r');
+        copied = lf;
+        pos = lf + 1;
+    }
+
+    _io->_back.append(data + copied, size - copied);
+}
+
 void VtIo::Writer::WriteUTF16(std::wstring_view str) const
 {
     if (str.empty())
@@ -601,8 +678,21 @@ void VtIo::Writer::WriteUTF16(std::wstring_view str) const
 #endif
     // NOTE: Throwing inside resize_and_overwrite invokes undefined behavior.
     _io->_back.resize_and_overwrite(totalUTF8Cap, [&](char* buf, const size_t) noexcept {
-        const auto len = WideCharToMultiByte(CP_UTF8, 0, str.data(), gsl::narrow_cast<int>(incomingUTF16Len), buf + existingUTF8Len, gsl::narrow_cast<int>(incomingUTF8Cap), nullptr, nullptr);
-        return existingUTF8Len + std::max(0, len);
+        const auto dst = buf + existingUTF8Len;
+
+        // Text is overwhelmingly well-formed and mostly ASCII, which the SIMD encoder handles on its own.
+        // It stops at anything it doesn't fully understand, e.g. unpaired surrogates, which are left to the platform.
+        // The remaining capacity is always sufficient: `fast.out` is at most 3 bytes per consumed code unit.
+        const auto fast = til::details::u16_to_u8_prefix(str.data(), incomingUTF16Len, dst);
+        auto written = fast.out;
+
+        if (fast.in < incomingUTF16Len)
+        {
+            const auto len = WideCharToMultiByte(CP_UTF8, 0, str.data() + fast.in, gsl::narrow_cast<int>(incomingUTF16Len - fast.in), dst + fast.out, gsl::narrow_cast<int>(incomingUTF8Cap - fast.out), nullptr, nullptr);
+            written += std::max(0, len);
+        }
+
+        return existingUTF8Len + written;
     });
 
 #undef resize_and_overwrite

@@ -72,6 +72,7 @@
     <ClInclude Include="..\..\inc\til\ticket_lock.h" />
     <ClInclude Include="..\..\inc\til\type_traits.h" />
     <ClInclude Include="..\..\inc\til\u8u16convert.h" />
+    <ClInclude Include="..\..\inc\til\u8u16fast.h" />
     <ClInclude Include="..\..\inc\til\unicode.h" />
     <ClInclude Include="..\..\inc\til\winrt.h" />
     <ClInclude Include="..\precomp.h" />

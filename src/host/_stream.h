@@ -20,9 +20,12 @@ Revision History:
 #include "writeData.hpp"
 
 void WriteCharsLegacy(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str, til::CoordType* psScrollY);
-void WriteCharsVT(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str);
+// `utf8` is optional. If it's not empty, it must be well-formed UTF-8 that is exactly the same text as `str`.
+// It allows for forwarding the text to ConPTY without encoding `str` again.
+void WriteCharsVT(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str, std::string_view utf8 = {});
 void WriteClearScreen(SCREEN_INFORMATION& screenInfo);
 
 // NOTE: console lock must be held when calling this routine
 // String has been translated to unicode at this point.
-[[nodiscard]] HRESULT DoWriteConsole(SCREEN_INFORMATION& screenInfo, std::wstring_view str);
+// `utf8` is the same as for WriteCharsVT.
+[[nodiscard]] HRESULT DoWriteConsole(SCREEN_INFORMATION& screenInfo, std::wstring_view str, std::string_view utf8 = {});

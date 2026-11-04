@@ -15,14 +15,52 @@ in PR #4093 and the test algorithms are available in src\tools\U8U16Test.
 Based on the results, the decision was made to keep using the platform
 functions MultiByteToWideChar and WideCharToMultiByte.
 
+ConPTY throughput has since made these conversions hot, and the text it moves
+is overwhelmingly well-formed and mostly ASCII. u8u16fast.h converts the
+well-formed prefix of the input with SIMD and leaves everything it doesn't
+fully understand to the platform functions, which makes the results identical.
+
 Author(s):
 - Steffen Illhardt (german-one), Leonard Hecker (lhecker) 2020-2021
 --*/
 
 #pragma once
 
+#include "u8u16fast.h"
+
 namespace til // Terminal Implementation Library. Also: "Today I Learned"
 {
+    namespace details
+    {
+        struct resize_keep_size
+        {
+            template<class T>
+            constexpr size_t operator()(T*, const size_t size) const noexcept
+            {
+                return size;
+            }
+        };
+
+        // Resizes `str` without zero-filling the new characters, where the standard library allows for it.
+        // The contents are indeterminate afterwards and must be overwritten, or discarded using clear().
+        template<class S>
+        void resize_for_overwrite(S& str, const size_t size)
+        {
+            if constexpr (requires { str.resize_and_overwrite(size, resize_keep_size{}); })
+            {
+                str.resize_and_overwrite(size, resize_keep_size{});
+            }
+            else if constexpr (requires { str._Resize_and_overwrite(size, resize_keep_size{}); })
+            {
+                str._Resize_and_overwrite(size, resize_keep_size{});
+            }
+            else
+            {
+                str.resize(size);
+            }
+        }
+    }
+
     // state structure for maintenance of UTF-8 partials
     struct u8state
     {
@@ -86,6 +124,9 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
     // - in - UTF-8 string to be converted
     // - out - reference to the resulting UTF-16 string
     // - state - reference to a til::u8state holding the status of the current partials handling
+    // - verbatim - optional. Receives the UTF-8 text that `out` was converted from, but only if that text is entirely
+    //              well-formed and `state` didn't carry a partial sequence over from the previous call. Otherwise, it's empty.
+    //              This allows callers to forward well-formed UTF-8 as is, instead of encoding `out` again.
     // Return Value:
     // - S_OK          - the conversion succeeded
     // - E_OUTOFMEMORY - the function failed to allocate memory for the resulting string
@@ -93,21 +134,28 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
     // - E_UNEXPECTED  - the underlying conversion function failed
     // - HRESULT value converted from a caught exception
     template<class outT>
-    [[nodiscard]] HRESULT u8u16(const std::string_view& in, outT& out, u8state& state) noexcept
+    [[nodiscard]] HRESULT u8u16(const std::string_view& in, outT& out, u8state& state, std::string_view* verbatim = nullptr) noexcept
     {
         try
         {
             out.clear();
+            if (verbatim)
+            {
+                *verbatim = {};
+            }
             RETURN_HR_IF(S_OK, in.empty());
 
             int capa16{};
             // The worst ratio of UTF-8 code units to UTF-16 code units is 1 to 1 if UTF-8 consists of ASCII only.
             RETURN_HR_IF(E_ABORT, !base::CheckAdd(in.length(), state.have).AssignIfValid(&capa16));
 
-            out.resize(gsl::narrow_cast<size_t>(capa16));
+            // Everything that survives below is overwritten, so there's no point in zero-filling the buffer.
+            // That also means that every failure path must clear() it.
+            details::resize_for_overwrite(out, gsl::narrow_cast<size_t>(capa16));
             auto len8{ gsl::narrow_cast<int>(in.length()) };
             int len16{};
             auto cursor8{ in.data() };
+            const auto hadPartial{ state.have != 0 };
             if (state.have)
             {
                 const auto copyable{ std::min<int>(state.want, len8) };
@@ -121,7 +169,11 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
                 }
 
                 len16 = MultiByteToWideChar(CP_UTF8, 0UL, &state.partials[0], gsl::narrow_cast<int>(state.have), out.data(), capa16);
-                RETURN_HR_IF(E_UNEXPECTED, !len16);
+                if (!len16)
+                {
+                    out.clear();
+                    RETURN_HR(E_UNEXPECTED);
+                }
 
                 capa16 -= len16;
                 len8 -= copyable;
@@ -158,10 +210,28 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
 
             if (len8)
             {
-                const auto convLen{ MultiByteToWideChar(CP_UTF8, 0UL, cursor8, len8, out.data() + len16, capa16) };
-                RETURN_HR_IF(E_UNEXPECTED, !convLen);
+                // `capa16` can hold at least `len8` code units, because every input byte produces at most one output code unit.
+                const auto fast{ details::u8_to_u16_prefix(cursor8, gsl::narrow_cast<size_t>(len8), out.data() + len16) };
+                len16 += gsl::narrow_cast<int>(fast.out);
+                capa16 -= gsl::narrow_cast<int>(fast.out);
+                len8 -= gsl::narrow_cast<int>(fast.in);
+                cursor8 += fast.in;
 
-                len16 += convLen;
+                if (len8)
+                {
+                    const auto convLen{ MultiByteToWideChar(CP_UTF8, 0UL, cursor8, len8, out.data() + len16, capa16) };
+                    if (!convLen)
+                    {
+                        out.clear();
+                        RETURN_HR(E_UNEXPECTED);
+                    }
+
+                    len16 += convLen;
+                }
+                else if (verbatim && !hadPartial)
+                {
+                    *verbatim = { in.data(), fast.in };
+                }
             }
 
             out.resize(gsl::narrow_cast<size_t>(len16));
@@ -169,6 +239,7 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
         }
         CATCH_RETURN();
     }
+
 #pragma warning(pop)
 
     // Routine Description:
