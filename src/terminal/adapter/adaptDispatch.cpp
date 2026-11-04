@@ -178,14 +178,17 @@ class AdaptDispatch::ImageMutationGuard final : public TextBuffer::MutationJourn
 public:
     explicit ImageMutationGuard(AdaptDispatch& dispatch) :
         _dispatch{ dispatch },
-        _root{ dispatch._imageMutationDepth++ == 0 },
-        _uncaughtExceptions{ std::uncaught_exceptions() }
+        _root{ dispatch._imageMutationDepth++ == 0 }
     {
+        // Almost every guard is created in a session that has no relative virtual placements and
+        // must stay a depth counter: std::uncaught_exceptions() costs an FLS lookup per call.
         if (!_root || !dispatch._kittyParser || !dispatch._kittyParser->HasRelativeVirtualDescendants())
         {
             return;
         }
 
+        _active = true;
+        _uncaughtExceptions = std::uncaught_exceptions();
         try
         {
             dispatch._pendingImageMutationNotifications.clear();
@@ -224,13 +227,12 @@ public:
 
     ~ImageMutationGuard() noexcept
     {
-        if (!_root)
+        --_dispatch._imageMutationDepth;
+        if (!_active)
         {
-            --_dispatch._imageMutationDepth;
             return;
         }
 
-        --_dispatch._imageMutationDepth;
         _detach();
         const auto failed = _failed || std::uncaught_exceptions() > _uncaughtExceptions;
         auto synchronized = !failed;
@@ -324,6 +326,7 @@ private:
 
     AdaptDispatch& _dispatch;
     bool _root = false;
+    bool _active = false;
     bool _ready = true;
     bool _failed = false;
     int _uncaughtExceptions = 0;

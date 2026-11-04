@@ -791,7 +791,8 @@ void ImageCollection::EraseAreas(const std::span<const til::rect> areas)
 
 void ImageCollection::CopyArea(const til::rect source, const til::point target, ImageCollection& destination) const
 {
-    if (source.empty())
+    // Row scrolling calls this once per row; without any placements there is nothing to copy or erase.
+    if (source.empty() || (_images.empty() && destination._images.empty()))
     {
         return;
     }

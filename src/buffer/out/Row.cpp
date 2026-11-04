@@ -1277,6 +1277,11 @@ void ROW::_clearImageCellRefs(const til::CoordType columnBegin, const til::Coord
 
 void ROW::CopyImageCellRefs(const ROW& source, const til::CoordType sourceColumnBegin, const til::CoordType columnBegin, const til::CoordType columnEnd)
 {
+    if (!source._imageCellRefs && !_imageCellRefs)
+    {
+        return;
+    }
+
     const auto destinationBegin = std::clamp<til::CoordType>(columnBegin, 0, _columnCount);
     const auto destinationEnd = std::clamp<til::CoordType>(columnEnd, destinationBegin, _columnCount);
     const auto sourceBegin = std::clamp<til::CoordType>(sourceColumnBegin, 0, source._columnCount);

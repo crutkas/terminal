@@ -1028,9 +1028,12 @@ void TextBuffer::_scrollRows(const til::CoordType firstRow, til::CoordType size,
         step = -1;
     }
 
+    // The loop never adds images, so an empty collection stays empty and CopyArea can be skipped per row.
+    const auto moveImages = copyImages && !_images.Empty();
+
     for (; y != end; y += step)
     {
-        if (copyImages)
+        if (moveImages)
         {
             CopyRow(y, y + delta, *this);
         }
