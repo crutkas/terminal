@@ -776,6 +776,10 @@ namespace winrt::TerminalApp::implementation
             if (suspend)
             {
                 co_await wil::resume_foreground(DispatcherQueue(), winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low);
+                // Unlike CoreDispatcher, a Low DispatcherQueue item can run before XAML's next layout pass.
+                // Lay out the previous action's tab/pane now, or the next action can deselect it before its
+                // control ever gets a size, leaving it without a connection until the user selects it.
+                UpdateLayout();
             }
 
             _actionDispatch->DoAction(actions[i]);
@@ -802,6 +806,7 @@ namespace winrt::TerminalApp::implementation
         if (_tabs.Size() > 0)
         {
             co_await wil::resume_foreground(DispatcherQueue(), winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low);
+            UpdateLayout();
         }
 
         NewTerminalArgs newTerminalArgs;
