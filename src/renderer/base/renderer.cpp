@@ -163,6 +163,11 @@ DWORD WINAPI Renderer::s_renderThread(void* param) noexcept
 
 DWORD Renderer::_renderThread() noexcept
 {
+    _renderThreadId.store(GetCurrentThreadId(), std::memory_order_relaxed);
+    const auto clearThreadId = wil::scope_exit([&]() noexcept {
+        _renderThreadId.store(0, std::memory_order_relaxed);
+    });
+
     while (_threadKeepRunning.load(std::memory_order_relaxed))
     {
         _enable.wait();
@@ -293,21 +298,27 @@ void Renderer::_startTimer(TimerHandle handle, TimerRepr delay, TimerRepr interv
         timer.next = _timerSaturatingAdd(_timerInstant(), delay);
     }
 
-    // Set the predicate as well as notifying. A start racing the render
-    // thread's wait would otherwise lose the wake-up and sleep past the new
-    // deadline; that was safe while only the render thread started timers.
-    NotifyPaintFrame();
+    // The render thread recomputes its wait from the timer list before it sleeps
+    // again, so a start on that thread needs no wake-up. Forcing a redraw there
+    // would make every frame that restarts the cursor blinker schedule another.
+    // A start from any other thread can race the render thread's wait and lose
+    // a plain wake-up, so it sets the predicate as well.
+    if (GetCurrentThreadId() != _renderThreadId.load(std::memory_order_relaxed))
+    {
+        NotifyPaintFrame();
+    }
 }
 
 void Renderer::StopTimer(TimerHandle handle)
 {
-    {
-        const auto guard = _timerMutex.lock_exclusive();
-        auto& timer = _timers.at(handle.id);
-        timer.interval = TimerReprMax;
-        timer.next = TimerReprMax;
-    }
-    NotifyPaintFrame();
+    // Stopping can only lengthen the render thread's wait. If it wakes at the
+    // old deadline it finds nothing due, so no notification is needed. Notifying
+    // here would make PaintFrame, which stops the cursor blinker on every frame
+    // while the cursor is hidden, schedule a frame after every frame.
+    const auto guard = _timerMutex.lock_exclusive();
+    auto& timer = _timers.at(handle.id);
+    timer.interval = TimerReprMax;
+    timer.next = TimerReprMax;
 }
 
 DWORD Renderer::_calculateTimerMaxWait() noexcept

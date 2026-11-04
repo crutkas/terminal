@@ -167,6 +167,7 @@ namespace Microsoft::Console::Render
         wil::slim_event_manual_reset _enable;
         std::atomic<bool> _redraw;
         std::atomic<bool> _threadKeepRunning{ false };
+        std::atomic<DWORD> _renderThreadId{ 0 };
         til::small_vector<IRenderEngine*, 2> _engines;
         // Timers may now be registered and stopped from threads other than the
         // render thread, so the list needs a lock; the two built-in timers no
