@@ -1263,7 +1263,7 @@ void ROW::RestoreImageCellRefNoAlloc(const til::CoordType column, const ImageCel
     til::at(_imageCellRefs, column) = metadata;
 }
 
-void ROW::_clearImageCellRefs(const til::CoordType columnBegin, const til::CoordType columnEnd) noexcept
+void ROW::_clearImageCellRefsSlow(const til::CoordType columnBegin, const til::CoordType columnEnd) noexcept
 {
     if (!_imageCellRefs)
     {
@@ -1275,7 +1275,7 @@ void ROW::_clearImageCellRefs(const til::CoordType columnBegin, const til::Coord
     std::fill_n(_imageCellRefs.get() + begin, end - begin, ImageCellRef{});
 }
 
-void ROW::CopyImageCellRefs(const ROW& source, const til::CoordType sourceColumnBegin, const til::CoordType columnBegin, const til::CoordType columnEnd)
+void ROW::_copyImageCellRefsSlow(const ROW& source, const til::CoordType sourceColumnBegin, const til::CoordType columnBegin, const til::CoordType columnEnd)
 {
     if (!source._imageCellRefs && !_imageCellRefs)
     {

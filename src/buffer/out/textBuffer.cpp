@@ -652,10 +652,15 @@ til::point TextBuffer::NavigateCursor(til::point position, til::CoordType distan
 void TextBuffer::Replace(til::CoordType row, const TextAttribute& attributes, RowWriteState& state)
 {
     auto& r = GetMutableRowByOffset(row);
-    const auto imageColumnBegin = r.AdjustToGlyphStart(state.columnBegin);
+    // Without any image placements there's nothing to erase, so skip the glyph-start probe and erase bookkeeping.
+    const auto hasImages = _images.HasPlacements();
+    const auto imageColumnBegin = hasImages ? r.AdjustToGlyphStart(state.columnBegin) : state.columnBegin;
     r.ReplaceText(state);
     r.ReplaceAttributes(state.columnBegin, state.columnEnd, attributes);
-    _images.EraseArea({ imageColumnBegin, row, state.columnEndDirty, row + 1 });
+    if (hasImages)
+    {
+        _images.EraseArea({ imageColumnBegin, row, state.columnEndDirty, row + 1 });
+    }
     TriggerRedraw(Viewport::FromExclusive({ state.columnBeginDirty, row, state.columnEndDirty, row + 1 }));
 }
 
@@ -761,6 +766,19 @@ void TextBuffer::FillRect(const til::rect& rect, const std::wstring_view& fill, 
             .columnLimit = rect.right,
             .sourceColumnBegin = rect.left,
         };
+
+        if (!_images.HasPlacements())
+        {
+            // No images to erase: this is the plain per-row copy without any dirty-area bookkeeping.
+            for (auto y = rect.top; y < rect.bottom; ++y)
+            {
+                auto& r = GetMutableRowByOffset(y);
+                r.CopyTextFrom(state);
+                r.ReplaceAttributes(rect.left, rect.right, attributes);
+                TriggerRedraw(Viewport::FromExclusive({ state.columnBeginDirty, y, state.columnEndDirty, y + 1 }));
+            }
+            return;
+        }
 
         std::vector<til::rect> dirtyAreas;
         dirtyAreas.reserve(rect.height());

@@ -208,6 +208,9 @@ public:
     std::span<const ImagePlacement> All() const;
     size_t Size() const noexcept;
     bool Empty() const noexcept;
+    // Conservative "may have images" check for hot paths. Unlike Empty() it also counts
+    // placements that have scrolled out of the buffer but haven't been purged yet.
+    bool HasPlacements() const noexcept { return !_images.empty(); }
     uint64_t RowEpoch() const noexcept;
     uint64_t Revision() const noexcept;
 

@@ -195,7 +195,15 @@ public:
     const ImageCellRef* GetImageCellRef(til::CoordType column) const noexcept;
     void SetImageCellRef(til::CoordType column, const ImageCellRef& metadata);
     void RestoreImageCellRefNoAlloc(til::CoordType column, const ImageCellRef& metadata) noexcept;
-    void CopyImageCellRefs(const ROW& source, til::CoordType sourceColumnBegin, til::CoordType columnBegin, til::CoordType columnEnd);
+    // Rows almost never carry image metadata. Keeping the "nothing to do" check inline spares
+    // the hot print/scroll paths a call (plus prologue and security cookie) per row.
+    [[msvc::forceinline]] void CopyImageCellRefs(const ROW& source, til::CoordType sourceColumnBegin, til::CoordType columnBegin, til::CoordType columnEnd)
+    {
+        if (_imageCellRefs || source._imageCellRefs)
+        {
+            _copyImageCellRefsSlow(source, sourceColumnBegin, columnBegin, columnEnd);
+        }
+    }
     til::CoordType GetLeadingColumnAtCharOffset(ptrdiff_t offset) const noexcept;
     til::CoordType GetTrailingColumnAtCharOffset(ptrdiff_t offset) const noexcept;
     uint16_t GetCharOffset(til::CoordType col) const noexcept;
@@ -290,7 +298,15 @@ private:
     void _init() noexcept;
     void _resizeChars(uint16_t colEndDirty, uint16_t chBegDirty, size_t chEndDirty, uint16_t chEndDirtyOld);
     CharToColumnMapper _createCharToColumnMapper(ptrdiff_t offset) const noexcept;
-    void _clearImageCellRefs(til::CoordType columnBegin, til::CoordType columnEnd) noexcept;
+    [[msvc::forceinline]] void _clearImageCellRefs(til::CoordType columnBegin, til::CoordType columnEnd) noexcept
+    {
+        if (_imageCellRefs)
+        {
+            _clearImageCellRefsSlow(columnBegin, columnEnd);
+        }
+    }
+    void _clearImageCellRefsSlow(til::CoordType columnBegin, til::CoordType columnEnd) noexcept;
+    void _copyImageCellRefsSlow(const ROW& source, til::CoordType sourceColumnBegin, til::CoordType columnBegin, til::CoordType columnEnd);
 
     // These fields are a bit "wasteful", but it makes all this a bit more robust against
     // programming errors during initial development (which is when this comment was written).
