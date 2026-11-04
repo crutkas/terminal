@@ -177,6 +177,7 @@ namespace Microsoft::Console::VirtualTerminal
 
         StringHandler KittyGraphics() override; // Kitty graphics protocol (APC G)
         bool SynchronizeImagePlacements() const;
+        void NotifyMainBufferRestored() noexcept;
 
         StringHandler DownloadDRCS(const VTInt fontNumber,
                                    const VTParameter startChar,

@@ -2054,6 +2054,13 @@ void SCREEN_INFORMATION::UseMainScreenBuffer()
 
         // Tell the VT MouseInput handler that we're in the main buffer now
         gci.GetActiveInputBuffer()->GetTerminalInput().UseMainScreenBuffer();
+
+        // The dispatch caches whether the alt buffer is active; `this` is gone by now.
+        if (psiMain->_stateMachine)
+        {
+            auto& engine = reinterpret_cast<OutputStateMachineEngine&>(psiMain->_stateMachine->Engine());
+            static_cast<AdaptDispatch&>(engine.Dispatch()).NotifyMainBufferRestored();
+        }
     }
 }
 

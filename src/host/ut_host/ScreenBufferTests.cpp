@@ -257,6 +257,7 @@ class ScreenBufferTests
     TEST_METHOD(TestReflowBiggerLongLineWithColor);
 
     TEST_METHOD(TestDeferredMainBufferResize);
+    TEST_METHOD(AltBufferDirectTeardownSyncsDispatch);
 
     TEST_METHOD(RectangularAreaOperations);
     TEST_METHOD(CopyDoubleWidthRectangularArea);
@@ -8230,8 +8231,14 @@ void ScreenBufferTests::TestDeferredMainBufferResize()
 
     if (reEnterAltBuffer)
     {
-        Log::Comment(L"re-enter alt buffer");
+        // The dispatch treats ?1049h as a no-op while the alt buffer is active.
+        Log::Comment(L"re-enter alt buffer via VT (no-op)");
         stateMachine.ProcessString(L"\x1b[?1049h");
+        VERIFY_ARE_EQUAL(siAlt, &gci.GetActiveOutputBuffer());
+
+        // Replacing the alt buffer directly must still handle the deferred main resize.
+        Log::Comment(L"re-create alt buffer");
+        VERIFY_SUCCEEDED(siAlt->UseAlternateScreenBuffer({}));
 
         auto* siAlt2 = &gci.GetActiveOutputBuffer();
         VERIFY_ARE_NOT_EQUAL(siMain, siAlt2);
@@ -8256,6 +8263,36 @@ void ScreenBufferTests::TestDeferredMainBufferResize()
     VERIFY_ARE_NOT_EQUAL(oldSize, mainPostRestoreSize);
     VERIFY_ARE_EQUAL(altPostResizeView, mainPostRestoreView);
     VERIFY_ARE_EQUAL(expectedSize, mainPostRestoreView);
+}
+
+void ScreenBufferTests::AltBufferDirectTeardownSyncsDispatch()
+{
+    // The dispatch caches whether the alt buffer is active and ignores ?1049h
+    // while it believes so. Leaving the alt buffer through the screen buffer API
+    // (rather than ?1049l) must not leave that cache stale.
+    auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+    gci.LockConsole(); // Lock must be taken to manipulate buffer.
+    auto unlock = wil::scope_exit([&] { gci.UnlockConsole(); });
+
+    auto* siMain = &gci.GetActiveOutputBuffer();
+    auto& stateMachine = siMain->GetStateMachine();
+
+    Log::Comment(L"Enter the alt buffer through VT");
+    stateMachine.ProcessString(L"\x1b[?1049h");
+    auto* siAlt = &gci.GetActiveOutputBuffer();
+    VERIFY_ARE_NOT_EQUAL(siMain, siAlt);
+
+    Log::Comment(L"Leave the alt buffer through the API");
+    siAlt->UseMainScreenBuffer();
+    VERIFY_ARE_EQUAL(siMain, &gci.GetActiveOutputBuffer());
+
+    Log::Comment(L"Entering the alt buffer again must not be ignored");
+    stateMachine.ProcessString(L"\x1b[?1049h");
+    VERIFY_ARE_NOT_EQUAL(siMain, &gci.GetActiveOutputBuffer());
+
+    Log::Comment(L"Leave the alt buffer through VT");
+    stateMachine.ProcessString(L"\x1b[?1049l");
+    VERIFY_ARE_EQUAL(siMain, &gci.GetActiveOutputBuffer());
 }
 
 void ScreenBufferTests::RectangularAreaOperations()

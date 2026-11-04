@@ -5505,6 +5505,14 @@ bool AdaptDispatch::SynchronizeImagePlacements() const
     return !_kittyParser || _kittyParser->SynchronizeVirtualPlacementChildren();
 }
 
+// Called by the host when the alt buffer is torn down by something other than
+// ?1049l/?1047l/?47l, so the early-return guard in _SetAlternateScreenBufferMode
+// doesn't swallow the next switch to the alt buffer.
+void AdaptDispatch::NotifyMainBufferRestored() noexcept
+{
+    _usingAltBuffer = false;
+}
+
 void AdaptDispatch::_ReturnOscResponse(const std::wstring_view response) const
 {
     const auto osc = _terminalInput.GetInputMode(TerminalInput::Mode::SendC1) ? L"\x9D" : L"\x1B]";
