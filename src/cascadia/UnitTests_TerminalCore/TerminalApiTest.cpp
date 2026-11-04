@@ -84,7 +84,7 @@ namespace
             return S_OK;
         }
 
-        HRESULT Present() noexcept override
+        HRESULT Present(HANDLE /*shutdownEvent*/) noexcept override
         try
         {
             const auto guard = _lock.lock_exclusive();
@@ -309,8 +309,9 @@ namespace
             return S_OK;
         }
 
-        void WaitUntilCanRender() noexcept override
+        bool WaitUntilCanRender(HANDLE /*shutdownEvent*/) noexcept override
         {
+            return true;
         }
 
         PaintedFrame Snapshot() const
@@ -1108,7 +1109,9 @@ void TerminalApiTest::KittyAnimationSurvivesFontAndRendererRefresh()
     auto unlockAfterFontChange = wil::scope_exit([&fixture]() {
         fixture.terminal.UnlockConsole();
     });
-    fixture.terminal.SetFontInfo(FontInfo{ DEFAULT_FONT_FACE, TMPF_TRUETYPE, 10, { 12, 24 }, CP_UTF8, false });
+    FontInfo resizedFont;
+    resizedFont.SetFromEngine(DEFAULT_FONT_FACE, TMPF_TRUETYPE, 10, CP_UTF8, 12.0f, CellSizeInDIP{ 12.0f, 24.0f }, til::size{ 12, 24 });
+    fixture.terminal.SetFontInfo(resizedFont);
     unlockAfterFontChange.reset();
     fixture.Repaint();
     frame = fixture.engine.Snapshot();
