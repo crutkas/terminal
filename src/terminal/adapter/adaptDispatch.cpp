@@ -2975,6 +2975,23 @@ void AdaptDispatch::WarningBell()
 // - None
 void AdaptDispatch::CarriageReturn()
 {
+    // Fast path for the common case of no left margin with the cursor inside the page.
+    // There the general path below always lands on column 0 of the current row, in or
+    // out of origin mode, and column 0 never needs clamping on double-width lines
+    // (as long as the page is at least 2 columns wide).
+    const auto page = _pages.ActivePage();
+    auto& cursor = page.Cursor();
+    const auto cursorPosition = cursor.GetPosition();
+    const auto pageWidth = page.Width();
+    // These also normalize out-of-range margins, which the general path does as well.
+    _GetVerticalMargins(page, true);
+    const auto leftMargin = _GetHorizontalMargins(pageWidth).first;
+    if (leftMargin == 0 && pageWidth > 1 && cursorPosition.y >= page.Top() && cursorPosition.y < page.Bottom())
+    {
+        cursor.SetPosition({ 0, cursorPosition.y });
+        return;
+    }
+
     _CursorMovePosition(Offset::Unchanged(), Offset::Absolute(1), true);
 }
 
