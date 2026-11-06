@@ -70,7 +70,44 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void ColorSchemeViewModel::RefreshIsDefault()
     {
-        _NotifyChanges(L"IsDefaultScheme");
+        _NotifyChanges(L"IsDefaultScheme", L"IsInUse");
+    }
+
+    // A scheme is "in use" when any profile (or the profile defaults) picks it
+    // for either its dark or light appearance.
+    bool ColorSchemeViewModel::IsInUse()
+    {
+        const auto uses = [&](const Model::Profile& profile) {
+            if (!profile)
+            {
+                return false;
+            }
+            const auto appearance = profile.DefaultAppearance();
+            return appearance.DarkColorSchemeName() == _Name || appearance.LightColorSchemeName() == _Name;
+        };
+        if (uses(_settings.ProfileDefaults()))
+        {
+            return true;
+        }
+        for (const auto& profile : _settings.AllProfiles())
+        {
+            if (!profile.Deleted() && uses(profile))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool ColorSchemeViewModel::IsDark()
+    {
+        const auto c = BackgroundColor().Color();
+        return (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) < 128.0;
+    }
+
+    winrt::Microsoft::UI::Xaml::Media::Brush ColorSchemeViewModel::BrushAt(uint32_t index)
+    {
+        return winrt::Microsoft::UI::Xaml::Media::SolidColorBrush{ ColorEntryAt(index).Color() };
     }
 
     bool ColorSchemeViewModel::IsEditable() const

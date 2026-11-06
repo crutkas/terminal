@@ -82,6 +82,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         Model::CascadiaSettings _settingsSource;
         Model::CascadiaSettings _settingsClone;
+        winrt::hstring _savedJson;
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer _dirtyTimer{ nullptr };
+        void _updateSaveBar();
         Model::WindowSettings _windowSettingsSource{ nullptr };
         Model::WindowSettings _windowSettingsClone{ nullptr };
 

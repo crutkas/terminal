@@ -14,6 +14,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
     public:
         LaunchViewModel(Model::CascadiaSettings settings);
+        static winrt::hstring FirstWindowGlyph(int32_t value);
+        static winrt::hstring LaunchModeGlyph(int32_t value);
 
         // LanguageDisplayConverter maps the given BCP 47 tag to a localized string.
         // For instance "en-US" produces "English (United States)", while "de-DE" produces

@@ -1639,6 +1639,14 @@ bool CascadiaSettings::WriteSettingsToDisk()
     return true;
 }
 
+// Used by the settings UI to tell whether there are unsaved changes.
+winrt::hstring CascadiaSettings::SerializeToJson() const
+{
+    Json::StreamWriterBuilder wbuilder;
+    wbuilder.settings_["indentation"] = "";
+    return winrt::to_hstring(Json::writeString(wbuilder, ToJson()));
+}
+
 void CascadiaSettings::_writeSettingsToDisk(std::string_view contents)
 {
     FILETIME lastWriteTime{};

@@ -39,17 +39,53 @@
             <local:SettingsExpander.HeaderIcon>
                 <FontIcon Glyph="&#xE790;" />
             </local:SettingsExpander.HeaderIcon>
-            <ComboBox AutomationProperties.AccessibilityView="Content"
-                      ItemsSource="{x:Bind ViewModel.ThemeList, Mode=OneWay}"
-                      SelectedItem="{x:Bind ViewModel.CurrentTheme, Mode=TwoWay}"
-                      Style="{StaticResource ComboBoxSettingStyle}">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="model:Theme">
-                        <TextBlock Text="{x:Bind local:GlobalAppearanceViewModel.ThemeNameConverter((model:Theme)), Mode=OneWay}" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
             <local:SettingsExpander.Items>
+                <!--  Theme tiles: show, don't describe  -->
+                <local:SettingsCard ContentAlignment="Left">
+                    <GridView x:Name="ThemeTiles"
+                              AutomationProperties.Name="Theme"
+                              IsItemClickEnabled="False"
+                              ItemsSource="{x:Bind ViewModel.ThemeList, Mode=OneWay}"
+                              SelectedItem="{x:Bind ViewModel.CurrentTheme, Mode=TwoWay}"
+                              SelectionMode="Single">
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="model:Theme">
+                                <StackPanel Width="148"
+                                            Margin="4"
+                                            Spacing="6">
+                                    <Grid Height="88"
+                                          Background="{x:Bind local:GlobalAppearanceViewModel.ThemePreviewChrome((model:Theme))}"
+                                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                          BorderThickness="1"
+                                          CornerRadius="6">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="20" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+                                        <Border Width="46"
+                                                Margin="8,6,0,0"
+                                                HorizontalAlignment="Left"
+                                                Background="{x:Bind local:GlobalAppearanceViewModel.ThemePreviewTerminal((model:Theme))}"
+                                                CornerRadius="4,4,0,0" />
+                                        <Border Grid.Row="1"
+                                                Background="{x:Bind local:GlobalAppearanceViewModel.ThemePreviewTerminal((model:Theme))}">
+                                            <TextBlock Margin="8,6"
+                                                       FontFamily="Cascadia Mono"
+                                                       FontSize="10"
+                                                       Foreground="{x:Bind local:GlobalAppearanceViewModel.ThemePreviewText((model:Theme))}"
+                                                       Text="PS C:\&gt; _" />
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock HorizontalAlignment="Center"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Text="{x:Bind local:GlobalAppearanceViewModel.ThemeNameConverter((model:Theme)), Mode=OneWay}"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                </local:SettingsCard>
+
                 <!--  Show Acrylic in Tab Row  -->
                 <local:SettingsCard x:Name="AcrylicTabRow"
                                     ContentAlignment="Left">

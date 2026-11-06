@@ -10,6 +10,8 @@ namespace Microsoft.Terminal.Settings.Editor
     runtimeclass LaunchViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         static String LanguageDisplayConverter(String tag);
+        static String FirstWindowGlyph(Int32 value);
+        static String LaunchModeGlyph(Int32 value);
         Windows.Foundation.Collections.IObservableVector<String> LanguageList { get; };
         IInspectable CurrentLanguage;
 

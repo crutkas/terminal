@@ -377,7 +377,9 @@ foreach ($xamlFile in Get-ChildItem -Path $SourceDir -Filter *.xaml)
         if ($includeInBuildIndex)
         {
             # Profiles > Defaults results should show "Profiles" as secondary label
-            $buildSecondaryLabel = $navigationParam -eq "GlobalProfile_Nav" ? "Nav_Profiles/Content" : $null
+            # Everything else shows the page it lives on (i.e. "Appearance"), so results read like a breadcrumb
+            $buildSecondaryLabel = $navigationParam -eq "GlobalProfile_Nav" ? "Nav_Profiles/Content" :
+                                   ($ClassMap.ContainsKey($pageClass) ? $ClassMap[$pageClass].ResourceName : $null)
             $entries += [pscustomobject]@{
                 ResourceName      = "$uid/$suffix"
                 ParentPage        = $pageClass

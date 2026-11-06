@@ -32,6 +32,7 @@ namespace Microsoft.Terminal.Settings.Model
         void ResetApplicationState();
         void ResetToDefaultSettings();
         Boolean WriteSettingsToDisk();
+        String SerializeToJson();
         void LogSettingChanges(Boolean isJsonLoad);
 
         String Hash { get; };

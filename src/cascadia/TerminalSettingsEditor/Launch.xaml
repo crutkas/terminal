@@ -55,12 +55,29 @@
             <local:SettingsExpander.HeaderIcon>
                 <FontIcon Glyph="&#xF71C;" />
             </local:SettingsExpander.HeaderIcon>
-            <ComboBox AutomationProperties.AccessibilityView="Content"
-                      ItemTemplate="{StaticResource EnumComboBoxTemplate}"
-                      ItemsSource="{x:Bind ViewModel.FirstWindowPreferenceList}"
-                      SelectedItem="{x:Bind ViewModel.CurrentFirstWindowPreference, Mode=TwoWay}"
-                      Style="{StaticResource ComboBoxSettingStyle}" />
             <local:SettingsExpander.Items>
+                <local:SettingsCard ContentAlignment="Left">
+                    <GridView x:Name="FirstWindowTiles"
+                              ItemsSource="{x:Bind ViewModel.FirstWindowPreferenceList, Mode=OneWay}"
+                              SelectedItem="{x:Bind ViewModel.CurrentFirstWindowPreference, Mode=TwoWay}"
+                              SelectionMode="Single">
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="local:EnumEntry">
+                                <StackPanel Width="132"
+                                            Height="88"
+                                            Padding="12"
+                                            Spacing="8">
+                                    <FontIcon HorizontalAlignment="Left"
+                                              FontSize="24"
+                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                              Glyph="{x:Bind local:LaunchViewModel.FirstWindowGlyph(IntValue)}" />
+                                    <TextBlock Text="{x:Bind EnumName}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                </local:SettingsCard>
 
                 <!--  Default Profile  -->
                 <local:SettingsCard x:Name="DefaultProfile"
@@ -128,13 +145,29 @@
             <local:SettingsExpander.HeaderIcon>
                 <FontIcon Glyph="&#xE737;" />
             </local:SettingsExpander.HeaderIcon>
-            <ComboBox x:Name="LaunchModeComboBox"
-                      AutomationProperties.AccessibilityView="Content"
-                      ItemTemplate="{StaticResource EnumComboBoxTemplate}"
-                      ItemsSource="{x:Bind ViewModel.LaunchModeList}"
-                      SelectedItem="{x:Bind ViewModel.CurrentLaunchMode, Mode=TwoWay}"
-                      Style="{StaticResource ComboBoxSettingStyle}" />
             <local:SettingsExpander.Items>
+                <local:SettingsCard ContentAlignment="Left">
+                    <GridView x:Name="LaunchModeTiles"
+                              ItemsSource="{x:Bind ViewModel.LaunchModeList, Mode=OneWay}"
+                              SelectedItem="{x:Bind ViewModel.CurrentLaunchMode, Mode=TwoWay}"
+                              SelectionMode="Single">
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="local:EnumEntry">
+                                <StackPanel Width="132"
+                                            Height="88"
+                                            Padding="12"
+                                            Spacing="8">
+                                    <FontIcon HorizontalAlignment="Left"
+                                              FontSize="24"
+                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                              Glyph="{x:Bind local:LaunchViewModel.LaunchModeGlyph(IntValue)}" />
+                                    <TextBlock Text="{x:Bind EnumName}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                </local:SettingsCard>
                 <local:SettingsCard ContentAlignment="Left">
                     <CheckBox x:Name="CenterOnLaunchToggle"
                               x:Uid="Globals_CenterOnLaunch_Checkbox"

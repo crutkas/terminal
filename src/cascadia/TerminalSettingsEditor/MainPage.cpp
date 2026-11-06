@@ -110,6 +110,17 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         InitializeComponent();
         _UpdateBackgroundForMica();
 
+        // The save bar only appears when there is something to save.
+        _dirtyTimer = DispatcherQueue().CreateTimer();
+        _dirtyTimer.Interval(std::chrono::milliseconds{ 500 });
+        _dirtyTimer.Tick([weakThis = get_weak()](auto&&, auto&&) {
+            if (const auto self = weakThis.get())
+            {
+                self->_updateSaveBar();
+            }
+        });
+        _dirtyTimer.Start();
+
         _newTabMenuPageVM = winrt::make<NewTabMenuViewModel>(_settingsClone);
         _ntmViewModelChangedRevoker = _newTabMenuPageVM.PropertyChanged(winrt::auto_revoke, [this](auto&&, const PropertyChangedEventArgs& args) {
             const auto settingName{ args.PropertyName() };
@@ -204,10 +215,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // - windowSettings - the new window settings source
     // Return value:
     // - <none>
+    static std::wstring _readStartPageOverride();
+
     void MainPage::UpdateSettings(const Model::CascadiaSettings& settings, const Model::WindowSettings& windowSettings)
     {
         _settingsSource = settings;
         _settingsClone = settings.Copy();
+        _savedJson = {};
         _windowSettingsSource = windowSettings;
         // NOTE: explicitly using the default window settings for the settings editor.
         // The settings editor isn't really per-window-name aware currently. We can fix that in the future.
@@ -266,6 +280,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             {
                 destination = _menuItemSource.GetAt(0).as<MUX::Controls::NavigationViewItem>().Tag();
                 subPage = BreadcrumbSubPage::None;
+
+                // Test hook: a "settings-start-page.txt" file next to settings.json containing a nav tag
+                // (i.e. "GlobalAppearance_Nav") opens that page, so screenshots can be taken without driving the UI.
+                if (const auto startPage = _readStartPageOverride(); !startPage.empty())
+                {
+                    destination = box_value(winrt::hstring{ startPage });
+                }
             }
         }
 
@@ -333,7 +354,20 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         if (SettingsNav().SelectedItem() == nullptr)
         {
-            const auto initialItem = SettingsNav().MenuItems().GetAt(0);
+            auto initialItem = SettingsNav().MenuItems().GetAt(0);
+            if (const auto startPage = _readStartPageOverride(); !startPage.empty())
+            {
+                for (const auto& item : SettingsNav().MenuItems())
+                {
+                    const auto navItem = item.try_as<MUX::Controls::NavigationViewItem>();
+                    const auto tag = navItem ? navItem.Tag().try_as<winrt::hstring>() : std::nullopt;
+                    if (tag && std::wstring_view{ *tag } == startPage)
+                    {
+                        initialItem = item;
+                        break;
+                    }
+                }
+            }
             SettingsNav().SelectedItem(initialItem);
 
             // Manually navigate because setting the selected item programmatically doesn't trigger ItemInvoked.
@@ -822,12 +856,45 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
+    static std::wstring _readStartPageOverride()
+    {
+        std::wstring startPage;
+        const auto hookFile = std::wstring{ CascadiaSettings::SettingsDirectory() } + L"\\settings-start-page.txt";
+        wil::unique_hfile file{ CreateFileW(hookFile.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr) };
+        char buffer[64]{};
+        DWORD read = 0;
+        if (file && ReadFile(file.get(), buffer, sizeof(buffer) - 1, &read, nullptr))
+        {
+            startPage = til::u8u16(std::string_view{ buffer, read });
+            while (!startPage.empty() && iswspace(startPage.back()))
+            {
+                startPage.pop_back();
+            }
+        }
+        return startPage;
+    }
+
+    void MainPage::_updateSaveBar()
+    {
+        const auto json = _settingsClone.SerializeToJson();
+        if (_savedJson.empty())
+        {
+            _savedJson = json;
+        }
+        SaveBar().Visibility(json == _savedJson ? Visibility::Collapsed : Visibility::Visible);
+    }
+
     void MainPage::SaveButton_Click(const IInspectable& /*sender*/, const RoutedEventArgs& /*args*/)
     {
         _settingsClone.LogSettingChanges(false);
         if (!_settingsClone.WriteSettingsToDisk())
         {
             ShowLoadWarningsDialog.raise(*this, _settingsClone.Warnings());
+        }
+        else
+        {
+            _savedJson = _settingsClone.SerializeToJson();
+            SaveBar().Visibility(Visibility::Collapsed);
         }
     }
 

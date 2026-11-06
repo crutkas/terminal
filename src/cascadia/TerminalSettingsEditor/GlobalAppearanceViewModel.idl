@@ -13,6 +13,9 @@ namespace Microsoft.Terminal.Settings.Editor
 
         IInspectable CurrentTheme;
         static String ThemeNameConverter(Microsoft.Terminal.Settings.Model.Theme theme);
+        static Microsoft.UI.Xaml.Media.Brush ThemePreviewChrome(Microsoft.Terminal.Settings.Model.Theme theme);
+        static Microsoft.UI.Xaml.Media.Brush ThemePreviewTerminal(Microsoft.Terminal.Settings.Model.Theme theme);
+        static Microsoft.UI.Xaml.Media.Brush ThemePreviewText(Microsoft.Terminal.Settings.Model.Theme theme);
         Windows.Foundation.Collections.IObservableVector<Microsoft.Terminal.Settings.Model.Theme> ThemeList { get; };
 
         IInspectable CurrentNewTabPosition;

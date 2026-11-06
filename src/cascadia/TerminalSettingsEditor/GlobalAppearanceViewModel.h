@@ -25,6 +25,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::Windows::Foundation::IInspectable CurrentTheme();
         void CurrentTheme(const winrt::Windows::Foundation::IInspectable& tag);
         static winrt::hstring ThemeNameConverter(const Model::Theme& theme);
+        static winrt::Microsoft::UI::Xaml::Media::Brush ThemePreviewChrome(const Model::Theme& theme);
+        static winrt::Microsoft::UI::Xaml::Media::Brush ThemePreviewTerminal(const Model::Theme& theme);
+        static winrt::Microsoft::UI::Xaml::Media::Brush ThemePreviewText(const Model::Theme& theme);
 
         bool InvertedDisableAnimations();
         void InvertedDisableAnimations(bool value);

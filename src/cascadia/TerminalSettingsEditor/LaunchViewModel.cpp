@@ -41,6 +41,35 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         L"zh-Hant",
     };
 
+    winrt::hstring LaunchViewModel::FirstWindowGlyph(int32_t value)
+    {
+        switch (value)
+        {
+        case 1:
+            return L"\uE8A9"; // persisted layout
+        case 2:
+            return L"\uE81C"; // layout and content
+        default:
+            return L"\uE756"; // new tab
+        }
+    }
+
+    winrt::hstring LaunchViewModel::LaunchModeGlyph(int32_t value)
+    {
+        switch (value)
+        {
+        case 1:
+            return L"\uE922"; // maximized
+        case 2:
+            return L"\uE740"; // fullscreen
+        case 4:
+        case 5:
+            return L"\uE7B3"; // focus
+        default:
+            return L"\uE737"; // window
+        }
+    }
+
     LaunchViewModel::LaunchViewModel(Model::CascadiaSettings settings) :
         _Settings{ settings }
     {

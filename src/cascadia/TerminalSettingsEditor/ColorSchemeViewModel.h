@@ -31,6 +31,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         Editor::ColorTableEntry ColorEntryAt(uint32_t index);
         bool IsDefaultScheme();
+        bool IsInUse();
+        bool IsDark();
+        winrt::Microsoft::UI::Xaml::Media::Brush BrushAt(uint32_t index);
         void RefreshIsDefault();
         bool IsEditable() const;
 

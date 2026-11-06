@@ -127,15 +127,16 @@
                                               Content="{x:Bind Icon}" />
                             <StackPanel Grid.Column="1"
                                         VerticalAlignment="Center">
+                                <TextBlock FontSize="{ThemeResource CaptionTextBlockFontSize}"
+                                           Foreground="{ThemeResource TextFillColorSecondary}"
+                                           TextTrimming="CharacterEllipsis"
+                                           Visibility="{x:Bind mtu:Converters.StringNotEmptyToVisibility(SecondaryLabel)}">
+                                    <Run Text="{x:Bind SecondaryLabel}" /><Run Text=" &#x203A;" />
+                                </TextBlock>
                                 <TextBlock FontSize="{ThemeResource BodyTextBlockFontSize}"
                                            Foreground="{ThemeResource TextFillColorPrimary}"
                                            Text="{x:Bind Label}"
                                            TextTrimming="CharacterEllipsis" />
-                                <TextBlock FontSize="{ThemeResource CaptionTextBlockFontSize}"
-                                           Foreground="{ThemeResource TextFillColorSecondary}"
-                                           Text="{x:Bind SecondaryLabel}"
-                                           TextTrimming="CharacterEllipsis"
-                                           Visibility="{x:Bind mtu:Converters.StringNotEmptyToVisibility(SecondaryLabel)}" />
                             </StackPanel>
 
                             <ToolTipService.ToolTip>
@@ -223,8 +224,10 @@
                 </Frame>
             </ScrollViewer>
             <!--  Explicitly set the background color on grid to prevent the navigation animation from overflowing it  -->
-            <Grid Grid.Row="1"
+            <Grid x:Name="SaveBar"
+                  Grid.Row="1"
                   Height="56"
+                  Visibility="Collapsed"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                   BorderThickness="0,1,0,0">
                 <Grid.ColumnDefinitions>
@@ -235,9 +238,8 @@
                             VerticalAlignment="Center"
                             Orientation="Vertical">
                     <TextBlock x:Uid="Settings_UnsavedSettingsWarning"
-                               Foreground="Goldenrod"
-                               TextAlignment="Left"
-                               Visibility="Collapsed" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextAlignment="Left" />
                     <StackPanel VerticalAlignment="Center"
                                 Orientation="Horizontal"
                                 Spacing="4"

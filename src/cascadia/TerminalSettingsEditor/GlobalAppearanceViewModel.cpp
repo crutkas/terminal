@@ -73,6 +73,52 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // - theme: the theme to get the display name for.
     // Return Value:
     // - the potentially localized name to use for this Theme.
+    // Theme tiles draw a tiny window. "System" themes are split half light, half dark.
+    static Media::Brush _themePreviewBrush(const Model::Theme& theme, const winrt::Windows::UI::Color& light, const winrt::Windows::UI::Color& dark)
+    {
+        const auto requested = theme ? theme.RequestedTheme() : ElementTheme::Default;
+        if (requested == ElementTheme::Light)
+        {
+            return Media::SolidColorBrush{ light };
+        }
+        if (requested == ElementTheme::Dark)
+        {
+            return Media::SolidColorBrush{ dark };
+        }
+        Media::LinearGradientBrush split{};
+        split.StartPoint({ 0, 0 });
+        split.EndPoint({ 1, 0 });
+        Media::GradientStop s1{}, s2{}, s3{}, s4{};
+        s1.Color(light);
+        s1.Offset(0);
+        s2.Color(light);
+        s2.Offset(0.5);
+        s3.Color(dark);
+        s3.Offset(0.5);
+        s4.Color(dark);
+        s4.Offset(1);
+        split.GradientStops().Append(s1);
+        split.GradientStops().Append(s2);
+        split.GradientStops().Append(s3);
+        split.GradientStops().Append(s4);
+        return split;
+    }
+
+    Media::Brush GlobalAppearanceViewModel::ThemePreviewChrome(const Model::Theme& theme)
+    {
+        return _themePreviewBrush(theme, winrt::Windows::UI::Color{ 255, 0xEE, 0xEE, 0xEE }, winrt::Windows::UI::Color{ 255, 0x20, 0x20, 0x20 });
+    }
+
+    Media::Brush GlobalAppearanceViewModel::ThemePreviewTerminal(const Model::Theme& theme)
+    {
+        return _themePreviewBrush(theme, winrt::Windows::UI::Color{ 255, 0xFA, 0xFA, 0xFA }, winrt::Windows::UI::Color{ 255, 0x28, 0x2C, 0x34 });
+    }
+
+    Media::Brush GlobalAppearanceViewModel::ThemePreviewText(const Model::Theme& theme)
+    {
+        return _themePreviewBrush(theme, winrt::Windows::UI::Color{ 255, 0x38, 0x3A, 0x42 }, winrt::Windows::UI::Color{ 255, 0xDC, 0xDF, 0xE4 });
+    }
+
     winrt::hstring GlobalAppearanceViewModel::ThemeNameConverter(const Model::Theme& theme)
     {
         if (theme.Name() == darkThemeName)
