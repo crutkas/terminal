@@ -46,6 +46,7 @@ namespace Microsoft.Terminal.Settings.Editor
 
         void ClearColorScheme();
         ColorSchemeViewModel CurrentColorScheme;
+        ColorSchemeViewModel CurrentLightColorScheme;
         IObservableVector<ColorSchemeViewModel> SchemesList;
 
         Windows.UI.Color ForegroundPreview { get; };

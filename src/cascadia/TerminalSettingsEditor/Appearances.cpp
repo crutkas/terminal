@@ -248,7 +248,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
             else if (viewModelProperty == L"DarkColorSchemeName" || viewModelProperty == L"LightColorSchemeName")
             {
-                _NotifyChanges(L"CurrentColorScheme", L"ColorScheme", L"HasColorScheme");
+                _NotifyChanges(L"CurrentColorScheme", L"CurrentLightColorScheme", L"ColorScheme", L"HasColorScheme");
             }
             else if (viewModelProperty == L"CurrentColorScheme")
             {
@@ -1105,8 +1105,35 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void AppearanceViewModel::CurrentColorScheme(const ColorSchemeViewModel& val)
     {
+        // Keep an unpaired scheme unpaired; once the user picked a separate
+        // light scheme, this picker only changes the dark one.
+        const auto paired = DarkColorSchemeName() != LightColorSchemeName();
         DarkColorSchemeName(val.Name());
-        LightColorSchemeName(val.Name());
+        if (!paired)
+        {
+            LightColorSchemeName(val.Name());
+        }
+    }
+
+    Editor::ColorSchemeViewModel AppearanceViewModel::CurrentLightColorScheme() const
+    {
+        const auto schemeName{ LightColorSchemeName() };
+        for (const auto& scheme : SchemesList())
+        {
+            if (scheme.Name() == schemeName)
+            {
+                return scheme;
+            }
+        }
+        return CurrentColorScheme();
+    }
+
+    void AppearanceViewModel::CurrentLightColorScheme(const ColorSchemeViewModel& val)
+    {
+        if (val)
+        {
+            LightColorSchemeName(val.Name());
+        }
     }
 
     static inline winrt::Windows::UI::Color _getColorPreview(const IReference<Microsoft::Terminal::Core::Color>& modelVal, winrt::Windows::UI::Color deducedVal)
@@ -1475,6 +1502,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 else if (settingName == L"DarkColorSchemeName" || settingName == L"LightColorSchemeName")
                 {
                     PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentColorScheme" });
+            PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentLightColorScheme" });
                 }
                 else if (settingName == L"BackgroundImageStretchMode")
                 {
@@ -1546,6 +1574,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentCursorShape" });
             PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"IsVintageCursor" });
             PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentColorScheme" });
+            PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentLightColorScheme" });
             PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentBackgroundImageStretchMode" });
             _UpdateBIAlignmentControl(static_cast<int32_t>(appearance.BackgroundImageAlignment()));
             PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentFontWeight" });

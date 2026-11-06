@@ -5627,6 +5627,13 @@ namespace winrt::TerminalApp::implementation
         _activated = activated;
         _updateThemeColors();
 
+        // Quiet chrome: an inactive window dims its tab row while the backdrop
+        // falls back to a solid fill.
+        if (_tabRow)
+        {
+            _tabRow.Opacity(activated ? 1.0 : 0.6);
+        }
+
         _adjustProcessPriorityThrottled->Run();
 
         if (const auto& tab{ _GetFocusedTabImpl() })

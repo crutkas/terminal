@@ -218,6 +218,42 @@
                     <ContentPresenter Padding="16,12,16,16">
                         <StackPanel>
 
+                            <!--  Dark/light pair: the scheme above is used in dark theme, this one in light theme  -->
+                            <Grid Margin="0,0,0,12"
+                                  ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Light theme scheme" />
+                                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Text="Used when Windows or Terminal is in light theme. The scheme above is used in dark theme." />
+                                </StackPanel>
+                                <ComboBox x:Name="LightColorSchemeComboBox"
+                                          Grid.Column="1"
+                                          MinWidth="200"
+                                          AutomationProperties.Name="Light theme scheme"
+                                          ItemsSource="{x:Bind Appearance.SchemesList, Mode=OneWay}"
+                                          SelectedItem="{x:Bind Appearance.CurrentLightColorScheme, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="local:ColorSchemeViewModel">
+                                            <StackPanel Orientation="Horizontal"
+                                                        Spacing="8">
+                                                <Border Width="16"
+                                                        Height="16"
+                                                        Background="{x:Bind mtu:Converters.ColorToBrush(BackgroundColor.Color), Mode=OneWay}"
+                                                        BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="4" />
+                                                <TextBlock Text="{x:Bind Name, Mode=OneWay}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+
                             <!--  Foreground Color  -->
                             <local:SettingsExpander x:Name="Foreground"
                                                     x:Uid="Profile_Foreground"

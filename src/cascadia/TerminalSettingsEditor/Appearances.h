@@ -135,6 +135,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void ClearColorScheme();
         Editor::ColorSchemeViewModel CurrentColorScheme() const;
         void CurrentColorScheme(const Editor::ColorSchemeViewModel& val);
+        Editor::ColorSchemeViewModel CurrentLightColorScheme() const;
+        void CurrentLightColorScheme(const Editor::ColorSchemeViewModel& val);
 
         winrt::Windows::UI::Color ForegroundPreview() const;
         winrt::Windows::UI::Color BackgroundPreview() const;
