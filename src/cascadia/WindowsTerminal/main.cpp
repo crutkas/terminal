@@ -6,7 +6,9 @@
 #include "resource.h"
 #include "../types/inc/User32Utils.hpp"
 #include <WilErrorReporting.h>
+#if defined(_M_AMD64)
 #include <StartupSampler.h>
+#endif
 #include <EffectCompileProbe.h>
 
 using namespace winrt;
@@ -97,7 +99,9 @@ static void EnsureNativeArchitecture()
 int __stdcall wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int nCmdShow)
 {
     WT_STARTUP_MARK("wWinMain");
+#if defined(_M_AMD64) // the sampler's unwinder is x64-only
     ::Microsoft::Console::Utils::StartupSampler::Start();
+#endif
     ::Microsoft::Console::Utils::EffectCompileProbe::Start();
     TraceLoggingRegister(g_hWindowsTerminalProvider);
     ::Microsoft::Console::ErrorReporting::EnableFallbackFailureReporting(g_hWindowsTerminalProvider);
