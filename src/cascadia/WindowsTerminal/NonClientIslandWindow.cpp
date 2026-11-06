@@ -323,6 +323,29 @@ void NonClientIslandWindow::_ResizeDragBarWindow() noexcept
                      rect.height(),
                      SWP_NOACTIVATE | SWP_SHOWWINDOW);
         SetLayeredWindowAttributes(_dragBarWindow.get(), 0, 255, LWA_ALPHA);
+
+        // The command search box sits inside the drag area, between the drag
+        // bar and the caption buttons. Cut a hole in the input sink over it,
+        // so that it gets XAML input like any other control.
+        wil::unique_hrgn region{ CreateRectRgn(0, 0, rect.width(), rect.height()) };
+        if (const auto search{ _titlebar ? _titlebar.CommandSearchButton() : nullptr };
+            search && search.Visibility() == Visibility::Visible && search.ActualWidth() > 0)
+        {
+            const auto scale = GetCurrentDpiScale();
+            const auto bounds = search.TransformToVisual(_rootGrid).TransformBounds(winrt::Windows::Foundation::Rect{
+                0.0f, 0.0f, static_cast<float>(search.ActualWidth()), static_cast<float>(search.ActualHeight()) });
+            const auto left = gsl::narrow_cast<int>(bounds.X * scale) - rect.left;
+            const auto top = gsl::narrow_cast<int>(bounds.Y * scale) - rect.top;
+            const auto right = gsl::narrow_cast<int>((bounds.X + bounds.Width) * scale) - rect.left;
+            const auto bottom = gsl::narrow_cast<int>((bounds.Y + bounds.Height) * scale) - rect.top;
+            wil::unique_hrgn hole{ CreateRectRgn(left, top, right, bottom) };
+            CombineRgn(region.get(), region.get(), hole.get(), RGN_DIFF);
+        }
+        if (SetWindowRgn(_dragBarWindow.get(), region.get(), TRUE))
+        {
+            // The system owns the region now.
+            region.release();
+        }
     }
     else
     {
@@ -429,6 +452,11 @@ void NonClientIslandWindow::SetTitlebarContent(winrt::Microsoft::UI::Xaml::UIEle
     {
         fwe.SizeChanged({ this, &NonClientIslandWindow::_OnDragBarSizeChanged });
     }
+}
+
+winrt::Microsoft::UI::Xaml::Controls::Button NonClientIslandWindow::CommandSearchButton() const
+{
+    return _titlebar ? _titlebar.CommandSearchButton() : nullptr;
 }
 
 // Method Description:

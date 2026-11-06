@@ -79,7 +79,9 @@ namespace winrt::TerminalApp::implementation
         const auto windowWidth = ActualWidth();
         const auto minMaxCloseWidth = MinMaxCloseControl().ActualWidth();
         const auto dragBarMinWidth = DragBar().MinWidth();
-        const auto maxWidth = windowWidth - minMaxCloseWidth - dragBarMinWidth;
+        const auto chromeWidth = AppIcon().ActualWidth() + AppIcon().Margin().Left + AppIcon().Margin().Right +
+                                 CommandSearchButton().ActualWidth() + CommandSearchButton().Margin().Right;
+        const auto maxWidth = windowWidth - minMaxCloseWidth - dragBarMinWidth - chromeWidth;
         // Only set our MaxWidth if it's greater than 0. Setting it to a
         // negative value will cause a crash.
         if (maxWidth >= 0)

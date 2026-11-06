@@ -1187,6 +1187,14 @@ namespace winrt::TerminalApp::implementation
         UpdateSettings(args);
     }
 
+    void TerminalWindow::OpenCommandPalette()
+    {
+        if (_root)
+        {
+            _root->OpenCommandPalette();
+        }
+    }
+
     void TerminalWindow::IdentifyWindow()
     {
         if (_root)

@@ -43,6 +43,7 @@ public:
     void OnAppInitialized() override;
     void SetContent(winrt::Microsoft::UI::Xaml::UIElement content) override;
     void SetTitlebarContent(winrt::Microsoft::UI::Xaml::UIElement content);
+    winrt::Microsoft::UI::Xaml::Controls::Button CommandSearchButton() const;
     void OnApplicationThemeChanged(const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme) override;
 
     void SetTitlebarBackground(winrt::Microsoft::UI::Xaml::Media::Brush brush);

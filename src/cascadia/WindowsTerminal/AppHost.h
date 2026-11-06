@@ -151,6 +151,8 @@ private:
     // all at once, by assigning _revokers to a fresh Revokers instance. That'll
     // cause us to dtor the old one, which will immediately call revoke on all
     // the members as a part of their own dtors.
+    winrt::Microsoft::UI::Xaml::Controls::Button::Click_revoker _commandSearchClickRevoker;
+
     struct Revokers
     {
         winrt::TerminalApp::TerminalWindow::Initialized_revoker Initialized;

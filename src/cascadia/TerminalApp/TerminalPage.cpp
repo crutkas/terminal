@@ -4995,6 +4995,15 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     // Return Value:
     // - <none>
+    // Opens the command palette in action mode. Used by the title bar's
+    // "Search commands" box.
+    void TerminalPage::OpenCommandPalette()
+    {
+        const auto p = LoadCommandPalette();
+        p.EnableCommandPaletteMode(CommandPaletteLaunchMode::Action);
+        p.Visibility(Visibility::Visible);
+    }
+
     void TerminalPage::IdentifyWindow()
     {
         // If we haven't ever loaded the TeachingTip, then do so now and

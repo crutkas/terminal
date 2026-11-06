@@ -186,8 +186,9 @@
                             <SolidColorBrush x:Key="TabViewBackground"
                                              Color="#2e2e2e" />
 
-                            <StaticResource x:Key="UnfocusedBorderBrush"
-                                            ResourceKey="TabViewBackground" />
+                            <!--  A hairline divider between panes, so Mica reads as one surface.  -->
+                            <SolidColorBrush x:Key="UnfocusedBorderBrush"
+                                             Color="#17FFFFFF" />
 
                             <SolidColorBrush x:Key="SettingsUiTabBrush"
                                              Color="#0c0c0c" />
@@ -227,8 +228,9 @@
                             <SolidColorBrush x:Key="TabViewBackground"
                                              Color="#e8e8e8" />
 
-                            <StaticResource x:Key="UnfocusedBorderBrush"
-                                            ResourceKey="TabViewBackground" />
+                            <!--  See the Dark UnfocusedBorderBrush comment above.  -->
+                            <SolidColorBrush x:Key="UnfocusedBorderBrush"
+                                             Color="#17000000" />
 
                             <SolidColorBrush x:Key="SettingsUiTabBrush"
                                              Color="#ffffff" />

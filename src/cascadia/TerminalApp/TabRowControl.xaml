@@ -79,11 +79,6 @@
 
         <mux:TabView.TabStripFooter>
             <Grid>
-                <!--  Remove this border after WinUI 2.8  -->
-                <Border Height="1"
-                        VerticalAlignment="Bottom"
-                        Background="{ThemeResource CardStrokeColorDefaultBrush}" />
-
                 <mux:SplitButton x:Name="NewTabButton"
                                  x:Uid="NewTabSplitButton"
                                  Height="24"

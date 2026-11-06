@@ -15,7 +15,7 @@ using namespace winrt::Microsoft::Terminal::Control;
 using namespace winrt::Microsoft::Terminal::TerminalConnection;
 using namespace winrt::TerminalApp;
 
-static const int PaneBorderSize = 2;
+static const int PaneBorderSize = 1;
 static const int CombinedPaneBorderSize = 2 * PaneBorderSize;
 
 // WARNING: Don't do this! This won't work
@@ -1234,6 +1234,16 @@ void Pane::UpdateVisuals()
     const auto& brush{ _ComputeBorderColor() };
     _borderFirst.BorderBrush(brush);
     _borderSecond.BorderBrush(brush);
+
+    // Unfocused panes recede, so the focused one reads as the place you type.
+    // A lone pane (no neighbors) is never dimmed.
+    if (_IsLeaf())
+    {
+        if (const auto child{ _borderFirst.Child() })
+        {
+            child.Opacity((_lastActive || _borders == Borders::None) ? 1.0 : 0.62);
+        }
+    }
 }
 
 // Method Description:

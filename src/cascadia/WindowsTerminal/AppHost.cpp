@@ -736,6 +736,15 @@ void AppHost::_UpdateTitleBarContent(const winrt::Windows::Foundation::IInspecta
         auto nonClientWindow{ static_cast<NonClientIslandWindow*>(_window.get()) };
         nonClientWindow->SetTitlebarContent(arg);
         nonClientWindow->SetTitlebarBackground(_windowLogic.TitlebarBrush());
+        if (const auto search{ nonClientWindow->CommandSearchButton() })
+        {
+            _commandSearchClickRevoker = search.Click(winrt::auto_revoke, [weakThis = weak_from_this()](auto&&, auto&&) {
+                if (const auto self{ weakThis.lock() })
+                {
+                    self->_windowLogic.OpenCommandPalette();
+                }
+            });
+        }
     }
 
     _updateTheme();

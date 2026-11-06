@@ -33,5 +33,6 @@ namespace TerminalApp
 
         IInspectable Content;
         Microsoft.UI.Xaml.Controls.Border DragBar { get; };
+        Microsoft.UI.Xaml.Controls.Button CommandSearchButton { get; };
     }
 }

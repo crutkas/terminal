@@ -65,6 +65,9 @@
     <muxc:NavigationView x:Name="SettingsNav"
                          Background="{ThemeResource SettingsPageBackground}"
                          IsBackButtonVisible="Collapsed"
+                         IsPaneToggleButtonVisible="False"
+                         OpenPaneLength="280"
+                         PaneDisplayMode="Left"
                          IsSettingsVisible="False"
                          ItemInvoked="SettingsNav_ItemInvoked"
                          Loaded="SettingsNav_Loaded"
@@ -91,7 +94,7 @@
                     </muxc:BreadcrumbBar.ItemTemplate>
                     <muxc:BreadcrumbBar.Resources>
                         <ResourceDictionary>
-                            <x:Double x:Key="BreadcrumbBarItemThemeFontSize">20</x:Double>
+                            <x:Double x:Key="BreadcrumbBarItemThemeFontSize">28</x:Double>
                             <Thickness x:Key="BreadcrumbBarChevronPadding">8,4,8,0</Thickness>
                             <FontWeight x:Key="BreadcrumbBarItemFontWeight">SemiBold</FontWeight>
                             <x:Double x:Key="BreadcrumbBarChevronFontSize">16</x:Double>
