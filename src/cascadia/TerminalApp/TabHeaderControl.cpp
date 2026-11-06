@@ -67,6 +67,21 @@ namespace winrt::TerminalApp::implementation
         return Microsoft::UI::Xaml::Visibility::Visible == HeaderRenamerTextBox().Visibility();
     }
 
+    // A custom tab color is shown as a slim bar under the title rather than
+    // filling the whole tab.
+    void TabHeaderControl::SetTabColor(const winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>& color)
+    {
+        if (color)
+        {
+            TabColorBar().Background(Microsoft::UI::Xaml::Media::SolidColorBrush{ color.Value() });
+            TabColorBar().Visibility(Microsoft::UI::Xaml::Visibility::Visible);
+        }
+        else
+        {
+            TabColorBar().Visibility(Microsoft::UI::Xaml::Visibility::Collapsed);
+        }
+    }
+
     // Method Description:
     // - Show the tab rename box for the user to rename the tab title
     // - We automatically use the previous title as the initial text of the box

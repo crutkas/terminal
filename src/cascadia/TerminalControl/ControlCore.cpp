@@ -2587,7 +2587,28 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         TerminalInput::OutputType out;
         {
             const auto lock = _terminal->LockForWriting();
-            _renderer->AllowCursorVisibility(Render::InhibitionSource::Host, focused || _forceCursorVisible);
+
+            // Unfocused panes keep a steady, hollow cursor so you can still
+            // see where you were, without it competing with the focused pane.
+            auto& cursor = _terminal->GetTextBuffer().GetCursor();
+            if (!focused)
+            {
+                if (!_cursorTypeBeforeUnfocus)
+                {
+                    _cursorTypeBeforeUnfocus = cursor.GetType();
+                }
+                cursor.SetType(CursorType::EmptyBox);
+            }
+            else if (_cursorTypeBeforeUnfocus)
+            {
+                if (cursor.GetType() == CursorType::EmptyBox)
+                {
+                    cursor.SetType(*_cursorTypeBeforeUnfocus);
+                }
+                _cursorTypeBeforeUnfocus.reset();
+            }
+            _renderer->AllowCursorBlinking(Render::InhibitionSource::Host, focused);
+            _renderer->AllowCursorVisibility(Render::InhibitionSource::Host, true);
             out = _terminal->FocusChanged(focused);
         }
         if (out && !out->empty())

@@ -17,6 +17,7 @@ namespace TerminalApp
         Boolean InRename { get; };
 
         TerminalTabStatus TabStatus { get;  set; };
+        void SetTabColor(Windows.Foundation.IReference<Windows.UI.Color> color);
 
         event TitleChangeRequestedArgs TitleChangeRequested;
         event Windows.Foundation.TypedEventHandler<Object, Object> RenameEnded;

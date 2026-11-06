@@ -18,6 +18,7 @@ namespace winrt::TerminalApp::implementation
                                        const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
 
         bool InRename();
+        void SetTabColor(const winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>& color);
 
         til::event<TerminalApp::TitleChangeRequestedArgs> TitleChangeRequested;
         til::typed_event<> RenameEnded;

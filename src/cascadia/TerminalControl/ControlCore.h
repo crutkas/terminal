@@ -418,6 +418,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         float _compositionScale{ 0 };
         uint8_t _renderFailures{ 0 };
         bool _forceCursorVisible = false;
+        std::optional<CursorType> _cursorTypeBeforeUnfocus;
 
         // Audio stuff.
         MidiAudio _midiAudio;

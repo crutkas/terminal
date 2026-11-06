@@ -14,6 +14,7 @@
              MinHeight="16"
              mc:Ignorable="d">
 
+    <Grid>
     <StackPanel x:Name="HeaderStackPanel"
                 Orientation="Horizontal">
         <mux:ProgressRing x:Name="HeaderProgressRing"
@@ -74,4 +75,12 @@
             </TextBox.ContextFlyout>
         </TextBox>
     </StackPanel>
+    <Border x:Name="TabColorBar"
+            Height="3"
+            Margin="0,0,0,-9"
+            VerticalAlignment="Bottom"
+            CornerRadius="2,2,0,0"
+            IsHitTestVisible="False"
+            Visibility="Collapsed" />
+    </Grid>
 </UserControl>

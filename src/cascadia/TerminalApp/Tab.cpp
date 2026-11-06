@@ -2315,9 +2315,16 @@ namespace winrt::TerminalApp::implementation
         const auto currentColor = GetTabColor();
         if (currentColor.has_value())
         {
-            _ApplyTabColorOnUIThread(currentColor.value());
+            _headerControl.SetTabColor(winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>{ currentColor.value() });
         }
-        else if (_themeColor != nullptr)
+        else
+        {
+            _headerControl.SetTabColor(nullptr);
+        }
+
+        // Explicit tab colors render as a slim bar (see TabHeaderControl);
+        // the tab itself keeps the quiet, theme-driven look.
+        if (_themeColor != nullptr)
         {
             // Safely get the active control's brush.
             const Media::Brush terminalBrush{ _BackgroundBrush() };
