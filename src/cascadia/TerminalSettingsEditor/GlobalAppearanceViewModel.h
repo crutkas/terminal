@@ -18,6 +18,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         using ViewModelHelper<GlobalAppearanceViewModel>::PropertyChanged;
 
         WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<Model::Theme>, ThemeList, nullptr);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<Model::Theme>, OtherThemeList, nullptr);
         GETSET_BINDABLE_ENUM_SETTING(NewTabPosition, Model::NewTabPosition, _WindowSettings.NewTabPosition);
         GETSET_BINDABLE_ENUM_SETTING(TabWidthMode, winrt::Microsoft::UI::Xaml::Controls::TabViewWidthMode, _WindowSettings.TabWidthMode);
 
@@ -25,9 +26,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::Windows::Foundation::IInspectable CurrentTheme();
         void CurrentTheme(const winrt::Windows::Foundation::IInspectable& tag);
         static winrt::hstring ThemeNameConverter(const Model::Theme& theme);
-        static winrt::Microsoft::UI::Xaml::Media::Brush ThemePreviewChrome(const Model::Theme& theme);
-        static winrt::Microsoft::UI::Xaml::Media::Brush ThemePreviewTerminal(const Model::Theme& theme);
-        static winrt::Microsoft::UI::Xaml::Media::Brush ThemePreviewText(const Model::Theme& theme);
+
+        bool IsLightThemeSelected();
+        void IsLightThemeSelected(bool value);
+        bool IsDarkThemeSelected();
+        void IsDarkThemeSelected(bool value);
+        bool IsSystemThemeSelected();
+        void IsSystemThemeSelected(bool value);
+        winrt::Windows::Foundation::IInspectable CurrentOtherTheme();
+        void CurrentOtherTheme(const winrt::Windows::Foundation::IInspectable& tag);
 
         bool InvertedDisableAnimations();
         void InvertedDisableAnimations(bool value);
@@ -53,6 +60,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::Windows::Foundation::IInspectable _currentTheme;
 
         void _UpdateThemeList();
+        bool _isOnlyThemeSelected(std::wstring_view name) const;
+        void _selectTheme(const winrt::hstring& name);
     };
 };
 

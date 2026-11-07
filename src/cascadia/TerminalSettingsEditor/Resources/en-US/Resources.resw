@@ -2907,6 +2907,50 @@ This action is applied immediately and cannot be undone.</value>
     <value>Visual style</value>
     <comment>Title of a section that groups settings related to the terminal's visual appearance.</comment>
   </data>
+  <data name="Globals_Section_ApplicationTheme.Text" xml:space="preserve">
+    <value>Application Theme</value>
+    <comment>Title of a section with cards to choose the theme colors used in the app.</comment>
+  </data>
+  <data name="Globals_ThemeCardLight.Tag" xml:space="preserve">
+    <value>Light</value>
+    <comment>Label under a card that selects the light app theme.</comment>
+  </data>
+  <data name="Globals_ThemeCardLight.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Light</value>
+    <comment>Accessible name of a card that selects the light app theme.</comment>
+  </data>
+  <data name="Globals_ThemeCardDark.Tag" xml:space="preserve">
+    <value>Dark</value>
+    <comment>Label under a card that selects the dark app theme.</comment>
+  </data>
+  <data name="Globals_ThemeCardDark.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Dark</value>
+    <comment>Accessible name of a card that selects the dark app theme.</comment>
+  </data>
+  <data name="Globals_ThemeCardSystem.Tag" xml:space="preserve">
+    <value>Use Windows theme</value>
+    <comment>Label under a card that makes the app follow the theme selected in Windows.</comment>
+  </data>
+  <data name="Globals_ThemeCardSystem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Use Windows theme</value>
+    <comment>Accessible name of a card that makes the app follow the theme selected in Windows.</comment>
+  </data>
+  <data name="Globals_ThemeMore.Header" xml:space="preserve">
+    <value>More themes</value>
+    <comment>Header for a control to choose a legacy or custom app theme.</comment>
+  </data>
+  <data name="Globals_ThemeMore.Description" xml:space="preserve">
+    <value>Legacy themes and themes from your settings file</value>
+    <comment>Description for a control to choose a legacy or custom app theme.</comment>
+  </data>
+  <data name="Globals_ThemeMoreComboBox.PlaceholderText" xml:space="preserve">
+    <value>Choose a theme</value>
+    <comment>Placeholder shown in a dropdown of legacy and custom themes when none of them is selected.</comment>
+  </data>
+  <data name="Globals_ThemeMoreComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More themes</value>
+    <comment>Accessible name of a dropdown to choose a legacy or custom app theme.</comment>
+  </data>
   <data name="Globals_Section_TabsLayout.Text" xml:space="preserve">
     <value>Tabs and title bar</value>
     <comment>Title of a section that groups settings related to tabs and pane layout.</comment>

@@ -11,6 +11,7 @@
       xmlns:mtu="using:Microsoft.Terminal.UI"
       xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
       xmlns:tsm="using:Microsoft.Terminal.Settings.Model"
+      GettingFocus="Page_GettingFocus"
       mc:Ignorable="d">
 
     <Page.Resources>

@@ -25,7 +25,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     GlobalAppearanceViewModel::GlobalAppearanceViewModel(Model::GlobalAppSettings globalSettings, Model::WindowSettings windowSettings) :
         _GlobalSettings{ globalSettings },
         _WindowSettings{ windowSettings },
-        _ThemeList{ single_threaded_observable_vector<Model::Theme>() }
+        _ThemeList{ single_threaded_observable_vector<Model::Theme>() },
+        _OtherThemeList{ single_threaded_observable_vector<Model::Theme>() }
     {
         INITIALIZE_BINDABLE_ENUM_SETTING(NewTabPosition, NewTabPosition, NewTabPosition, L"Globals_NewTabPosition", L"Content");
         INITIALIZE_BINDABLE_ENUM_SETTING(TabWidthMode, TabViewWidthMode, winrt::Microsoft::UI::Xaml::Controls::TabViewWidthMode, L"Globals_TabWidthMode", L"Content");
@@ -70,9 +71,84 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         });
 
         _ThemeList.Clear();
+        _OtherThemeList.Clear();
         for (const auto& theme : themes)
         {
             _ThemeList.Append(theme);
+            if (rank(theme.Name()) > 2)
+            {
+                _OtherThemeList.Append(theme);
+            }
+        }
+    }
+
+    // Only a plain `"theme": "<name>"` counts as picking one of the theme cards;
+    // a dark/light pair of different themes leaves every card unselected.
+    bool GlobalAppearanceViewModel::_isOnlyThemeSelected(std::wstring_view name) const
+    {
+        const auto pair{ _WindowSettings.Theme() };
+        return pair && pair.DarkName() == name && pair.LightName() == name;
+    }
+
+    void GlobalAppearanceViewModel::_selectTheme(const winrt::hstring& name)
+    {
+        _WindowSettings.Theme(Model::ThemePair{ name });
+        _NotifyChanges(L"CurrentTheme", L"CurrentOtherTheme", L"IsLightThemeSelected", L"IsDarkThemeSelected", L"IsSystemThemeSelected");
+    }
+
+    bool GlobalAppearanceViewModel::IsLightThemeSelected() { return _isOnlyThemeSelected(lightThemeName); }
+    bool GlobalAppearanceViewModel::IsDarkThemeSelected() { return _isOnlyThemeSelected(darkThemeName); }
+    bool GlobalAppearanceViewModel::IsSystemThemeSelected() { return _isOnlyThemeSelected(systemThemeName); }
+
+    // Radio buttons write back `false` when another card gets checked; only a
+    // card becoming checked changes the setting.
+    void GlobalAppearanceViewModel::IsLightThemeSelected(bool value)
+    {
+        if (value && !IsLightThemeSelected())
+        {
+            _selectTheme(winrt::hstring{ lightThemeName });
+        }
+    }
+
+    void GlobalAppearanceViewModel::IsDarkThemeSelected(bool value)
+    {
+        if (value && !IsDarkThemeSelected())
+        {
+            _selectTheme(winrt::hstring{ darkThemeName });
+        }
+    }
+
+    void GlobalAppearanceViewModel::IsSystemThemeSelected(bool value)
+    {
+        if (value && !IsSystemThemeSelected())
+        {
+            _selectTheme(winrt::hstring{ systemThemeName });
+        }
+    }
+
+    // The current theme if it's one of the "More themes" entries, otherwise null,
+    // so the list shows its placeholder while a theme card is selected.
+    winrt::Windows::Foundation::IInspectable GlobalAppearanceViewModel::CurrentOtherTheme()
+    {
+        const auto current{ _GlobalSettings.CurrentTheme(_WindowSettings) };
+        for (const auto& theme : _OtherThemeList)
+        {
+            if (theme == current)
+            {
+                return theme;
+            }
+        }
+        return nullptr;
+    }
+
+    void GlobalAppearanceViewModel::CurrentOtherTheme(const winrt::Windows::Foundation::IInspectable& tag)
+    {
+        if (const auto& theme{ tag.try_as<Model::Theme>() })
+        {
+            if (!_isOnlyThemeSelected(theme.Name()))
+            {
+                _selectTheme(theme.Name());
+            }
         }
     }
 
@@ -88,7 +164,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         if (const auto& theme{ tag.try_as<Model::Theme>() })
         {
-            _WindowSettings.Theme(Model::ThemePair{ theme.Name() });
+            _selectTheme(theme.Name());
         }
     }
 
@@ -104,52 +180,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // - theme: the theme to get the display name for.
     // Return Value:
     // - the potentially localized name to use for this Theme.
-    // Theme tiles draw a tiny window. "System" themes are split half light, half dark.
-    static Media::Brush _themePreviewBrush(const Model::Theme& theme, const winrt::Windows::UI::Color& light, const winrt::Windows::UI::Color& dark)
-    {
-        const auto requested = theme ? theme.RequestedTheme() : ElementTheme::Default;
-        if (requested == ElementTheme::Light)
-        {
-            return Media::SolidColorBrush{ light };
-        }
-        if (requested == ElementTheme::Dark)
-        {
-            return Media::SolidColorBrush{ dark };
-        }
-        Media::LinearGradientBrush split{};
-        split.StartPoint({ 0, 0 });
-        split.EndPoint({ 1, 0 });
-        Media::GradientStop s1{}, s2{}, s3{}, s4{};
-        s1.Color(light);
-        s1.Offset(0);
-        s2.Color(light);
-        s2.Offset(0.5);
-        s3.Color(dark);
-        s3.Offset(0.5);
-        s4.Color(dark);
-        s4.Offset(1);
-        split.GradientStops().Append(s1);
-        split.GradientStops().Append(s2);
-        split.GradientStops().Append(s3);
-        split.GradientStops().Append(s4);
-        return split;
-    }
-
-    Media::Brush GlobalAppearanceViewModel::ThemePreviewChrome(const Model::Theme& theme)
-    {
-        return _themePreviewBrush(theme, winrt::Windows::UI::Color{ 255, 0xEE, 0xEE, 0xEE }, winrt::Windows::UI::Color{ 255, 0x20, 0x20, 0x20 });
-    }
-
-    Media::Brush GlobalAppearanceViewModel::ThemePreviewTerminal(const Model::Theme& theme)
-    {
-        return _themePreviewBrush(theme, winrt::Windows::UI::Color{ 255, 0xFA, 0xFA, 0xFA }, winrt::Windows::UI::Color{ 255, 0x28, 0x2C, 0x34 });
-    }
-
-    Media::Brush GlobalAppearanceViewModel::ThemePreviewText(const Model::Theme& theme)
-    {
-        return _themePreviewBrush(theme, winrt::Windows::UI::Color{ 255, 0x38, 0x3A, 0x42 }, winrt::Windows::UI::Color{ 255, 0xDC, 0xDF, 0xE4 });
-    }
-
     winrt::hstring GlobalAppearanceViewModel::ThemeNameConverter(const Model::Theme& theme)
     {
         if (theme.Name() == darkThemeName)

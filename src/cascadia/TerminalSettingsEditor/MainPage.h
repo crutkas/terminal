@@ -54,6 +54,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void SettingsSearchBox_QuerySubmitted(const Microsoft::UI::Xaml::Controls::AutoSuggestBox& sender, const Microsoft::UI::Xaml::Controls::AutoSuggestBoxQuerySubmittedEventArgs& args);
         void SettingsSearchBox_SuggestionChosen(const Microsoft::UI::Xaml::Controls::AutoSuggestBox& sender, const Microsoft::UI::Xaml::Controls::AutoSuggestBoxSuggestionChosenEventArgs& args);
 
+        void Page_GettingFocus(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::GettingFocusEventArgs& args);
         void SettingsNav_Loaded(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
         void SettingsNav_ItemInvoked(const Microsoft::UI::Xaml::Controls::NavigationView& sender, const Microsoft::UI::Xaml::Controls::NavigationViewItemInvokedEventArgs& args);
         void SettingsNav_PaneOpened(const Microsoft::UI::Xaml::Controls::NavigationView& sender, const winrt::Windows::Foundation::IInspectable& args);

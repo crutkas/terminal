@@ -350,6 +350,35 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // - <unused>
     // Return Value:
     // - <none>
+    // When focus enters the settings UI from outside (opening the Settings tab,
+    // Ctrl+,), start in the search box like Windows Settings does, instead of
+    // drawing a keyboard focus rectangle around the selected nav item.
+    void MainPage::Page_GettingFocus(const IInspectable&, const Input::GettingFocusEventArgs& args)
+    {
+        if (args.FocusState() != FocusState::Programmatic || !args.NewFocusedElement().try_as<NavigationViewItem>())
+        {
+            return;
+        }
+        const DependencyObject page = *this;
+        for (auto old = args.OldFocusedElement(); old; old = Media::VisualTreeHelper::GetParent(old))
+        {
+            if (old == page)
+            {
+                return;
+            }
+        }
+        if (args.TryCancel())
+        {
+            args.Handled(true);
+            DispatcherQueue().TryEnqueue([weak = get_weak()]() {
+                if (const auto self = weak.get())
+                {
+                    self->SettingsSearchBox().Focus(FocusState::Programmatic);
+                }
+            });
+        }
+    }
+
     void MainPage::SettingsNav_Loaded(const IInspectable&, const RoutedEventArgs&)
     {
         if (SettingsNav().SelectedItem() == nullptr)
