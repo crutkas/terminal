@@ -63,8 +63,8 @@
                               SelectionMode="Single">
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="local:EnumEntry">
-                                <StackPanel Width="132"
-                                            Height="88"
+                                <StackPanel Width="200"
+                                            MinHeight="96"
                                             Padding="12"
                                             Spacing="8">
                                     <FontIcon HorizontalAlignment="Left"
@@ -72,7 +72,7 @@
                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                               Glyph="{x:Bind local:LaunchViewModel.FirstWindowGlyph(IntValue)}" />
                                     <TextBlock Text="{x:Bind EnumName}"
-                                               TextWrapping="Wrap" />
+                                               TextWrapping="WrapWholeWords" />
                                 </StackPanel>
                             </DataTemplate>
                         </GridView.ItemTemplate>

@@ -41,6 +41,18 @@ namespace TerminalApp
         UInt32 TabIndex { get; };
     };
 
+    // Raised by a TerminalPage while the WinUI TabView tear-out loop runs.
+    // Adopt == false: the host should provide a hidden standby window and
+    // fill in AppWindowId. Adopt == true: the host should turn that standby
+    // window into a real window and fill in TerminalWindowId.
+    [default_interface] runtimeclass TearOutWindowRequestArgs {
+        TearOutWindowRequestArgs(Boolean adopt, UInt64 appWindowId);
+
+        Boolean Adopt { get; };
+        UInt64 AppWindowId;
+        UInt64 TerminalWindowId;
+    };
+
     [default_interface] runtimeclass WindowRequestedArgs {
         WindowRequestedArgs(UInt64 id, CommandlineArgs command);
         WindowRequestedArgs(String window, String content, Windows.Foundation.IReference<Windows.Foundation.Rect> bounds);

@@ -76,10 +76,13 @@
                                                        Text="PS C:\&gt; _" />
                                         </Border>
                                     </Grid>
-                                    <TextBlock HorizontalAlignment="Center"
+                                    <TextBlock MinHeight="36"
+                                               HorizontalAlignment="Center"
                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                               HorizontalTextAlignment="Center"
+                                               MaxLines="2"
                                                Text="{x:Bind local:GlobalAppearanceViewModel.ThemeNameConverter((model:Theme)), Mode=OneWay}"
-                                               TextTrimming="CharacterEllipsis" />
+                                               TextWrapping="WrapWholeWords" />
                                 </StackPanel>
                             </DataTemplate>
                         </GridView.ItemTemplate>
@@ -88,16 +91,16 @@
 
                 <!--  Show Acrylic in Tab Row  -->
                 <local:SettingsCard x:Name="AcrylicTabRow"
-                                    ContentAlignment="Left">
-                    <CheckBox x:Uid="Globals_AcrylicTabRow"
-                              IsChecked="{x:Bind ViewModel.UseAcrylicInTabRow, Mode=TwoWay}" />
+                                    x:Uid="Globals_AcrylicTabRowCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.UseAcrylicInTabRow, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
                 </local:SettingsCard>
 
                 <!--  Enable Unfocused Acrylic  -->
                 <local:SettingsCard x:Name="EnableUnfocusedAcrylic"
-                                    ContentAlignment="Left">
-                    <CheckBox x:Uid="Globals_EnableUnfocusedAcrylic"
-                              IsChecked="{x:Bind ViewModel.EnableUnfocusedAcrylic, Mode=TwoWay}" />
+                                    x:Uid="Globals_EnableUnfocusedAcrylicCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.EnableUnfocusedAcrylic, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
                 </local:SettingsCard>
             </local:SettingsExpander.Items>
         </local:SettingsExpander>
@@ -128,42 +131,52 @@
 
                 <!--  Hide the title bar  -->
                 <local:SettingsCard x:Name="ShowTitlebar"
-                                    ContentAlignment="Left">
-                    <CheckBox x:Uid="Globals_ShowTitlebar"
-                              Click="{x:Bind ViewModel.ShowTitlebarToggled}"
-                              IsChecked="{x:Bind ViewModel.ShowTabsInTitlebar, Mode=TwoWay}" />
+                                    x:Uid="Globals_ShowTitlebarCard">
+                    <ToggleSwitch Toggled="{x:Bind ViewModel.ShowTitlebarToggled}"
+                                  IsOn="{x:Bind ViewModel.ShowTabsInTitlebar, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
                 </local:SettingsCard>
 
                 <!--  Always show tabs  -->
                 <local:SettingsCard x:Name="AlwaysShowTabs"
-                                    ContentAlignment="Left">
-                    <CheckBox x:Uid="Globals_AlwaysShowTabs"
-                              IsChecked="{x:Bind ViewModel.AlwaysShowTabs, Mode=TwoWay}"
-                              IsEnabled="{x:Bind mtu:Converters.InvertBoolean(ViewModel.ShowTabsInTitlebar), Mode=OneWay}" />
+                                    x:Uid="Globals_AlwaysShowTabsCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.AlwaysShowTabs, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind mtu:Converters.InvertBoolean(ViewModel.ShowTabsInTitlebar), Mode=OneWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
                 </local:SettingsCard>
 
                 <!--  Show tabs in full screen  -->
                 <local:SettingsCard x:Name="ShowTabsFullscreen"
-                                    ContentAlignment="Left">
-                    <CheckBox x:Uid="Globals_ShowTabsFullscreen"
-                              IsChecked="{x:Bind ViewModel.ShowTabsFullscreen, Mode=TwoWay}" />
+                                    x:Uid="Globals_ShowTabsFullscreenCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.ShowTabsFullscreen, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
                 </local:SettingsCard>
 
                 <!--  Show Title in Titlebar (use active terminal title as application title)  -->
                 <local:SettingsCard x:Name="ShowTitleInTitlebar"
-                                    ContentAlignment="Left">
-                    <CheckBox x:Uid="Globals_ShowTitleInTitlebar"
-                              IsChecked="{x:Bind ViewModel.ShowTitleInTitlebar, Mode=TwoWay}" />
+                                    x:Uid="Globals_ShowTitleInTitlebarCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.ShowTitleInTitlebar, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
                 </local:SettingsCard>
 
                 <!--  Show Admin Shield  -->
                 <local:SettingsCard x:Name="ShowAdminShield"
-                                    ContentAlignment="Left">
-                    <CheckBox x:Uid="Globals_ShowAdminShield"
-                              IsChecked="{x:Bind ViewModel.ShowAdminShield, Mode=TwoWay}" />
+                                    x:Uid="Globals_ShowAdminShieldCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.ShowAdminShield, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
                 </local:SettingsCard>
             </local:SettingsExpander.Items>
         </local:SettingsExpander>
+
+        <!--  Vertical tabs  -->
+        <local:SettingsCard x:Name="UseVerticalTabs"
+                            x:Uid="Globals_UseVerticalTabs">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE8A0;" />
+            </local:SettingsCard.HeaderIcon>
+            <ToggleSwitch IsOn="{x:Bind ViewModel.UseVerticalTabs, Mode=TwoWay}"
+                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+        </local:SettingsCard>
 
         <!--  Position of new tab  -->
         <local:SettingsCard x:Name="NewTabPosition"
@@ -232,9 +245,9 @@
 
                 <!--  Minimize To Notification Area  -->
                 <local:SettingsCard x:Name="MinimizeToNotificationArea"
-                                    ContentAlignment="Left">
-                    <CheckBox x:Uid="Globals_MinimizeToNotificationArea"
-                              IsChecked="{x:Bind ViewModel.MinimizeToNotificationArea, Mode=TwoWay}" />
+                                    x:Uid="Globals_MinimizeToNotificationAreaCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.MinimizeToNotificationArea, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
                 </local:SettingsCard>
             </local:SettingsExpander.Items>
         </local:SettingsExpander>

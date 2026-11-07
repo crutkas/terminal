@@ -45,10 +45,11 @@ winrt::com_ptr<IVirtualDesktopManager> getDesktopManager()
     return *guard;
 }
 
-AppHost::AppHost(WindowEmperor* manager, const winrt::TerminalApp::AppLogic& logic, winrt::TerminalApp::WindowRequestedArgs args) noexcept :
+AppHost::AppHost(WindowEmperor* manager, const winrt::TerminalApp::AppLogic& logic, winrt::TerminalApp::WindowRequestedArgs args, bool tearOutStandby) noexcept :
     _appLogic{ logic },
     _windowManager{ manager }
 {
+    _tearOutStandby = tearOutStandby;
     _HandleCommandlineArgs(args);
 
     // _HandleCommandlineArgs will create a _windowLogic
@@ -135,6 +136,16 @@ void AppHost::_HandleCommandlineArgs(const winrt::TerminalApp::WindowRequestedAr
     // Pass the WindowName along to CreateNewWindow, so that the AppLogic can
     // pick up per-window startupActions (rather than just the defaults).
     _windowLogic = _appLogic.CreateNewWindow(windowArgs.WindowName());
+
+    if (_tearOutStandby)
+    {
+        // A hidden, tab-less window kept ready for TabView tab tear-out. It
+        // gets its first tab (and a real window id) once it's adopted.
+        _windowLogic.SetTearOutStandby(true);
+        _launchShowWindowCommand = SW_HIDE;
+        _windowLogic.WindowId(windowArgs.Id());
+        return;
+    }
 
     if (const auto layout = windowArgs.PersistedLayout())
     {
@@ -305,6 +316,7 @@ void AppHost::Initialize()
     _revokers.RequestWindowList = _windowLogic.RequestWindowList(winrt::auto_revoke, { this, &AppHost::_HandleRequestWindowList });
     _revokers.RequestOpenWindow = _windowLogic.RequestOpenWindow(winrt::auto_revoke, { this, &AppHost::_HandleOpenWindowRequested });
     _revokers.RequestNewWindow = _windowLogic.RequestNewWindow(winrt::auto_revoke, { this, &AppHost::_HandleNewWindowRequested });
+    _revokers.RequestTearOutWindow = _windowLogic.RequestTearOutWindow(winrt::auto_revoke, { this, &AppHost::_HandleTearOutWindowRequested });
 
     // BODGY
     // On certain builds of Windows, when Terminal is set as the default
@@ -1257,7 +1269,38 @@ void AppHost::_WindowMoved()
 void AppHost::_CloseRequested(const winrt::Windows::Foundation::IInspectable& /*sender*/,
                               const winrt::Windows::Foundation::IInspectable& /*args*/)
 {
+    // A standby tear-out window stays alive (hidden) for reuse; TabView posts
+    // WM_CLOSE to it after every tab click that didn't turn into a tear-out.
+    // Also only post once: the emperor decrements its window count per post.
+    if (_tearOutStandby || std::exchange(_closeRequested, true))
+    {
+        return;
+    }
     PostMessageW(_windowManager->GetMainWindow(), WindowEmperor::WM_CLOSE_TERMINAL_WINDOW, 0, reinterpret_cast<LPARAM>(this));
+}
+
+void AppHost::AdoptAsTornOutWindow(uint64_t windowId)
+{
+    _tearOutStandby = false;
+    _launchShowWindowCommand = SW_NORMAL;
+    _windowLogic.WindowId(windowId);
+    _windowLogic.SetTearOutStandby(false);
+}
+
+void AppHost::_HandleTearOutWindowRequested(const winrt::Windows::Foundation::IInspectable& /*sender*/,
+                                            const winrt::TerminalApp::TearOutWindowRequestArgs& args)
+{
+    if (!args.Adopt())
+    {
+        if (const auto hwnd = _windowManager->PrepareTearOutWindow())
+        {
+            args.AppWindowId(winrt::Microsoft::UI::GetWindowIdFromWindow(hwnd).Value);
+        }
+        return;
+    }
+
+    const auto hwnd = winrt::Microsoft::UI::GetWindowFromWindowId(winrt::Microsoft::UI::WindowId{ args.AppWindowId() });
+    args.TerminalWindowId(_windowManager->AdoptTearOutWindow(hwnd));
 }
 
 void AppHost::_PropertyChangedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
@@ -1406,6 +1449,12 @@ safe_void_coroutine AppHost::_WindowInitializedHandler(const winrt::Windows::Fou
     }
 
     WT_STARTUP_MARK("showWindow");
+    if (_tearOutStandby)
+    {
+        // Stay hidden; TabView shows the window itself when a tab is torn out.
+        _isWindowInitialized = WindowInitializedState::Initialized;
+        co_return;
+    }
     ShowWindow(_window->GetHandle(), nCmdShow);
     _dumpBrushesForProbe(_windowLogic.GetRoot());
 

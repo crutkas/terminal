@@ -2919,4 +2919,76 @@ This action is applied immediately and cannot be undone.</value>
     <value>System integration and notifications</value>
     <comment>Title of a section that groups settings related to system integration and notifications.</comment>
   </data>
+  <data name="Globals_AcrylicTabRowCard.Header" xml:space="preserve">
+    <value>Acrylic tab row</value>
+    <comment>Header for a setting that renders the tab row with acrylic material.</comment>
+  </data>
+  <data name="Globals_AcrylicTabRowCard.Description" xml:space="preserve">
+    <value>Use acrylic material behind the tabs</value>
+    <comment>Description for the acrylic tab row setting.</comment>
+  </data>
+  <data name="Globals_EnableUnfocusedAcrylicCard.Header" xml:space="preserve">
+    <value>Acrylic in unfocused windows</value>
+    <comment>Header for a setting that keeps acrylic material when the window is unfocused.</comment>
+  </data>
+  <data name="Globals_EnableUnfocusedAcrylicCard.Description" xml:space="preserve">
+    <value>Keep acrylic material when the window loses focus</value>
+    <comment>Description for the unfocused acrylic setting.</comment>
+  </data>
+  <data name="Globals_ShowTitlebarCard.Header" xml:space="preserve">
+    <value>Hide the title bar</value>
+    <comment>Header for a setting that hides the title bar and shows tabs in its place.</comment>
+  </data>
+  <data name="Globals_ShowTitlebarCard.Description" xml:space="preserve">
+    <value>Show tabs in the title bar area. Requires relaunch.</value>
+    <comment>Description for the hide title bar setting.</comment>
+  </data>
+  <data name="Globals_AlwaysShowTabsCard.Header" xml:space="preserve">
+    <value>Always show tabs</value>
+    <comment>Header for a setting that always shows the tab row, even with one tab.</comment>
+  </data>
+  <data name="Globals_AlwaysShowTabsCard.Description" xml:space="preserve">
+    <value>Show the tab row even when only one tab is open</value>
+    <comment>Description for the always show tabs setting.</comment>
+  </data>
+  <data name="Globals_ShowTabsFullscreenCard.Header" xml:space="preserve">
+    <value>Show tabs in full screen</value>
+    <comment>Header for a setting that keeps tabs visible in full screen mode.</comment>
+  </data>
+  <data name="Globals_ShowTabsFullscreenCard.Description" xml:space="preserve">
+    <value>Keep the tab row visible when the window is full screen</value>
+    <comment>Description for the show tabs in full screen setting.</comment>
+  </data>
+  <data name="Globals_ShowTitleInTitlebarCard.Header" xml:space="preserve">
+    <value>Use terminal title as window title</value>
+    <comment>Header for a setting that uses the active terminal title as the application title.</comment>
+  </data>
+  <data name="Globals_ShowTitleInTitlebarCard.Description" xml:space="preserve">
+    <value>The window and taskbar show the title of the active tab</value>
+    <comment>Description for the use terminal title setting.</comment>
+  </data>
+  <data name="Globals_ShowAdminShieldCard.Header" xml:space="preserve">
+    <value>Administrator shield</value>
+    <comment>Header for a setting that shows a shield icon when running as Administrator.</comment>
+  </data>
+  <data name="Globals_ShowAdminShieldCard.Description" xml:space="preserve">
+    <value>Display a shield in the title bar when running as Administrator</value>
+    <comment>Description for the administrator shield setting.</comment>
+  </data>
+  <data name="Globals_MinimizeToNotificationAreaCard.Header" xml:space="preserve">
+    <value>Minimize to notification area</value>
+    <comment>Header for a setting that hides Terminal in the notification area when minimized.</comment>
+  </data>
+  <data name="Globals_MinimizeToNotificationAreaCard.Description" xml:space="preserve">
+    <value>Hide Terminal in the notification area when it is minimized</value>
+    <comment>Description for the minimize to notification area setting.</comment>
+  </data>
+  <data name="Globals_UseVerticalTabs.Header" xml:space="preserve">
+    <value>Vertical tabs</value>
+    <comment>Header for a setting that shows tabs in a pane on the left side of the window instead of across the top.</comment>
+  </data>
+  <data name="Globals_UseVerticalTabs.Description" xml:space="preserve">
+    <value>Show tabs in a collapsible pane on the left side of the window</value>
+    <comment>Description for the vertical tabs setting.</comment>
+  </data>
 </root>

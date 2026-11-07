@@ -277,6 +277,51 @@ void WindowEmperor::CreateNewWindow(winrt::TerminalApp::WindowRequestedArgs args
     _windows.emplace_back(std::move(host));
 }
 
+HWND WindowEmperor::PrepareTearOutWindow()
+{
+    _assertIsMainThread();
+
+    if (!_tearOutStandby)
+    {
+        try
+        {
+            winrt::TerminalApp::WindowRequestedArgs args{ uint64_t{ 0 }, winrt::TerminalApp::CommandlineArgs{ nullptr } };
+            auto host = std::make_shared<AppHost>(this, _app.Logic(), std::move(args), true);
+            host->Initialize();
+            _tearOutStandby = std::move(host);
+        }
+        catch (...)
+        {
+            LOG_CAUGHT_EXCEPTION();
+            return nullptr;
+        }
+    }
+    return _tearOutStandby->GetWindow()->GetHandle();
+}
+
+uint64_t WindowEmperor::AdoptTearOutWindow(HWND hwnd)
+{
+    _assertIsMainThread();
+
+    if (!_tearOutStandby || !hwnd || _tearOutStandby->GetWindow()->GetHandle() != hwnd)
+    {
+        return 0;
+    }
+
+    uint64_t newId = 0;
+    for (const auto& host : _windows)
+    {
+        newId = std::max(newId, host->Logic().WindowProperties().WindowId());
+    }
+    newId += 1;
+
+    auto host = std::move(_tearOutStandby);
+    host->AdoptAsTornOutWindow(newId);
+    _windowCount += 1;
+    _windows.emplace_back(std::move(host));
+    return newId;
+}
+
 // Public entry point used by in-process callers (e.g. AppHost reacting to a
 // TerminalPage RequestOpenWindow event) to open or summon a named window -
 // restoring its persisted workspace if one exists - without spawning a second
@@ -1253,6 +1298,15 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
 
             // Counterpart specific to CreateNewWindow().
             _windowCount -= 1;
+            if (_windowCount <= 0 && _tearOutStandby && !globalSettings.AllowHeadless())
+            {
+                const auto standby = std::move(_tearOutStandby);
+                try
+                {
+                    standby->Close();
+                }
+                CATCH_LOG();
+            }
             _postQuitMessageIfNeeded();
             return 0;
         }

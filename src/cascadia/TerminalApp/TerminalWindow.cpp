@@ -158,7 +158,13 @@ namespace winrt::TerminalApp::implementation
         //   instead.
         // * if we have commandline arguments, Pass commandline args into the
         //   TerminalPage.
-        if (_startupConnection)
+        if (_tearOutStandby)
+        {
+            // A tear-out standby window starts empty; the torn-out tab is
+            // attached later via AttachContent.
+            _root->SetTearOutStandby(true);
+        }
+        else if (_startupConnection)
         {
             _root->SetStartupConnection(std::move(_startupConnection));
         }
@@ -213,7 +219,8 @@ namespace winrt::TerminalApp::implementation
         //
         // Obviously, don't use the `startupActions` from the settings in the
         // case of a tear-out / reattach. GH#16050
-        if (!_hasCommandLineArguments &&
+        if (!_tearOutStandby &&
+            !_hasCommandLineArguments &&
             _initialContentArgs.empty() &&
             _gotSettingsStartupActions)
         {
@@ -1306,6 +1313,15 @@ namespace winrt::TerminalApp::implementation
         if (_root)
         {
             _root->SendContentToOther(args);
+        }
+    }
+
+    void TerminalWindow::SetTearOutStandby(bool standby)
+    {
+        _tearOutStandby = standby;
+        if (_root)
+        {
+            _root->SetTearOutStandby(standby);
         }
     }
 

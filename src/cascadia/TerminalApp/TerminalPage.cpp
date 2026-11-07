@@ -33,6 +33,7 @@
 #include "RequestMoveContentArgs.g.cpp"
 #include "TerminalPage.g.cpp"
 
+#include <winrt/Microsoft.UI.Content.h>
 using namespace winrt;
 using namespace winrt::Microsoft::Management::Deployment;
 using namespace winrt::Microsoft::Terminal::Control;
@@ -341,10 +342,30 @@ namespace winrt::TerminalApp::implementation
 
         const auto canDragDrop = _tabDragDropEnabled();
 
+        // Live tab tear-out: the WinUI TabView drives the drag in the window's
+        // move-size loop, so the dragged tab follows the cursor in a real window
+        // and can be dropped onto another window's tab strip. Legacy OLE tab
+        // drag/drop stays wired up as a fallback, but is disabled while
+        // tear-out is on because the two are mutually exclusive.
         _tabView.CanReorderTabs(canDragDrop);
-        _tabView.CanDragTabs(canDragDrop);
+        _tabView.CanTearOutTabs(canDragDrop);
+        _tabView.CanDragTabs(false);
         _tabView.TabDragStarting({ get_weak(), &TerminalPage::_TabDragStarted });
         _tabView.TabDragCompleted({ get_weak(), &TerminalPage::_TabDragCompleted });
+        if (canDragDrop)
+        {
+            _tabView.TabTearOutWindowRequested({ get_weak(), &TerminalPage::_onTabTearOutWindowRequested });
+            _tabView.TabTearOutRequested({ get_weak(), &TerminalPage::_onTabTearOutRequested });
+            _tabView.ExternalTornOutTabsDropping({ get_weak(), &TerminalPage::_onExternalTornOutTabsDropping });
+            _tabView.ExternalTornOutTabsDropped({ get_weak(), &TerminalPage::_onExternalTornOutTabsDropped });
+            _tabView.Loaded([weakThis{ get_weak() }](auto&&, auto&&) {
+                if (const auto page{ weakThis.get() })
+                {
+                    page->_hookTearOutMoveSize();
+                }
+            });
+        }
+        s_livePages.emplace_back(get_weak());
 
         auto tabRowImpl = winrt::get_self<implementation::TabRowControl>(_tabRow);
         _newTabButton = tabRowImpl->NewTabButton();
@@ -465,6 +486,7 @@ namespace winrt::TerminalApp::implementation
 
         _isAlwaysOnTop = _currentWindowSettings().AlwaysOnTop();
         _showTabsFullscreen = _currentWindowSettings().ShowTabsFullscreen();
+        _ApplyVerticalTabsSetting();
 
         // DON'T set up Toasts/TeachingTips here. They should be loaded and
         // initialized the first time they're opened, in whatever method opens
@@ -856,7 +878,7 @@ namespace winrt::TerminalApp::implementation
         // GH#12267: Make sure that we don't instantly close ourselves when
         // we're readying to accept a defterm connection. In that case, we don't
         // have a tab yet, but will once we're initialized.
-        if (_tabs.Size() == 0)
+        if (_tabs.Size() == 0 && !_tearOutStandby)
         {
             CloseWindowRequested.raise(*this, nullptr);
             co_return;
@@ -4392,6 +4414,7 @@ namespace winrt::TerminalApp::implementation
         AlwaysOnTopChanged.raise(*this, nullptr);
 
         _showTabsFullscreen = _currentWindowSettings().ShowTabsFullscreen();
+        _ApplyVerticalTabsSetting();
 
         // Settings AllowDependentAnimations will affect whether animations are
         // enabled application-wide, so we don't need to check it each time we
@@ -5422,6 +5445,20 @@ namespace winrt::TerminalApp::implementation
             _tabRow.Background(TitlebarBrush());
         }
 
+        // The vertical tabs pane shares the title bar's material so the two
+        // read as one surface. High Contrast always uses the system window color.
+        if (const auto pane = VerticalTabsPane())
+        {
+            if (winrt::Windows::UI::ViewManagement::AccessibilitySettings{}.HighContrast())
+            {
+                pane.Background(Application::Current().Resources().TryLookup(winrt::box_value(L"SystemColorWindowColorBrush")).try_as<winrt::Microsoft::UI::Xaml::Media::Brush>());
+            }
+            else
+            {
+                pane.Background(TitlebarBrush());
+            }
+        }
+
         // Second: Update the colors of our individual TabViewItems. This
         // applies tab.background to the tabs via Tab::ThemeColor.
         //
@@ -6404,6 +6441,476 @@ namespace winrt::TerminalApp::implementation
         _MoveContent(std::move(startupActions), windowId, tabIndex, dragPoint);
         // _RemoveTab will make sure to null out the _stashed.draggedTab
         _RemoveTab(*_stashed.draggedTab);
+    }
+
+    static winrt::Microsoft::UI::Xaml::FrameworkElement _findDescendantByName(const winrt::Microsoft::UI::Xaml::DependencyObject& root, const std::wstring_view name)
+    {
+        const auto count = VisualTreeHelper::GetChildrenCount(root);
+        for (int32_t i = 0; i < count; ++i)
+        {
+            const auto child = VisualTreeHelper::GetChild(root, i);
+            if (const auto fe = child.try_as<FrameworkElement>(); fe && fe.Name() == name)
+            {
+                return fe;
+            }
+            if (auto found = _findDescendantByName(child, name))
+            {
+                return found;
+            }
+        }
+        return nullptr;
+    }
+
+    // Method Description:
+    // - Applies the "useVerticalTabs" setting: shows the vertical tabs pane and
+    //   hides the TabView's own tab strip (its header and new tab button stay
+    //   in the title bar), or the reverse.
+    void TerminalPage::_ApplyVerticalTabsSetting()
+    {
+        _verticalTabsEnabled = _currentWindowSettings().UseVerticalTabs();
+
+        const auto list = VerticalTabsList();
+        VerticalTabsPane().Visibility(_verticalTabsEnabled ? Visibility::Visible : Visibility::Collapsed);
+        if (_verticalTabsEnabled)
+        {
+            const auto canDragDrop = _tabDragDropEnabled();
+            list.CanDragItems(canDragDrop);
+            list.CanReorderItems(canDragDrop);
+            list.AllowDrop(canDragDrop);
+            if (!list.ItemsSource())
+            {
+                list.ItemsSource(_verticalTabItems);
+            }
+            _RefreshVerticalTabs();
+        }
+        else
+        {
+            _syncingVerticalTabs = true;
+            _verticalTabItems.Clear();
+            _syncingVerticalTabs = false;
+        }
+
+        _SetHorizontalTabStripVisible(!_verticalTabsEnabled);
+    }
+
+    void TerminalPage::_SetHorizontalTabStripVisible(bool visible)
+    {
+        // The tab strip is the "TabListView" part of the TabView template, which
+        // only exists once the TabView has been loaded.
+        if (const auto strip = _findDescendantByName(_tabView, L"TabListView"))
+        {
+            strip.Visibility(visible ? Visibility::Visible : Visibility::Collapsed);
+            _tabViewLoadedRevoker.revoke();
+            return;
+        }
+
+        if (!_tabViewLoadedRevoker)
+        {
+            _tabViewLoadedRevoker = _tabView.Loaded(winrt::auto_revoke, [weakThis = get_weak()](auto&&, auto&&) {
+                if (const auto page = weakThis.get())
+                {
+                    page->_tabViewLoadedRevoker.revoke();
+                    if (const auto strip = _findDescendantByName(page->_tabView, L"TabListView"))
+                    {
+                        strip.Visibility(page->_verticalTabsEnabled ? Visibility::Collapsed : Visibility::Visible);
+                    }
+                }
+            });
+        }
+    }
+
+    // Method Description:
+    // - Mirrors _tabs into the vertical tabs list and syncs its selection with
+    //   the focused tab. The list is only rebuilt when the order changed, so
+    //   item containers (and any in-flight drag) are preserved otherwise.
+    void TerminalPage::_RefreshVerticalTabs()
+    {
+        if (!_verticalTabsEnabled)
+        {
+            return;
+        }
+
+        auto same = _verticalTabItems.Size() == _tabs.Size();
+        for (uint32_t i = 0; same && i < _tabs.Size(); ++i)
+        {
+            same = _verticalTabItems.GetAt(i) == _tabs.GetAt(i);
+        }
+
+        _syncingVerticalTabs = true;
+        auto restore = wil::scope_exit([this]() { _syncingVerticalTabs = false; });
+
+        if (!same)
+        {
+            std::vector<TerminalApp::Tab> items(_tabs.begin(), _tabs.end());
+            _verticalTabItems.ReplaceAll(items);
+        }
+
+        const auto list = VerticalTabsList();
+        if (const auto focused = _GetFocusedTab())
+        {
+            if (list.SelectedItem() != focused)
+            {
+                list.SelectedItem(focused);
+            }
+        }
+    }
+
+    void TerminalPage::_VerticalTabsPaneToggleClick(const IInspectable& /*sender*/, const RoutedEventArgs& /*e*/)
+    {
+        _verticalTabsPaneCollapsed = !_verticalTabsPaneCollapsed;
+        const auto collapsed = _verticalTabsPaneCollapsed;
+        const auto hiddenWhenCollapsed = collapsed ? Visibility::Collapsed : Visibility::Visible;
+
+        VerticalTabsPane().Width(collapsed ? 56 : 240);
+        VerticalTabsPaneTitle().Visibility(hiddenWhenCollapsed);
+        VerticalTabsNewTabButton().Visibility(hiddenWhenCollapsed);
+
+        const auto resources = VerticalTabsPane().Resources();
+        const auto templateKey = collapsed ? L"VerticalTabCompactTemplate" : L"VerticalTabTemplate";
+        VerticalTabsList().ItemTemplate(resources.Lookup(winrt::box_value(templateKey)).as<DataTemplate>());
+    }
+
+    void TerminalPage::_VerticalTabsNewTabClick(const IInspectable& /*sender*/, const RoutedEventArgs& /*e*/)
+    {
+        _OpenNewTerminalViaDropdown(NewTerminalArgs());
+    }
+
+    void TerminalPage::_VerticalTabCloseClick(const IInspectable& sender, const RoutedEventArgs& /*e*/)
+    {
+        if (const auto button = sender.try_as<Button>())
+        {
+            if (const auto tab = button.Tag().try_as<TerminalApp::Tab>())
+            {
+                _HandleCloseTabRequested(tab);
+            }
+        }
+    }
+
+    void TerminalPage::_VerticalTabsSelectionChanged(const IInspectable& /*sender*/, const SelectionChangedEventArgs& /*e*/)
+    {
+        if (_syncingVerticalTabs)
+        {
+            return;
+        }
+        if (const auto tab = VerticalTabsList().SelectedItem().try_as<TerminalApp::Tab>())
+        {
+            uint32_t index{};
+            if (_tabs.IndexOf(tab, index))
+            {
+                _SelectTab(index);
+            }
+        }
+    }
+
+    // Method Description:
+    // - The vertical list's equivalent of _onTabDragStarting: stash the tab and
+    //   tag the DataPackage so any window's tab strip (horizontal or vertical)
+    //   can ask us for the tab via RequestReceiveContent.
+    void TerminalPage::_VerticalTabsDragItemsStarting(const IInspectable& /*sender*/, const DragItemsStartingEventArgs& e)
+    {
+        if (e.Items().Size() == 0)
+        {
+            return;
+        }
+        const auto tab = e.Items().GetAt(0).try_as<TerminalApp::Tab>();
+        if (!tab)
+        {
+            return;
+        }
+
+        _stashed.draggedTab.copy_from(winrt::get_self<Tab>(tab));
+
+        if (_hostingHwnd)
+        {
+            const auto inverseScale = XamlRoot() ? 1.0f / static_cast<float>(XamlRoot().RasterizationScale()) : 1.0f;
+            POINT cursorPos{};
+            GetCursorPos(&cursorPos);
+            ScreenToClient(*_hostingHwnd, &cursorPos);
+            _stashed.dragOffset.X = cursorPos.x * inverseScale;
+            _stashed.dragOffset.Y = cursorPos.y * inverseScale;
+        }
+
+        e.Data().Properties().Insert(L"windowId", winrt::box_value(_WindowProperties.WindowId()));
+        e.Data().Properties().Insert(L"pid", winrt::box_value<uint32_t>(GetCurrentProcessId()));
+        e.Data().RequestedOperation(DataPackageOperation::Move);
+    }
+
+    void TerminalPage::_VerticalTabsDragItemsCompleted(const ListViewBase& /*sender*/, const DragItemsCompletedEventArgs& e)
+    {
+        if (e.DropResult() == DataPackageOperation::None)
+        {
+            // Dropped on nothing. Outside our window, that's a tear-out into a
+            // new window, same as the TabView's TabDroppedOutside.
+            if (_hostingHwnd && _stashed.draggedTab)
+            {
+                POINT cursor{};
+                RECT bounds{};
+                GetCursorPos(&cursor);
+                GetWindowRect(*_hostingHwnd, &bounds);
+                if (!PtInRect(&bounds, cursor))
+                {
+                    _onTabDroppedOutside(nullptr, nullptr);
+                }
+            }
+            return;
+        }
+
+        // An in-list reorder: the ListView already moved the item within
+        // _verticalTabItems. Apply the same move to _tabs and the TabView.
+        if (e.Items().Size() == 0)
+        {
+            return;
+        }
+        if (const auto tab = e.Items().GetAt(0).try_as<TerminalApp::Tab>())
+        {
+            uint32_t from{};
+            uint32_t to{};
+            if (_tabs.IndexOf(tab, from) && _verticalTabItems.IndexOf(tab, to) && from != to)
+            {
+                _TryMoveTab(from, gsl::narrow_cast<int32_t>(to));
+            }
+        }
+    }
+
+    static bool _isDragFromWindow(const DragEventArgs& e, const uint64_t windowId)
+    {
+        const auto& props{ e.DataView().Properties() };
+        return winrt::unbox_value_or<uint64_t>(props.TryLookup(L"windowId"), 0) == windowId &&
+               winrt::unbox_value_or<uint32_t>(props.TryLookup(L"pid"), 0u) == GetCurrentProcessId();
+    }
+
+    void TerminalPage::_VerticalTabsDragOver(const IInspectable& sender, const DragEventArgs& e)
+    {
+        // Our own tabs are reordered by the ListView itself.
+        if (_isDragFromWindow(e, _WindowProperties.WindowId()))
+        {
+            return;
+        }
+        _onTabStripDragOver(sender, e);
+    }
+
+    void TerminalPage::_VerticalTabsDrop(const IInspectable& /*sender*/, const DragEventArgs& e)
+    {
+        const auto& props{ e.DataView().Properties() };
+        if (_isDragFromWindow(e, _WindowProperties.WindowId()) ||
+            winrt::unbox_value_or<uint32_t>(props.TryLookup(L"pid"), 0u) != GetCurrentProcessId())
+        {
+            return;
+        }
+        const auto windowIdObj{ props.TryLookup(L"windowId") };
+        if (!windowIdObj)
+        {
+            return;
+        }
+        const auto src{ winrt::unbox_value<uint64_t>(windowIdObj) };
+
+        // Insert above the first item whose vertical midpoint is below the pointer.
+        auto index = -1;
+        const auto list = VerticalTabsList();
+        for (uint32_t i = 0; i < _verticalTabItems.Size(); i++)
+        {
+            if (const auto item{ list.ContainerFromIndex(i).try_as<ListViewItem>() })
+            {
+                if (e.GetPosition(item).Y < item.ActualHeight() / 2)
+                {
+                    index = gsl::narrow_cast<int>(i);
+                    break;
+                }
+            }
+        }
+
+        const auto request = winrt::make_self<RequestReceiveContentArgs>(src, _WindowProperties.WindowId(), index);
+        RequestReceiveContent.raise(*this, *request);
+    }
+
+    bool TerminalPage::s_tearOutLoopActive{ false };
+    std::vector<winrt::weak_ref<TerminalPage>> TerminalPage::s_livePages{};
+
+    winrt::com_ptr<TerminalPage> TerminalPage::_FindPageOwningTabViewItem(const winrt::MUX::Controls::TabViewItem& item)
+    {
+        winrt::com_ptr<TerminalPage> found;
+        std::erase_if(s_livePages, [&](const auto& weak) {
+            const auto page = weak.get();
+            if (!page)
+            {
+                return true;
+            }
+            if (!found)
+            {
+                for (const auto& tab : page->_tabs)
+                {
+                    if (tab.TabViewItem() == item)
+                    {
+                        found = page;
+                        break;
+                    }
+                }
+            }
+            return false;
+        });
+        return found;
+    }
+
+    // Tracks the TabView-driven move-size loop of our window, so that a window
+    // emptied mid-drag (its last tab was dropped onto another window) is only
+    // closed once the loop has finished.
+    void TerminalPage::_hookTearOutMoveSize()
+    {
+        if (_nonClientPointerSource)
+        {
+            return;
+        }
+        try
+        {
+            const auto xamlRoot = _tabView.XamlRoot();
+            if (!xamlRoot)
+            {
+                return;
+            }
+            const auto appWindowId = xamlRoot.ContentIslandEnvironment().AppWindowId();
+            _nonClientPointerSource = winrt::Microsoft::UI::Input::InputNonClientPointerSource::GetForWindowId(appWindowId);
+            _enteringMoveSizeToken = _nonClientPointerSource.EnteringMoveSize([](auto&&, auto&&) {
+                s_tearOutLoopActive = true;
+            });
+            _exitedMoveSizeToken = _nonClientPointerSource.ExitedMoveSize([weakThis{ get_weak() }](auto&&, auto&&) {
+                s_tearOutLoopActive = false;
+                const auto page = weakThis.get();
+                if (!page)
+                {
+                    return;
+                }
+                page->DispatcherQueue().TryEnqueue([]() {
+                    for (const auto& weak : s_livePages)
+                    {
+                        const auto other = weak.get();
+                        if (other && other->_closePendingAfterTearOut && other->_tabs.Size() == 0)
+                        {
+                            other->_closePendingAfterTearOut = false;
+                            if (!other->_tearOutStandby)
+                            {
+                                other->CloseWindowRequested.raise(*other, nullptr);
+                            }
+                        }
+                    }
+                });
+            });
+        }
+        CATCH_LOG();
+    }
+
+    void TerminalPage::_onTabTearOutWindowRequested(const winrt::MUX::Controls::TabView& /*sender*/,
+                                                    const winrt::MUX::Controls::TabViewTabTearOutWindowRequestedEventArgs& args)
+    {
+        // TabView asks for a window up front (on every tab press). We hand it a
+        // hidden, pre-initialized standby window; it is only adopted as a real
+        // Terminal window if the tab actually gets torn out.
+        const auto request = winrt::make<winrt::TerminalApp::implementation::TearOutWindowRequestArgs>(false, 0ull);
+        RequestTearOutWindow.raise(*this, request);
+        if (const auto appWindowId = request.AppWindowId())
+        {
+            args.NewWindowId(winrt::Microsoft::UI::WindowId{ appWindowId });
+        }
+    }
+
+    void TerminalPage::_onTabTearOutRequested(const winrt::MUX::Controls::TabView& /*sender*/,
+                                              const winrt::MUX::Controls::TabViewTabTearOutRequestedEventArgs& args)
+    {
+        const auto tabs = args.Tabs();
+        if (tabs.empty())
+        {
+            return;
+        }
+        const auto tab = _GetTabByTabViewItem(tabs[0].try_as<winrt::MUX::Controls::TabViewItem>());
+        const auto tabImpl = _GetTabImpl(tab);
+        if (!tabImpl)
+        {
+            return;
+        }
+
+        const auto request = winrt::make<winrt::TerminalApp::implementation::TearOutWindowRequestArgs>(true, args.NewWindowId().Value);
+        RequestTearOutWindow.raise(*this, request);
+        const auto terminalWindowId = request.TerminalWindowId();
+        if (terminalWindowId == 0)
+        {
+            return;
+        }
+
+        _stashed.draggedTab = tabImpl;
+        _sendDraggedTabToWindow(winrt::to_hstring(terminalWindowId), 0, std::nullopt);
+    }
+
+    void TerminalPage::_onExternalTornOutTabsDropping(const winrt::MUX::Controls::TabView& /*sender*/,
+                                                      const winrt::MUX::Controls::TabViewExternalTornOutTabsDroppingEventArgs& args)
+    {
+        const auto tabs = args.Tabs();
+        if (!tabs.empty())
+        {
+            if (const auto item = tabs[0].try_as<winrt::MUX::Controls::TabViewItem>())
+            {
+                args.AllowDrop(_FindPageOwningTabViewItem(item) != nullptr);
+            }
+        }
+    }
+
+    void TerminalPage::_onExternalTornOutTabsDropped(const winrt::MUX::Controls::TabView& /*sender*/,
+                                                     const winrt::MUX::Controls::TabViewExternalTornOutTabsDroppedEventArgs& args)
+    {
+        const auto tabs = args.Tabs();
+        if (tabs.empty())
+        {
+            return;
+        }
+        const auto item = tabs[0].try_as<winrt::MUX::Controls::TabViewItem>();
+        if (!item)
+        {
+            return;
+        }
+        const auto source = _FindPageOwningTabViewItem(item);
+        if (!source || source.get() == this)
+        {
+            return;
+        }
+        const auto tabImpl = source->_GetTabImpl(source->_GetTabByTabViewItem(item));
+        if (!tabImpl)
+        {
+            return;
+        }
+
+        const auto dropIndex = std::max(0, args.DropIndex());
+        source->_stashed.draggedTab = tabImpl;
+        source->_sendDraggedTabToWindow(winrt::to_hstring(_WindowProperties.WindowId()), gsl::narrow_cast<uint32_t>(dropIndex), std::nullopt);
+    }
+
+    // TabView reorders its own TabItems while dragging with CanTearOutTabs; it
+    // does not raise TabDragStarting/Completed, so mirror the order into _tabs.
+    void TerminalPage::_SyncTabsToTabViewOrder()
+    {
+        const auto items = _tabView.TabItems();
+        const auto count = items.Size();
+        if (count != _tabs.Size())
+        {
+            return;
+        }
+
+        std::vector<winrt::TerminalApp::Tab> ordered;
+        ordered.reserve(count);
+        auto changed = false;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const auto tab = _GetTabByTabViewItem(items.GetAt(i));
+            if (!tab)
+            {
+                return;
+            }
+            changed |= (tab != _tabs.GetAt(i));
+            ordered.emplace_back(tab);
+        }
+
+        if (changed)
+        {
+            _tabs.ReplaceAll(ordered);
+            _UpdateTabIndices();
+        }
     }
 
     /// <summary>

@@ -36,12 +36,43 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // - Updates the list of all themes available to choose from.
     void GlobalAppearanceViewModel::_UpdateThemeList()
     {
-        // Surprisingly, though this is called every time we navigate to the page,
-        // the list does not keep growing on each navigation.
-        const auto& ThemeMap{ _GlobalSettings.Themes() };
-        for (const auto& pair : ThemeMap)
+        // Themes come out of a hash map, so give the tiles a stable, sensible
+        // order: Dark, Light, Use Windows theme, user themes, then legacy ones.
+        const auto rank = [](const winrt::hstring& name) {
+            if (name == darkThemeName)
+            {
+                return 0;
+            }
+            if (name == lightThemeName)
+            {
+                return 1;
+            }
+            if (name == systemThemeName)
+            {
+                return 2;
+            }
+            if (name == legacyDarkThemeName || name == legacyLightThemeName || name == legacySystemThemeName)
+            {
+                return 4;
+            }
+            return 3;
+        };
+
+        std::vector<Model::Theme> themes;
+        for (const auto& pair : _GlobalSettings.Themes())
         {
-            _ThemeList.Append(pair.Value());
+            themes.emplace_back(pair.Value());
+        }
+        std::stable_sort(themes.begin(), themes.end(), [&](const auto& a, const auto& b) {
+            const auto ra = rank(a.Name());
+            const auto rb = rank(b.Name());
+            return ra != rb ? ra < rb : a.Name() < b.Name();
+        });
+
+        _ThemeList.Clear();
+        for (const auto& theme : themes)
+        {
+            _ThemeList.Append(theme);
         }
     }
 

@@ -147,6 +147,7 @@ namespace winrt::TerminalApp::implementation
 
         bool IsQuakeWindow() const noexcept { return _WindowProperties->IsQuakeWindow(); }
         TerminalApp::WindowProperties WindowProperties() { return *_WindowProperties; }
+        void SetTearOutStandby(bool standby);
 
         void AttachContent(winrt::hstring content, uint32_t tabIndex);
         void SendContentToOther(winrt::TerminalApp::RequestReceiveContentArgs args);
@@ -179,6 +180,7 @@ namespace winrt::TerminalApp::implementation
         winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection _startupConnection{ nullptr };
         std::optional<PrespawnedConnection> _prespawnedConnection;
         bool _hasCommandLineArguments{ false };
+        bool _tearOutStandby{ false };
         bool _gotSettingsStartupActions{ false };
         std::vector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs> _settingsStartupArgs{};
         winrt::Windows::Foundation::IReference<winrt::Windows::Foundation::Rect> _contentBounds{ nullptr };
@@ -236,6 +238,7 @@ namespace winrt::TerminalApp::implementation
 
         FORWARDED_TYPED_EVENT(RequestMoveContent, winrt::Windows::Foundation::IInspectable, winrt::TerminalApp::RequestMoveContentArgs, _root, RequestMoveContent);
         FORWARDED_TYPED_EVENT(RequestReceiveContent, winrt::Windows::Foundation::IInspectable, winrt::TerminalApp::RequestReceiveContentArgs, _root, RequestReceiveContent);
+        FORWARDED_TYPED_EVENT(RequestTearOutWindow, winrt::Windows::Foundation::IInspectable, winrt::TerminalApp::TearOutWindowRequestArgs, _root, RequestTearOutWindow);
 
         FORWARDED_TYPED_EVENT(RequestLaunchPosition, winrt::Windows::Foundation::IInspectable, winrt::TerminalApp::LaunchPositionRequest, _root, RequestLaunchPosition);
         FORWARDED_TYPED_EVENT(RequestWindowList, winrt::Windows::Foundation::IInspectable, winrt::TerminalApp::WindowListRequest, _root, RequestWindowList);

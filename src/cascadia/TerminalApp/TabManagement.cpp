@@ -536,11 +536,22 @@ namespace winrt::TerminalApp::implementation
         // To close the window here, we need to close the hosting window.
         if (_tabs.Size() == 0)
         {
-            // If we are supposed to save state, make sure we clear it out
-            // if the user manually closed all tabs.
-            // Do this only if we are the last window; the monarch will notice
-            // we are missing and remove us that way otherwise.
-            CloseWindowRequested.raise(*this, nullptr);
+            // While the TabView tear-out move-size loop is running, closing a
+            // window would destroy it under the loop. TabView posts WM_CLOSE to
+            // an emptied, hidden torn-out window once the loop exits; we also
+            // flush pending closes from our own ExitedMoveSize hook.
+            if (s_tearOutLoopActive)
+            {
+                _closePendingAfterTearOut = true;
+            }
+            else if (!_tearOutStandby)
+            {
+                // If we are supposed to save state, make sure we clear it out
+                // if the user manually closed all tabs.
+                // Do this only if we are the last window; the monarch will notice
+                // we are missing and remove us that way otherwise.
+                CloseWindowRequested.raise(*this, nullptr);
+            }
         }
         else if (focusedTabIndex.has_value() && focusedTabIndex.value() == gsl::narrow_cast<uint32_t>(tabIndex))
         {
@@ -1008,6 +1019,12 @@ namespace winrt::TerminalApp::implementation
                 _rearrangeTo = eventArgs.Index();
             }
         }
+        else if (eventArgs.CollectionChange() == winrt::Windows::Foundation::Collections::CollectionChange::ItemInserted)
+        {
+            // The tear-out reorder (TabView::DragTabWithinTabView) moves items
+            // directly without TabDragStarting/Completed. Keep _tabs in step.
+            _SyncTabsToTabViewOrder();
+        }
 
         if (const auto p = CommandPaletteElement())
         {
@@ -1118,6 +1135,7 @@ namespace winrt::TerminalApp::implementation
             }
 
             tab.TabViewItem().StartBringIntoView();
+            _RefreshVerticalTabs();
 
             // Raise an event that our title changed
             TitleChanged.raise(*this, nullptr);
@@ -1155,11 +1173,15 @@ namespace winrt::TerminalApp::implementation
         if (!_rearranging && !_removing)
         {
             auto tabView = sender.as<MUX::Controls::TabView>();
-            auto selectedIndex = tabView.SelectedIndex();
-            if (selectedIndex >= 0 && selectedIndex < gsl::narrow_cast<int32_t>(_tabs.Size()))
+            // Look the tab up by its TabViewItem rather than by index: the
+            // TabView reorders its items itself during a tear-out drag, and
+            // _tabs is only re-synced afterwards.
+            if (const auto item = tabView.SelectedItem().try_as<MUX::Controls::TabViewItem>())
             {
-                const auto tab{ _tabs.GetAt(selectedIndex) };
-                _UpdatedSelectedTab(tab);
+                if (const auto tab{ _GetTabByTabViewItem(item) })
+                {
+                    _UpdatedSelectedTab(tab);
+                }
             }
         }
     }
@@ -1179,6 +1201,7 @@ namespace winrt::TerminalApp::implementation
             auto tabImpl{ winrt::get_self<Tab>(tab) };
             tabImpl->UpdateTabViewIndex(i, size);
         }
+        _RefreshVerticalTabs();
     }
 
     // Method Description:

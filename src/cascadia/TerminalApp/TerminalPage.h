@@ -242,6 +242,7 @@ namespace winrt::TerminalApp::implementation
 
         void AttachContent(winrt::Windows::Foundation::Collections::IVector<Microsoft::Terminal::Settings::Model::ActionAndArgs> args, uint32_t tabIndex);
         void SendContentToOther(winrt::TerminalApp::RequestReceiveContentArgs args);
+        void SetTearOutStandby(bool standby) noexcept { _tearOutStandby = standby; }
 
         uint32_t NumberOfTabs() const;
 
@@ -272,6 +273,7 @@ namespace winrt::TerminalApp::implementation
 
         til::typed_event<winrt::Windows::Foundation::IInspectable, winrt::TerminalApp::RequestMoveContentArgs> RequestMoveContent;
         til::typed_event<winrt::Windows::Foundation::IInspectable, winrt::TerminalApp::RequestReceiveContentArgs> RequestReceiveContent;
+        til::typed_event<winrt::Windows::Foundation::IInspectable, winrt::TerminalApp::TearOutWindowRequestArgs> RequestTearOutWindow;
 
         til::typed_event<IInspectable, winrt::TerminalApp::LaunchPositionRequest> RequestLaunchPosition;
         til::typed_event<IInspectable, winrt::TerminalApp::WindowListRequest> RequestWindowList;
@@ -369,6 +371,40 @@ namespace winrt::TerminalApp::implementation
             winrt::com_ptr<winrt::TerminalApp::implementation::Tab> draggedTab{ nullptr };
             winrt::Windows::Foundation::Point dragOffset{ 0, 0 };
         } _stashed;
+
+        // Live tab tear-out (WinUI TabView CanTearOutTabs).
+        bool _tearOutStandby{ false };
+        bool _closePendingAfterTearOut{ false };
+        winrt::Microsoft::UI::Input::InputNonClientPointerSource _nonClientPointerSource{ nullptr };
+        winrt::event_token _enteringMoveSizeToken{};
+        winrt::event_token _exitedMoveSizeToken{};
+        static bool s_tearOutLoopActive;
+        static std::vector<winrt::weak_ref<TerminalPage>> s_livePages;
+        static winrt::com_ptr<TerminalPage> _FindPageOwningTabViewItem(const winrt::Microsoft::UI::Xaml::Controls::TabViewItem& item);
+        void _hookTearOutMoveSize();
+        void _onTabTearOutWindowRequested(const winrt::Microsoft::UI::Xaml::Controls::TabView& sender, const winrt::Microsoft::UI::Xaml::Controls::TabViewTabTearOutWindowRequestedEventArgs& args);
+        void _onTabTearOutRequested(const winrt::Microsoft::UI::Xaml::Controls::TabView& sender, const winrt::Microsoft::UI::Xaml::Controls::TabViewTabTearOutRequestedEventArgs& args);
+        void _onExternalTornOutTabsDropping(const winrt::Microsoft::UI::Xaml::Controls::TabView& sender, const winrt::Microsoft::UI::Xaml::Controls::TabViewExternalTornOutTabsDroppingEventArgs& args);
+        void _onExternalTornOutTabsDropped(const winrt::Microsoft::UI::Xaml::Controls::TabView& sender, const winrt::Microsoft::UI::Xaml::Controls::TabViewExternalTornOutTabsDroppedEventArgs& args);
+        void _SyncTabsToTabViewOrder();
+
+        // Vertical tabs (opt-in "useVerticalTabs").
+        bool _verticalTabsEnabled{ false };
+        bool _verticalTabsPaneCollapsed{ false };
+        bool _syncingVerticalTabs{ false };
+        winrt::Microsoft::UI::Xaml::FrameworkElement::Loaded_revoker _tabViewLoadedRevoker;
+        winrt::Windows::Foundation::Collections::IObservableVector<TerminalApp::Tab> _verticalTabItems{ winrt::single_threaded_observable_vector<TerminalApp::Tab>() };
+        void _ApplyVerticalTabsSetting();
+        void _RefreshVerticalTabs();
+        void _SetHorizontalTabStripVisible(bool visible);
+        void _VerticalTabsPaneToggleClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void _VerticalTabsNewTabClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void _VerticalTabCloseClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void _VerticalTabsSelectionChanged(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs& e);
+        void _VerticalTabsDragItemsStarting(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Controls::DragItemsStartingEventArgs& e);
+        void _VerticalTabsDragItemsCompleted(const winrt::Microsoft::UI::Xaml::Controls::ListViewBase& sender, const winrt::Microsoft::UI::Xaml::Controls::DragItemsCompletedEventArgs& e);
+        void _VerticalTabsDragOver(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::DragEventArgs& e);
+        void _VerticalTabsDrop(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::DragEventArgs& e);
 
         safe_void_coroutine _NewTerminalByDrop(const winrt::Windows::Foundation::IInspectable&, winrt::Microsoft::UI::Xaml::DragEventArgs e);
 

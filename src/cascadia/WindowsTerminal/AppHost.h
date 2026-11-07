@@ -12,10 +12,13 @@ class WindowEmperor;
 class AppHost : public std::enable_shared_from_this<AppHost>
 {
 public:
-    AppHost(WindowEmperor* manager, const winrt::TerminalApp::AppLogic& logic, winrt::TerminalApp::WindowRequestedArgs args) noexcept;
+    AppHost(WindowEmperor* manager, const winrt::TerminalApp::AppLogic& logic, winrt::TerminalApp::WindowRequestedArgs args, bool tearOutStandby = false) noexcept;
 
     void Initialize();
     void Close();
+
+    bool IsTearOutStandby() const noexcept { return _tearOutStandby; }
+    void AdoptAsTornOutWindow(uint64_t windowId);
 
     int64_t GetLastActivatedTime() const noexcept;
     winrt::Windows::Foundation::IAsyncOperation<winrt::guid> GetVirtualDesktopId();
@@ -49,6 +52,8 @@ private:
     winrt::Microsoft::Terminal::Settings::Model::LaunchMode _launchMode{};
     uint32_t _launchShowWindowCommand{ SW_NORMAL };
     bool _useNonClientArea{ false };
+    bool _tearOutStandby{ false };
+    bool _closeRequested{ false };
 
     void _revokeWindowCallbacks();
 
@@ -115,6 +120,8 @@ private:
                          const winrt::Windows::Foundation::IInspectable& args);
     void _CloseRequested(const winrt::Windows::Foundation::IInspectable& sender,
                          const winrt::Windows::Foundation::IInspectable& args);
+    void _HandleTearOutWindowRequested(const winrt::Windows::Foundation::IInspectable& sender,
+                                       const winrt::TerminalApp::TearOutWindowRequestArgs& args);
 
     void _ShowWindowChanged(const winrt::Windows::Foundation::IInspectable& sender,
                             const winrt::Microsoft::Terminal::Control::ShowWindowArgs& args);
@@ -178,6 +185,7 @@ private:
         winrt::TerminalApp::TerminalWindow::RequestReceiveContent_revoker RequestReceiveContent;
         winrt::TerminalApp::TerminalWindow::RequestLaunchPosition_revoker RequestLaunchPosition;
         winrt::TerminalApp::TerminalWindow::RequestNewWindow_revoker RequestNewWindow;
+        winrt::TerminalApp::TerminalWindow::RequestTearOutWindow_revoker RequestTearOutWindow;
         winrt::TerminalApp::TerminalWindow::RequestWindowList_revoker RequestWindowList;
         winrt::TerminalApp::TerminalWindow::RequestOpenWindow_revoker RequestOpenWindow;
         winrt::TerminalApp::TerminalWindow::PropertyChanged_revoker PropertyChanged;

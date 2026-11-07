@@ -2321,6 +2321,7 @@ namespace winrt::TerminalApp::implementation
         {
             _headerControl.SetTabColor(nullptr);
         }
+        _tabStatus.TabColorIndicator(currentColor.value_or(StaticColors::Transparent));
 
         // Explicit tab colors render as a slim bar (see TabHeaderControl);
         // the tab itself keeps the quiet, theme-driven look.

@@ -117,6 +117,8 @@ namespace TerminalApp
         void WindowName(String name);
         void WindowId(UInt64 id);
         Boolean IsQuakeWindow();
+        // A hidden, tab-less window kept ready as a TabView tear-out target.
+        void SetTearOutStandby(Boolean standby);
 
         // See IDialogPresenter and TerminalPage's DialogPresenter for more
         // information.
@@ -149,6 +151,7 @@ namespace TerminalApp
 
         event Windows.Foundation.TypedEventHandler<Object, RequestMoveContentArgs> RequestMoveContent;
         event Windows.Foundation.TypedEventHandler<Object, RequestReceiveContentArgs> RequestReceiveContent;
+        event Windows.Foundation.TypedEventHandler<Object, TearOutWindowRequestArgs> RequestTearOutWindow;
         event Windows.Foundation.TypedEventHandler<Object, LaunchPositionRequest> RequestLaunchPosition;
         event Windows.Foundation.TypedEventHandler<Object, WindowListRequest> RequestWindowList;
         event Windows.Foundation.TypedEventHandler<Object, OpenWindowRequestedArgs> RequestOpenWindow;

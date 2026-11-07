@@ -1006,4 +1006,32 @@ For example, 'wt -p "Ubuntu" -d C:\' is equivalent to 'wt new-tab -p "Ubuntu" -d
 For all available options, run 'wt new-tab --help'.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="VerticalTabsPaneToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Collapse or expand tabs pane</value>
+    <comment>Accessible name for the button that collapses or expands the vertical tabs pane.</comment>
+  </data>
+  <data name="VerticalTabsPaneToggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Collapse or expand tabs pane</value>
+    <comment>Tooltip for the button that collapses or expands the vertical tabs pane.</comment>
+  </data>
+  <data name="VerticalTabsPaneTitle.Text" xml:space="preserve">
+    <value>Tabs</value>
+    <comment>Title shown at the top of the vertical tabs pane.</comment>
+  </data>
+  <data name="VerticalTabsNewTabButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>New tab</value>
+    <comment>Accessible name for the new tab button in the vertical tabs pane.</comment>
+  </data>
+  <data name="VerticalTabsNewTabButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>New tab</value>
+    <comment>Tooltip for the new tab button in the vertical tabs pane.</comment>
+  </data>
+  <data name="VerticalTabCloseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Close tab</value>
+    <comment>Accessible name for the close button on a tab in the vertical tabs pane.</comment>
+  </data>
+  <data name="VerticalTabCloseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Close tab</value>
+    <comment>Tooltip for the close button on a tab in the vertical tabs pane.</comment>
+  </data>
 </root>
