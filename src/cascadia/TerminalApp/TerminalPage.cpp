@@ -6921,6 +6921,22 @@ namespace winrt::TerminalApp::implementation
                 TearOutLog::Log("page vertical tear-out (%s): moving tab %u of window %llu to a new window", via, idx, static_cast<unsigned long long>(self->_WindowProperties.WindowId()));
                 self->_onTabDroppedOutside(nullptr, nullptr);
             }
+
+            // Once the list settles, re-select the remaining focused tab and
+            // restore the window title from it.
+            self->DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [weakSelf = self->get_weak()]() {
+                const auto page = weakSelf.get();
+                if (!page || page->_tabs.Size() == 0)
+                {
+                    return;
+                }
+                if (const auto focused = page->_GetFocusedTab())
+                {
+                    page->VerticalTabsList().SelectedItem(nullptr);
+                    page->_RefreshVerticalTabs();
+                    page->_UpdateTitle(*winrt::get_self<Tab>(focused));
+                }
+            });
         });
     }
 
