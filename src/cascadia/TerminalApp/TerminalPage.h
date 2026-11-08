@@ -385,6 +385,20 @@ namespace winrt::TerminalApp::implementation
             std::optional<std::pair<uint64_t, uint32_t>> pendingSend;
         } _stashed;
 
+        // Pointer-driven vertical tab drag. The ListView's own item drag doesn't
+        // always start, so a press on a vertical tab is tracked until release.
+        struct VerticalPress
+        {
+            winrt::weak_ref<winrt::TerminalApp::implementation::Tab> tab;
+            POINT start{};
+            bool moved{ false };
+            bool listDragStarted{ false };
+            winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer timer{ nullptr };
+        } _verticalPress;
+        void _VerticalTabsPointerPressed(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e);
+        void _VerticalPressTick();
+        void _VerticalTabReleasedOutside(const winrt::com_ptr<winrt::TerminalApp::implementation::Tab>& tab, POINT cursor, const char* via);
+
         // Live tab tear-out (WinUI TabView CanTearOutTabs).
         bool _tearOutStandby{ false };
         // Set for windows that started as a tear-out standby. Their content

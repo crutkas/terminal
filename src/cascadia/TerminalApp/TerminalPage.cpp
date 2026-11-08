@@ -6525,6 +6525,10 @@ namespace winrt::TerminalApp::implementation
                         Automation::AutomationProperties::SetName(args.ItemContainer(), tab.Title());
                     }
                 });
+                // The ListViewItem marks presses handled, so listen for handled ones too.
+                list.AddHandler(UIElement::PointerPressedEvent(),
+                                winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ get_weak(), &TerminalPage::_VerticalTabsPointerPressed }),
+                                true);
             }
             _RefreshVerticalTabs();
         }
@@ -6665,6 +6669,7 @@ namespace winrt::TerminalApp::implementation
 
         _stashed.draggedTab.copy_from(winrt::get_self<Tab>(tab));
         _stashed.listDragActive = true;
+        _verticalPress.listDragStarted = true;
         _stashed.pendingSend.reset();
 
         if (_hostingHwnd)
@@ -6726,40 +6731,14 @@ namespace winrt::TerminalApp::implementation
         // off its strip. (The terminal area of our own window counts as outside.)
         if (!overOwnPane && (e.DropResult() == DataPackageOperation::None || !overOtherWindow))
         {
-            if (!_stashed.draggedTab)
+            if (_stashed.draggedTab && e.DropResult() == DataPackageOperation::None)
             {
-                return;
+                _VerticalTabReleasedOutside(_stashed.draggedTab, cursor, "list drag");
             }
-            if (_tabs.Size() <= 1)
+            else if (_stashed.draggedTab && !overOtherWindow)
             {
-                // Like the horizontal strip: dragging the only tab moves the window.
-                if (_hostingHwnd)
-                {
-                    const auto scale = XamlRoot() ? static_cast<float>(XamlRoot().RasterizationScale()) : 1.0f;
-                    SetWindowPos(*_hostingHwnd,
-                                 nullptr,
-                                 cursor.x - static_cast<int>(_stashed.dragOffset.X * scale),
-                                 cursor.y - static_cast<int>(_stashed.dragOffset.Y * scale),
-                                 0,
-                                 0,
-                                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-                    TearOutLog::Log("page vertical only-tab drag: moved window %llu", static_cast<unsigned long long>(_WindowProperties.WindowId()));
-                }
-                return;
+                _VerticalTabReleasedOutside(_stashed.draggedTab, cursor, "list drag");
             }
-            const auto tabToSend = _stashed.draggedTab;
-            DispatcherQueue().TryEnqueue([weakThis{ get_weak() }, tabToSend]() {
-                const auto self = weakThis.get();
-                uint32_t idx{};
-                if (!self || !tabToSend || !self->_tabs.IndexOf(*tabToSend, idx))
-                {
-                    TearOutLog::Log("page vertical tear-out skipped: tab no longer in window");
-                    return;
-                }
-                TearOutLog::Log("page vertical tear-out: moving tab %u of window %llu to a new window", idx, static_cast<unsigned long long>(self->_WindowProperties.WindowId()));
-                self->_stashed.draggedTab = tabToSend;
-                self->_onTabDroppedOutside(nullptr, nullptr);
-            });
             return;
         }
         if (e.DropResult() == DataPackageOperation::None)
@@ -6782,6 +6761,167 @@ namespace winrt::TerminalApp::implementation
                 _TryMoveTab(from, gsl::narrow_cast<int32_t>(to));
             }
         }
+    }
+
+    // A press on a vertical tab: remember it and watch the mouse button until
+    // it's released. If the ListView starts its own item drag, that path wins
+    // (DragItemsStarting sets listDragStarted) and this one stands down.
+    void TerminalPage::_VerticalTabsPointerPressed(const IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e)
+    {
+        if (!_tabDragDropEnabled() || !_hostingHwnd ||
+            e.Pointer().PointerDeviceType() != winrt::Microsoft::UI::Input::PointerDeviceType::Mouse ||
+            !e.GetCurrentPoint(nullptr).Properties().IsLeftButtonPressed())
+        {
+            return;
+        }
+
+        // Find the tab under the press, ignoring presses on the close button.
+        winrt::com_ptr<Tab> pressedTab;
+        for (auto node = e.OriginalSource().try_as<DependencyObject>(); node; node = Media::VisualTreeHelper::GetParent(node))
+        {
+            if (node.try_as<Controls::Primitives::ButtonBase>())
+            {
+                return;
+            }
+            if (const auto container = node.try_as<ListViewItem>())
+            {
+                if (const auto tab = VerticalTabsList().ItemFromContainer(container).try_as<TerminalApp::Tab>())
+                {
+                    pressedTab.copy_from(winrt::get_self<Tab>(tab));
+                }
+                break;
+            }
+        }
+        if (!pressedTab)
+        {
+            return;
+        }
+
+        _verticalPress.tab = pressedTab->get_weak();
+        GetCursorPos(&_verticalPress.start);
+        _verticalPress.moved = false;
+        _verticalPress.listDragStarted = false;
+
+        const auto inverseScale = XamlRoot() ? 1.0f / static_cast<float>(XamlRoot().RasterizationScale()) : 1.0f;
+        POINT client = _verticalPress.start;
+        ScreenToClient(*_hostingHwnd, &client);
+        _stashed.dragOffset = { client.x * inverseScale, client.y * inverseScale };
+
+        if (!_verticalPress.timer)
+        {
+            _verticalPress.timer = DispatcherQueue().CreateTimer();
+            _verticalPress.timer.Interval(std::chrono::milliseconds{ 15 });
+            _verticalPress.timer.Tick([weakThis{ get_weak() }](auto&&, auto&&) {
+                if (const auto self = weakThis.get())
+                {
+                    self->_VerticalPressTick();
+                }
+            });
+        }
+        _verticalPress.timer.Start();
+        TearOutLog::Log("page vertical press window=%llu at %ld,%ld", static_cast<unsigned long long>(_WindowProperties.WindowId()), _verticalPress.start.x, _verticalPress.start.y);
+    }
+
+    void TerminalPage::_VerticalPressTick()
+    {
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        const auto threshold = GetSystemMetrics(SM_CXDRAG) * 2;
+        if (std::abs(cursor.x - _verticalPress.start.x) > threshold || std::abs(cursor.y - _verticalPress.start.y) > threshold)
+        {
+            _verticalPress.moved = true;
+        }
+
+        const auto button = GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
+        if (GetAsyncKeyState(button) & 0x8000)
+        {
+            return;
+        }
+
+        _verticalPress.timer.Stop();
+        const auto tab = _verticalPress.tab.get();
+        _verticalPress.tab = nullptr;
+        const auto overOwnPane = _IsScreenPointOverElement(VerticalTabsPane(), cursor);
+        TearOutLog::Log("page vertical release window=%llu at %ld,%ld moved=%d listDragStarted=%d overOwnPane=%d",
+                        static_cast<unsigned long long>(_WindowProperties.WindowId()),
+                        cursor.x,
+                        cursor.y,
+                        _verticalPress.moved ? 1 : 0,
+                        _verticalPress.listDragStarted ? 1 : 0,
+                        overOwnPane ? 1 : 0);
+        if (!tab || !_verticalPress.moved || _verticalPress.listDragStarted || overOwnPane)
+        {
+            return;
+        }
+        uint32_t idx{};
+        if (!_tabs.IndexOf(*tab, idx))
+        {
+            return;
+        }
+        _VerticalTabReleasedOutside(tab, cursor, "pointer");
+    }
+
+    // A vertical tab was released outside our tabs pane. Over another Terminal
+    // window, move it there; elsewhere, tear it out into a new window (or, for
+    // the only tab, move this window).
+    void TerminalPage::_VerticalTabReleasedOutside(const winrt::com_ptr<Tab>& tab, POINT cursor, const char* via)
+    {
+        if (_tabs.Size() <= 1)
+        {
+            if (_hostingHwnd)
+            {
+                const auto scale = XamlRoot() ? static_cast<float>(XamlRoot().RasterizationScale()) : 1.0f;
+                SetWindowPos(*_hostingHwnd,
+                             nullptr,
+                             cursor.x - static_cast<int>(_stashed.dragOffset.X * scale),
+                             cursor.y - static_cast<int>(_stashed.dragOffset.Y * scale),
+                             0,
+                             0,
+                             SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                TearOutLog::Log("page vertical only-tab drag (%s): moved window %llu", via, static_cast<unsigned long long>(_WindowProperties.WindowId()));
+            }
+            return;
+        }
+
+        uint64_t targetWindow = 0;
+        for (const auto& weak : s_livePages)
+        {
+            const auto page = weak.get();
+            if (!page || page.get() == this || !page->_hostingHwnd || !IsWindowVisible(*page->_hostingHwnd) || IsIconic(*page->_hostingHwnd))
+            {
+                continue;
+            }
+            RECT bounds{};
+            if (GetWindowRect(*page->_hostingHwnd, &bounds) && PtInRect(&bounds, cursor))
+            {
+                targetWindow = page->_WindowProperties.WindowId();
+                break;
+            }
+        }
+
+        // Defer: we may be inside a drag or pointer callback for this very item.
+        DispatcherQueue().TryEnqueue([weakThis{ get_weak() }, tab, targetWindow, via]() {
+            const auto self = weakThis.get();
+            uint32_t idx{};
+            if (!self || !tab || !self->_tabs.IndexOf(*tab, idx))
+            {
+                TearOutLog::Log("page vertical tear-out (%s) skipped: tab no longer in window", via);
+                return;
+            }
+            self->_stashed.draggedTab = tab;
+            if (targetWindow)
+            {
+                const auto target = _FindPageByWindowId(targetWindow);
+                const auto index = target ? target->_tabs.Size() : 0u;
+                TearOutLog::Log("page vertical drop (%s): moving tab %u of window %llu to window %llu", via, idx, static_cast<unsigned long long>(self->_WindowProperties.WindowId()), static_cast<unsigned long long>(targetWindow));
+                self->_sendDraggedTabToWindow(winrt::to_hstring(targetWindow), index, std::nullopt);
+            }
+            else
+            {
+                TearOutLog::Log("page vertical tear-out (%s): moving tab %u of window %llu to a new window", via, idx, static_cast<unsigned long long>(self->_WindowProperties.WindowId()));
+                self->_onTabDroppedOutside(nullptr, nullptr);
+            }
+        });
     }
 
     static bool _isDragFromWindow(const DragEventArgs& e, const uint64_t windowId)
