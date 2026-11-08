@@ -242,7 +242,15 @@ namespace winrt::TerminalApp::implementation
 
         void AttachContent(winrt::Windows::Foundation::Collections::IVector<Microsoft::Terminal::Settings::Model::ActionAndArgs> args, uint32_t tabIndex);
         void SendContentToOther(winrt::TerminalApp::RequestReceiveContentArgs args);
-        void SetTearOutStandby(bool standby) noexcept { _tearOutStandby = standby; }
+        void SetTearOutStandby(bool standby) noexcept
+        {
+            if (_tearOutStandby && !standby)
+            {
+                _tearOutAdoptedTick = GetTickCount64();
+            }
+            _tearOutStandby = standby;
+            _createdAsTearOutStandby |= standby;
+        }
 
         uint32_t NumberOfTabs() const;
 
@@ -379,6 +387,10 @@ namespace winrt::TerminalApp::implementation
 
         // Live tab tear-out (WinUI TabView CanTearOutTabs).
         bool _tearOutStandby{ false };
+        // Set for windows that started as a tear-out standby. Their content
+        // arrives via AttachContent, possibly before or after initialization.
+        bool _createdAsTearOutStandby{ false };
+        uint64_t _tearOutAdoptedTick{ 0 };
         bool _closePendingAfterTearOut{ false };
         winrt::Microsoft::UI::Input::InputNonClientPointerSource _nonClientPointerSource{ nullptr };
         winrt::event_token _enteringMoveSizeToken{};
@@ -401,6 +413,9 @@ namespace winrt::TerminalApp::implementation
         static winrt::com_ptr<TerminalPage> _FindPageOwningTabViewItem(const winrt::Microsoft::UI::Xaml::Controls::TabViewItem& item);
         static std::pair<winrt::com_ptr<TerminalPage>, winrt::com_ptr<Tab>> _ResolveDraggedTab(const winrt::Microsoft::UI::Xaml::Controls::TabViewItem& item);
         bool _TryDropTornOutTabOnVerticalPane();
+        static void _EnsureTornOutWindowShown(uint64_t terminalWindowId);
+        bool _IsScreenPointOverElement(const winrt::Microsoft::UI::Xaml::FrameworkElement& element, POINT screenPoint);
+        static bool _IsPointOverAnyTerminalWindow(POINT screenPoint, const TerminalPage* exclude = nullptr);
         void _hookTearOutMoveSize();
         void _onTabTearOutWindowRequested(const winrt::Microsoft::UI::Xaml::Controls::TabView& sender, const winrt::Microsoft::UI::Xaml::Controls::TabViewTabTearOutWindowRequestedEventArgs& args);
         void _onTabTearOutRequested(const winrt::Microsoft::UI::Xaml::Controls::TabView& sender, const winrt::Microsoft::UI::Xaml::Controls::TabViewTabTearOutRequestedEventArgs& args);

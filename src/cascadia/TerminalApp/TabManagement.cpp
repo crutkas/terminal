@@ -14,6 +14,7 @@
 #include "../../types/inc/utils.hpp"
 #include "../../inc/til/string.h"
 #include <til/io.h>
+#include <TearOutLog.h>
 
 #include "TabRowControl.h"
 #include "DebugTapConnection.h"
@@ -536,6 +537,12 @@ namespace winrt::TerminalApp::implementation
         // To close the window here, we need to close the hosting window.
         if (_tabs.Size() == 0)
         {
+            TearOutLog::Log("page RemoveTab emptied window=%llu loopActive=%d standby=%d createdAsStandby=%d -> %s",
+                            static_cast<unsigned long long>(_WindowProperties.WindowId()),
+                            s_tearOutLoopActive ? 1 : 0,
+                            _tearOutStandby ? 1 : 0,
+                            _createdAsTearOutStandby ? 1 : 0,
+                            s_tearOutLoopActive ? "close pending" : (_tearOutStandby ? "kept (standby)" : "CloseWindowRequested"));
             // While the TabView tear-out move-size loop is running, closing a
             // window would destroy it under the loop. TabView posts WM_CLOSE to
             // an emptied, hidden torn-out window once the loop exits; we also

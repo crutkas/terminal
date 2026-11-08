@@ -14,6 +14,7 @@
 #include <sddl.h>
 #include <propkey.h>
 #include <propvarutil.h>
+#include <TearOutLog.h>
 
 #include "AppHost.h"
 #include "resource.h"
@@ -275,6 +276,7 @@ void WindowEmperor::CreateNewWindow(winrt::TerminalApp::WindowRequestedArgs args
     _handoffTimeoutTimer.Stop();
     _windowCount += 1;
     _windows.emplace_back(std::move(host));
+    TearOutLog::Log("emperor CreateNewWindow windowId=%llu windowCount=%d windows=%zu", static_cast<unsigned long long>(_windows.back()->Logic().WindowProperties().WindowId()), _windowCount, _windows.size());
 }
 
 HWND WindowEmperor::PrepareTearOutWindow()
@@ -289,10 +291,12 @@ HWND WindowEmperor::PrepareTearOutWindow()
             auto host = std::make_shared<AppHost>(this, _app.Logic(), std::move(args), true);
             host->Initialize();
             _tearOutStandby = std::move(host);
+            TearOutLog::Log("emperor PrepareTearOutWindow created standby hwnd=%p windowCount=%d", _tearOutStandby->GetWindow()->GetHandle(), _windowCount);
         }
         catch (...)
         {
             LOG_CAUGHT_EXCEPTION();
+            TearOutLog::Log("emperor PrepareTearOutWindow FAILED to create standby");
             return nullptr;
         }
     }
@@ -307,6 +311,7 @@ uint64_t WindowEmperor::AdoptTearOutWindow(HWND hwnd)
     // standby is the only candidate, so a missing handle means the standby.
     if (!_tearOutStandby || (hwnd && _tearOutStandby->GetWindow()->GetHandle() != hwnd))
     {
+        TearOutLog::Log("emperor AdoptTearOutWindow REJECTED hwnd=%p standby=%p windowCount=%d", hwnd, _tearOutStandby ? _tearOutStandby->GetWindow()->GetHandle() : nullptr, _windowCount);
         return 0;
     }
 
@@ -321,6 +326,7 @@ uint64_t WindowEmperor::AdoptTearOutWindow(HWND hwnd)
     host->AdoptAsTornOutWindow(newId);
     _windowCount += 1;
     _windows.emplace_back(std::move(host));
+    TearOutLog::Log("emperor AdoptTearOutWindow adopted hwnd=%p as windowId=%llu windowCount=%d windows=%zu", hwnd, static_cast<unsigned long long>(newId), _windowCount, _windows.size());
     return newId;
 }
 
@@ -827,6 +833,7 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
         DispatchMessageW(&msg);
     }
 
+    TearOutLog::Log("emperor message loop exited (WM_QUIT) windowCount=%d windows=%zu", _windowCount, _windows.size());
     _finalizeSessionPersistence();
 
     if (_notificationIconShown)
@@ -1198,6 +1205,8 @@ void WindowEmperor::_postQuitMessageIfNeeded() const
         _windowCount <= 0 &&
         !_app.Logic().Settings().GlobalSettings().AllowHeadless())
     {
+        TearOutLog::Log("emperor QUIT reason=no-windows windowCount=%d windows=%zu standby=%d messageBoxes=%d", _windowCount, _windows.size(), _tearOutStandby ? 1 : 0, _messageBoxCount);
+        TearOutLog::LogWithStack("emperor QUIT PostQuitMessage");
         PostQuitMessage(0);
     }
 }
@@ -1237,8 +1246,11 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
             // Keep the last window in the array so that we can persist it on exit.
             // We check for AllowHeadless(), as that being true prevents us from ever quitting in the first place.
             // (= If we avoided closing the last window you wouldn't be able to reach a headless state.)
+            // Only for a close coming from that last window itself: a stray close
+            // (e.g. a window that was already removed) mustn't count it down.
             const auto shouldKeepWindow =
                 _windows.size() == 1 &&
+                _windows.front().get() == reinterpret_cast<AppHost*>(lParam) &&
                 globalSettings.ShouldUsePersistedLayout() &&
                 !globalSettings.AllowHeadless();
 
@@ -1299,6 +1311,8 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
                     }
                 }
             }
+
+            TearOutLog::Log("emperor WM_CLOSE_TERMINAL_WINDOW host=%p found=%d keepLast=%d windowCount(before)=%d windows(after)=%zu", reinterpret_cast<void*>(lParam), found ? 1 : 0, shouldKeepWindow ? 1 : 0, _windowCount, _windows.size());
 
             // Counterpart specific to CreateNewWindow(). A close from a window
             // we don't own (e.g. the tear-out standby) mustn't count.
@@ -1427,6 +1441,7 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
             RegisterApplicationRestart(nullptr, RESTART_NO_CRASH | RESTART_NO_HANG);
             return TRUE;
         case WM_ENDSESSION:
+            TearOutLog::Log("emperor QUIT reason=WM_ENDSESSION");
             _finalizeSessionPersistence();
             _skipPersistence = true;
             PostQuitMessage(0);

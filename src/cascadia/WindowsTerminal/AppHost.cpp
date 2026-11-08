@@ -11,6 +11,7 @@
 
 #include "VirtualDesktopUtils.h"
 #include "WindowEmperor.h"
+#include <TearOutLog.h>
 #include "../types/inc/utils.hpp"
 
 using namespace winrt::Windows::UI;
@@ -1138,6 +1139,7 @@ void AppHost::_IsQuakeWindowChanged(const winrt::Windows::Foundation::IInspectab
 void AppHost::_RequestQuitAll(const winrt::Windows::Foundation::IInspectable&,
                               const winrt::Windows::Foundation::IInspectable&)
 {
+    TearOutLog::LogWithStack("apphost RequestQuitAll -> PostQuitMessage");
     PostQuitMessage(0);
 }
 
@@ -1272,10 +1274,12 @@ void AppHost::_CloseRequested(const winrt::Windows::Foundation::IInspectable& /*
     // A standby tear-out window stays alive (hidden) for reuse; TabView posts
     // WM_CLOSE to it after every tab click that didn't turn into a tear-out.
     // Also only post once: the emperor decrements its window count per post.
+    TearOutLog::Log("apphost CloseRequested host=%p windowId=%llu standby=%d alreadyRequested=%d", this, static_cast<unsigned long long>(_windowLogic ? _windowLogic.WindowProperties().WindowId() : 0), _tearOutStandby ? 1 : 0, _closeRequested ? 1 : 0);
     if (_tearOutStandby || std::exchange(_closeRequested, true))
     {
         return;
     }
+    TearOutLog::LogWithStack("apphost CloseRequested -> WM_CLOSE_TERMINAL_WINDOW");
     PostMessageW(_windowManager->GetMainWindow(), WindowEmperor::WM_CLOSE_TERMINAL_WINDOW, 0, reinterpret_cast<LPARAM>(this));
 }
 
@@ -1296,11 +1300,13 @@ void AppHost::_HandleTearOutWindowRequested(const winrt::Windows::Foundation::II
         {
             args.AppWindowId(winrt::Microsoft::UI::GetWindowIdFromWindow(hwnd).Value);
         }
+        TearOutLog::Log("apphost TearOutWindowRequested -> appWindowId=%llu", static_cast<unsigned long long>(args.AppWindowId()));
         return;
     }
 
     const auto hwnd = winrt::Microsoft::UI::GetWindowFromWindowId(winrt::Microsoft::UI::WindowId{ args.AppWindowId() });
     args.TerminalWindowId(_windowManager->AdoptTearOutWindow(hwnd));
+    TearOutLog::Log("apphost Adopt appWindowId=%llu hwnd=%p -> terminalWindowId=%llu", static_cast<unsigned long long>(args.AppWindowId()), hwnd, static_cast<unsigned long long>(args.TerminalWindowId()));
 }
 
 void AppHost::_PropertyChangedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
@@ -1576,6 +1582,7 @@ void AppHost::_handleMoveContent(const winrt::Windows::Foundation::IInspectable&
         sanitizedWindowName = windowName;
     }
 
+    TearOutLog::Log("apphost MoveContent window='%ls' targetFound=%d tabIndex=%u hasPosition=%d", windowName.c_str(), target ? 1 : 0, args.TabIndex(), windowBoundsReference ? 1 : 0);
     if (target)
     {
         target->_windowLogic.AttachContent(args.Content(), args.TabIndex());
