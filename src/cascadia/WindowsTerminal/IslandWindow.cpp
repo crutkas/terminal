@@ -8,6 +8,7 @@
 #include "icon.h"
 #include <dwmapi.h>
 #include <TerminalThemeHelpers.h>
+#include <TearOutLog.h>
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
@@ -639,6 +640,16 @@ void IslandWindow::_OnGetMinMaxInfo(const WPARAM /*wParam*/, const LPARAM lParam
         return 0;
     case WM_WINDOWPOSCHANGING:
     {
+        // A torn-out window that holds a dragged tab must stay visible for the
+        // whole drag; TabView's tear-out loop may still try to hide it. Log who
+        // asked, and keep it shown. (TerminalPage sets the property.)
+        if (const auto pos = reinterpret_cast<LPWINDOWPOS>(lparam);
+            pos && WI_IsFlagSet(pos->flags, SWP_HIDEWINDOW) && GetPropW(_window.get(), L"WT.TornOutHoldsTabs"))
+        {
+            TearOutLog::LogWithStack("island blocked hide of torn-out window holding a tab");
+            WI_ClearFlag(pos->flags, SWP_HIDEWINDOW);
+        }
+
         // GH#10274 - if the quake window gets moved to another monitor via aero
         // snap (win+shift+arrows), then re-adjust the size for the new monitor.
         if (IsQuakeWindow())

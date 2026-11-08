@@ -385,19 +385,51 @@ namespace winrt::TerminalApp::implementation
             std::optional<std::pair<uint64_t, uint32_t>> pendingSend;
         } _stashed;
 
-        // Pointer-driven vertical tab drag. The ListView's own item drag doesn't
-        // always start, so a press on a vertical tab is tracked until release.
+        // Pointer-driven vertical tab drag (Edge-style): reorder within the
+        // pane, tear out into a window that follows the pointer as soon as the
+        // tab leaves the pane, and merge into another window's tabs on hover.
         struct VerticalPress
         {
             winrt::weak_ref<winrt::TerminalApp::implementation::Tab> tab;
             POINT start{};
             bool moved{ false };
             bool listDragStarted{ false };
+            // Window whose tab list currently holds the dragged tab.
+            uint64_t holderWindowId{ 0 };
+            // Window that follows the pointer (a torn-out window, or this
+            // window itself when its only tab is dragged). 0 until torn out.
+            uint64_t tornWindowId{ 0 };
+            bool following{ false };
+            // The dragged session now lives in another window (holderWindowId);
+            // it's that window's focused tab.
+            bool transferred{ false };
+            bool tearFailed{ false };
+            int reorderCooldown{ 0 };
+            POINT grab{};
             winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer timer{ nullptr };
         } _verticalPress;
         void _VerticalTabsPointerPressed(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e);
         void _VerticalPressTick();
+        void _VerticalDragTick(POINT cursor);
+        void _VerticalDragFinish(POINT cursor);
         void _VerticalTabReleasedOutside(const winrt::com_ptr<winrt::TerminalApp::implementation::Tab>& tab, POINT cursor, const char* via);
+        std::optional<RECT> _ElementScreenRect(const winrt::Microsoft::UI::Xaml::FrameworkElement& element);
+        winrt::Microsoft::UI::Xaml::FrameworkElement _TabArea();
+        bool _IsOverTabArea(POINT screenPoint);
+        std::optional<RECT> _TabItemScreenRect(uint32_t index);
+        std::optional<uint32_t> _TabInsertIndexAt(POINT screenPoint);
+        bool _ReorderTabTo(uint32_t from, POINT screenPoint);
+        uint64_t _AdoptTearOutWindow();
+        void _ShowTornWindowAt(TerminalPage& torn, int x, int y);
+        void _FinishVerticalTearOutTitle();
+        static void _SetTornOutHideGuard(const TerminalPage* page, bool on);
+        static void _FlushTearOutClosePending();
+        winrt::Microsoft::UI::Xaml::FrameworkElement _cachedTabStrip{ nullptr };
+        // Horizontal tear-out: TabView only merges into horizontal strips, so
+        // a timer handles hovering the torn tab over a vertical tabs pane.
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer _tearOutHoverTimer{ nullptr };
+        void _TearOutHoverTick();
+        static uint64_t s_tearOutCloseGuardUntil;
 
         // Live tab tear-out (WinUI TabView CanTearOutTabs).
         bool _tearOutStandby{ false };
@@ -421,6 +453,8 @@ namespace winrt::TerminalApp::implementation
             winrt::weak_ref<winrt::Microsoft::UI::Xaml::Controls::TabViewItem> item;
             uint64_t tornWindowId{ 0 };
             uint64_t currentWindowId{ 0 };
+            // Set when our hover timer merged the tab into a vertical pane.
+            bool mergedIntoVertical{ false };
         };
         static TornOutTab s_tornOut;
         static winrt::com_ptr<TerminalPage> _FindPageByWindowId(uint64_t windowId);

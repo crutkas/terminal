@@ -537,6 +537,8 @@ namespace winrt::TerminalApp::implementation
         // To close the window here, we need to close the hosting window.
         if (_tabs.Size() == 0)
         {
+            // An emptied torn-out window may be hidden again (merged away).
+            _SetTornOutHideGuard(this, false);
             TearOutLog::Log("page RemoveTab emptied window=%llu loopActive=%d standby=%d createdAsStandby=%d -> %s",
                             static_cast<unsigned long long>(_WindowProperties.WindowId()),
                             s_tearOutLoopActive ? 1 : 0,
