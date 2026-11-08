@@ -7243,6 +7243,7 @@ namespace winrt::TerminalApp::implementation
             torn->_stashed.draggedTab = dragged;
             torn->_sendDraggedTabToWindow(winrt::to_hstring(target->_WindowProperties.WindowId()), destinationIndex, std::nullopt);
             press.holderWindowId = target->_WindowProperties.WindowId();
+            press.transferred = true;
             press.reorderCooldown = 3;
             if (torn->_tabs.Size() == 0)
             {
