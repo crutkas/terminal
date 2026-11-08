@@ -565,6 +565,13 @@ namespace winrt::TerminalApp::implementation
             _tabView.SelectedItem(newSelectedTab.TabViewItem());
         }
 
+        // TabView's tear-out reads the item at SelectedIndex right after we
+        // remove the torn tab; never leave it at -1 while tabs remain.
+        if (_tabs.Size() > 0 && _tabView.SelectedIndex() < 0)
+        {
+            _tabView.SelectedIndex(0);
+        }
+
         // GH#5559 - If we were in the middle of a drag/drop, end it by clearing
         // out our state.
         if (_rearranging)

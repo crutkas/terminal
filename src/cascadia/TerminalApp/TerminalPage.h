@@ -370,6 +370,11 @@ namespace winrt::TerminalApp::implementation
         {
             winrt::com_ptr<winrt::TerminalApp::implementation::Tab> draggedTab{ nullptr };
             winrt::Windows::Foundation::Point dragOffset{ 0, 0 };
+            // Set while our vertical list runs an OLE drag. A drop target that
+            // asks for the tab during the drag gets it once the drag finished,
+            // so the list isn't mutated (or its window closed) mid-DoDragDrop.
+            bool listDragActive{ false };
+            std::optional<std::pair<uint64_t, uint32_t>> pendingSend;
         } _stashed;
 
         // Live tab tear-out (WinUI TabView CanTearOutTabs).
@@ -380,7 +385,22 @@ namespace winrt::TerminalApp::implementation
         winrt::event_token _exitedMoveSizeToken{};
         static bool s_tearOutLoopActive;
         static std::vector<winrt::weak_ref<TerminalPage>> s_livePages;
+        // The AppWindow handed to TabView in TabTearOutWindowRequested. WinUI
+        // doesn't fill TabTearOutRequestedEventArgs.NewWindowId, so remember it.
+        static uint64_t s_tearOutAppWindowId;
+        // TabView keeps tracking the original TabViewItem for the rest of the
+        // gesture, but the session now lives in a new Tab in another window.
+        struct TornOutTab
+        {
+            winrt::weak_ref<winrt::Microsoft::UI::Xaml::Controls::TabViewItem> item;
+            uint64_t tornWindowId{ 0 };
+            uint64_t currentWindowId{ 0 };
+        };
+        static TornOutTab s_tornOut;
+        static winrt::com_ptr<TerminalPage> _FindPageByWindowId(uint64_t windowId);
         static winrt::com_ptr<TerminalPage> _FindPageOwningTabViewItem(const winrt::Microsoft::UI::Xaml::Controls::TabViewItem& item);
+        static std::pair<winrt::com_ptr<TerminalPage>, winrt::com_ptr<Tab>> _ResolveDraggedTab(const winrt::Microsoft::UI::Xaml::Controls::TabViewItem& item);
+        bool _TryDropTornOutTabOnVerticalPane();
         void _hookTearOutMoveSize();
         void _onTabTearOutWindowRequested(const winrt::Microsoft::UI::Xaml::Controls::TabView& sender, const winrt::Microsoft::UI::Xaml::Controls::TabViewTabTearOutWindowRequestedEventArgs& args);
         void _onTabTearOutRequested(const winrt::Microsoft::UI::Xaml::Controls::TabView& sender, const winrt::Microsoft::UI::Xaml::Controls::TabViewTabTearOutRequestedEventArgs& args);

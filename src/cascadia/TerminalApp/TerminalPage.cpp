@@ -6395,6 +6395,15 @@ namespace winrt::TerminalApp::implementation
             return;
         }
 
+        if (_stashed.listDragActive)
+        {
+            // Still inside the vertical list's DoDragDrop on this thread: don't
+            // tear down the dragged item (or this window) under it. Finish the
+            // move from DragItemsCompleted instead.
+            _stashed.pendingSend = std::pair{ args.TargetWindow(), args.TabIndex() };
+            return;
+        }
+
         _sendDraggedTabToWindow(winrt::to_hstring(args.TargetWindow()), args.TabIndex(), std::nullopt);
     }
 
@@ -6619,6 +6628,8 @@ namespace winrt::TerminalApp::implementation
         }
 
         _stashed.draggedTab.copy_from(winrt::get_self<Tab>(tab));
+        _stashed.listDragActive = true;
+        _stashed.pendingSend.reset();
 
         if (_hostingHwnd)
         {
@@ -6637,6 +6648,29 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalPage::_VerticalTabsDragItemsCompleted(const ListViewBase& /*sender*/, const DragItemsCompletedEventArgs& e)
     {
+        _stashed.listDragActive = false;
+        if (const auto pending = std::exchange(_stashed.pendingSend, std::nullopt))
+        {
+            // Dropped onto another window's tab strip, which asked us for the
+            // tab mid-drag. Move it now that the drag operation has unwound.
+            const auto tabToSend = _stashed.draggedTab;
+            DispatcherQueue().TryEnqueue([weakThis{ get_weak() }, tabToSend, pending]() {
+                const auto self = weakThis.get();
+                if (!self || !tabToSend)
+                {
+                    return;
+                }
+                uint32_t idx{};
+                if (!self->_tabs.IndexOf(*tabToSend, idx))
+                {
+                    return;
+                }
+                self->_stashed.draggedTab = tabToSend;
+                self->_sendDraggedTabToWindow(winrt::to_hstring(pending->first), pending->second, std::nullopt);
+            });
+            return;
+        }
+
         if (e.DropResult() == DataPackageOperation::None)
         {
             // Dropped on nothing. Outside our window, that's a tear-out into a
@@ -6649,7 +6683,17 @@ namespace winrt::TerminalApp::implementation
                 GetWindowRect(*_hostingHwnd, &bounds);
                 if (!PtInRect(&bounds, cursor))
                 {
-                    _onTabDroppedOutside(nullptr, nullptr);
+                    const auto tabToSend = _stashed.draggedTab;
+                    DispatcherQueue().TryEnqueue([weakThis{ get_weak() }, tabToSend]() {
+                        const auto self = weakThis.get();
+                        uint32_t idx{};
+                        if (!self || !tabToSend || !self->_tabs.IndexOf(*tabToSend, idx))
+                        {
+                            return;
+                        }
+                        self->_stashed.draggedTab = tabToSend;
+                        self->_onTabDroppedOutside(nullptr, nullptr);
+                    });
                 }
             }
             return;
@@ -6725,6 +6769,47 @@ namespace winrt::TerminalApp::implementation
 
     bool TerminalPage::s_tearOutLoopActive{ false };
     std::vector<winrt::weak_ref<TerminalPage>> TerminalPage::s_livePages{};
+    uint64_t TerminalPage::s_tearOutAppWindowId{ 0 };
+    TerminalPage::TornOutTab TerminalPage::s_tornOut{};
+
+    winrt::com_ptr<TerminalPage> TerminalPage::_FindPageByWindowId(uint64_t windowId)
+    {
+        if (windowId == 0)
+        {
+            return nullptr;
+        }
+        for (const auto& weak : s_livePages)
+        {
+            if (const auto page = weak.get(); page && page->_WindowProperties.WindowId() == windowId)
+            {
+                return page;
+            }
+        }
+        return nullptr;
+    }
+
+    // Finds the page and tab for a TabViewItem that TabView reports in its
+    // tear-out events. After a tear-out that's the original item, which no
+    // longer belongs to any page: map it to the tab now holding the session.
+    std::pair<winrt::com_ptr<TerminalPage>, winrt::com_ptr<Tab>> TerminalPage::_ResolveDraggedTab(const winrt::MUX::Controls::TabViewItem& item)
+    {
+        if (!item)
+        {
+            return {};
+        }
+        if (const auto owner = _FindPageOwningTabViewItem(item))
+        {
+            return { owner, owner->_GetTabImpl(owner->_GetTabByTabViewItem(item)) };
+        }
+        if (const auto torn = s_tornOut.item.get(); torn && torn == item)
+        {
+            if (const auto page = _FindPageByWindowId(s_tornOut.currentWindowId))
+            {
+                return { page, page->_GetFocusedTabImpl() };
+            }
+        }
+        return {};
+    }
 
     winrt::com_ptr<TerminalPage> TerminalPage::_FindPageOwningTabViewItem(const winrt::MUX::Controls::TabViewItem& item)
     {
@@ -6779,11 +6864,21 @@ namespace winrt::TerminalApp::implementation
                 {
                     return;
                 }
-                page->DispatcherQueue().TryEnqueue([]() {
+                page->DispatcherQueue().TryEnqueue([weakThis]() {
+                    if (const auto self = weakThis.get())
+                    {
+                        self->_TryDropTornOutTabOnVerticalPane();
+                    }
+                    s_tornOut = {};
                     for (const auto& weak : s_livePages)
                     {
                         const auto other = weak.get();
-                        if (other && other->_closePendingAfterTearOut && other->_tabs.Size() == 0)
+                        if (other && other->_closePendingAfterTearOut && other->_tabs.Size() > 0)
+                        {
+                            // The tab was dragged back into this window.
+                            other->_closePendingAfterTearOut = false;
+                        }
+                        else if (other && other->_closePendingAfterTearOut && other->_tabs.Size() == 0)
                         {
                             other->_closePendingAfterTearOut = false;
                             if (!other->_tearOutStandby)
@@ -6806,9 +6901,10 @@ namespace winrt::TerminalApp::implementation
         // Terminal window if the tab actually gets torn out.
         const auto request = winrt::make<winrt::TerminalApp::implementation::TearOutWindowRequestArgs>(false, 0ull);
         RequestTearOutWindow.raise(*this, request);
-        if (const auto appWindowId = request.AppWindowId())
+        s_tearOutAppWindowId = request.AppWindowId();
+        if (s_tearOutAppWindowId)
         {
-            args.NewWindowId(winrt::Microsoft::UI::WindowId{ appWindowId });
+            args.NewWindowId(winrt::Microsoft::UI::WindowId{ s_tearOutAppWindowId });
         }
     }
 
@@ -6820,23 +6916,39 @@ namespace winrt::TerminalApp::implementation
         {
             return;
         }
-        const auto tab = _GetTabByTabViewItem(tabs[0].try_as<winrt::MUX::Controls::TabViewItem>());
-        const auto tabImpl = _GetTabImpl(tab);
-        if (!tabImpl)
+        const auto item = tabs[0].try_as<winrt::MUX::Controls::TabViewItem>();
+        const auto [owner, tabImpl] = _ResolveDraggedTab(item);
+        if (!owner || !tabImpl)
         {
             return;
         }
 
-        const auto request = winrt::make<winrt::TerminalApp::implementation::TearOutWindowRequestArgs>(true, args.NewWindowId().Value);
-        RequestTearOutWindow.raise(*this, request);
+        // The tab was torn out earlier in this same gesture, dropped onto a
+        // window, and is now being torn out again: TabView re-shows the window
+        // it originally tore out into, so send the session back there.
+        if (const auto tornWindow = _FindPageByWindowId(s_tornOut.tornWindowId);
+            tornWindow && tornWindow != owner && s_tornOut.item.get() == item)
+        {
+            tornWindow->_closePendingAfterTearOut = false;
+            owner->_stashed.draggedTab = tabImpl;
+            owner->_sendDraggedTabToWindow(winrt::to_hstring(s_tornOut.tornWindowId), 0, std::nullopt);
+            s_tornOut.currentWindowId = s_tornOut.tornWindowId;
+            return;
+        }
+
+        // NOTE: args.NewWindowId() is never filled in by TabView; use the
+        // window we handed out in TabTearOutWindowRequested.
+        const auto request = winrt::make<winrt::TerminalApp::implementation::TearOutWindowRequestArgs>(true, s_tearOutAppWindowId);
+        owner->RequestTearOutWindow.raise(*owner, request);
         const auto terminalWindowId = request.TerminalWindowId();
         if (terminalWindowId == 0)
         {
             return;
         }
 
-        _stashed.draggedTab = tabImpl;
-        _sendDraggedTabToWindow(winrt::to_hstring(terminalWindowId), 0, std::nullopt);
+        owner->_stashed.draggedTab = tabImpl;
+        owner->_sendDraggedTabToWindow(winrt::to_hstring(terminalWindowId), 0, std::nullopt);
+        s_tornOut = { winrt::make_weak(item), terminalWindowId, terminalWindowId };
     }
 
     void TerminalPage::_onExternalTornOutTabsDropping(const winrt::MUX::Controls::TabView& /*sender*/,
@@ -6845,10 +6957,10 @@ namespace winrt::TerminalApp::implementation
         const auto tabs = args.Tabs();
         if (!tabs.empty())
         {
-            if (const auto item = tabs[0].try_as<winrt::MUX::Controls::TabViewItem>())
-            {
-                args.AllowDrop(_FindPageOwningTabViewItem(item) != nullptr);
-            }
+            const auto [owner, tabImpl] = _ResolveDraggedTab(tabs[0].try_as<winrt::MUX::Controls::TabViewItem>());
+            // Never "drop" a tab onto the window it's already in: TabView would
+            // hide that window and close it, session and all, on release.
+            args.AllowDrop(owner && tabImpl && owner.get() != this);
         }
     }
 
@@ -6861,17 +6973,8 @@ namespace winrt::TerminalApp::implementation
             return;
         }
         const auto item = tabs[0].try_as<winrt::MUX::Controls::TabViewItem>();
-        if (!item)
-        {
-            return;
-        }
-        const auto source = _FindPageOwningTabViewItem(item);
-        if (!source || source.get() == this)
-        {
-            return;
-        }
-        const auto tabImpl = source->_GetTabImpl(source->_GetTabByTabViewItem(item));
-        if (!tabImpl)
+        const auto [source, tabImpl] = _ResolveDraggedTab(item);
+        if (!source || !tabImpl || source.get() == this)
         {
             return;
         }
@@ -6879,6 +6982,85 @@ namespace winrt::TerminalApp::implementation
         const auto dropIndex = std::max(0, args.DropIndex());
         source->_stashed.draggedTab = tabImpl;
         source->_sendDraggedTabToWindow(winrt::to_hstring(_WindowProperties.WindowId()), gsl::narrow_cast<uint32_t>(dropIndex), std::nullopt);
+        if (s_tornOut.item.get() == item)
+        {
+            s_tornOut.currentWindowId = _WindowProperties.WindowId();
+        }
+    }
+
+    // A torn-out tab released over another window's vertical tabs pane: TabView
+    // only knows about horizontal tab strips, so merge it into that pane here.
+    bool TerminalPage::_TryDropTornOutTabOnVerticalPane()
+    {
+        if (!s_tornOut.item.get() || s_tornOut.currentWindowId != s_tornOut.tornWindowId)
+        {
+            return false;
+        }
+        const auto holder = _FindPageByWindowId(s_tornOut.tornWindowId);
+        if (!holder || holder->_tabs.Size() != 1)
+        {
+            return false;
+        }
+
+        POINT cursor{};
+        if (!GetCursorPos(&cursor))
+        {
+            return false;
+        }
+
+        for (const auto& weak : s_livePages)
+        {
+            const auto target = weak.get();
+            if (!target || target == holder || !target->_verticalTabsEnabled || !target->_hostingHwnd ||
+                !IsWindowVisible(*target->_hostingHwnd) || IsIconic(*target->_hostingHwnd))
+            {
+                continue;
+            }
+            try
+            {
+                const auto pane = target->VerticalTabsPane();
+                const auto root = pane.XamlRoot();
+                if (!root)
+                {
+                    continue;
+                }
+                POINT client = cursor;
+                ScreenToClient(*target->_hostingHwnd, &client);
+                const auto scale = static_cast<float>(root.RasterizationScale());
+                const winrt::Windows::Foundation::Point pt{ client.x / scale, client.y / scale };
+                const auto bounds = pane.TransformToVisual(nullptr).TransformBounds({ 0, 0, static_cast<float>(pane.ActualWidth()), static_cast<float>(pane.ActualHeight()) });
+                if (pt.X < bounds.X || pt.X >= bounds.X + bounds.Width ||
+                    pt.Y < bounds.Y || pt.Y >= bounds.Y + bounds.Height)
+                {
+                    continue;
+                }
+
+                auto index = static_cast<uint32_t>(-1);
+                const auto list = target->VerticalTabsList();
+                for (uint32_t i = 0; i < target->_verticalTabItems.Size(); i++)
+                {
+                    if (const auto container = list.ContainerFromIndex(i).try_as<ListViewItem>())
+                    {
+                        const auto r = container.TransformToVisual(nullptr).TransformBounds({ 0, 0, static_cast<float>(container.ActualWidth()), static_cast<float>(container.ActualHeight()) });
+                        if (pt.Y < r.Y + r.Height / 2)
+                        {
+                            index = i;
+                            break;
+                        }
+                    }
+                }
+
+                holder->_stashed.draggedTab = holder->_GetFocusedTabImpl();
+                if (!holder->_stashed.draggedTab)
+                {
+                    return false;
+                }
+                holder->_sendDraggedTabToWindow(winrt::to_hstring(target->_WindowProperties.WindowId()), index, std::nullopt);
+                return true;
+            }
+            CATCH_LOG();
+        }
+        return false;
     }
 
     // TabView reorders its own TabItems while dragging with CanTearOutTabs; it

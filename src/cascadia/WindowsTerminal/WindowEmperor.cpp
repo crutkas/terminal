@@ -303,7 +303,9 @@ uint64_t WindowEmperor::AdoptTearOutWindow(HWND hwnd)
 {
     _assertIsMainThread();
 
-    if (!_tearOutStandby || !hwnd || _tearOutStandby->GetWindow()->GetHandle() != hwnd)
+    // TabView doesn't always hand us back the window it was given; the
+    // standby is the only candidate, so a missing handle means the standby.
+    if (!_tearOutStandby || (hwnd && _tearOutStandby->GetWindow()->GetHandle() != hwnd))
     {
         return 0;
     }
@@ -1240,6 +1242,7 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
                 globalSettings.ShouldUsePersistedLayout() &&
                 !globalSettings.AllowHeadless();
 
+            auto found = shouldKeepWindow;
             if (!shouldKeepWindow)
             {
                 // Did the window counter get out of sync? It shouldn't.
@@ -1269,6 +1272,7 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
                         // anyway (since we threw and exited this message handler) so this at least gives back our
                         // deterministic window count management.
                         const auto strong = *it;
+                        found = true;
 
                         // Before destroying a named window, persist its full
                         // tab/buffer state as a workspace so it can be restored later.
@@ -1296,7 +1300,12 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
                 }
             }
 
-            // Counterpart specific to CreateNewWindow().
+            // Counterpart specific to CreateNewWindow(). A close from a window
+            // we don't own (e.g. the tear-out standby) mustn't count.
+            if (!found)
+            {
+                return 0;
+            }
             _windowCount -= 1;
             if (_windowCount <= 0 && _tearOutStandby && !globalSettings.AllowHeadless())
             {
