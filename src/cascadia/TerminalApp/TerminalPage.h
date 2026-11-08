@@ -430,6 +430,7 @@ namespace winrt::TerminalApp::implementation
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer _tearOutHoverTimer{ nullptr };
         void _TearOutHoverTick();
         static uint64_t s_tearOutCloseGuardUntil;
+        static uint64_t s_tearOutCloseGuardWindow;
 
         // Live tab tear-out (WinUI TabView CanTearOutTabs).
         bool _tearOutStandby{ false };

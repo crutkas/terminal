@@ -2712,13 +2712,18 @@ namespace winrt::TerminalApp::implementation
         // Hide TabView queues while setting up the move), so show it instead of
         // destroying the moved session.
         // TabView may also believe the window is hidden when our hide guard
-        // kept it on screen, so ignore closes right after a tear-out loop too.
+        // kept it on screen, so ignore closes of the window a tear-out just
+        // ended in, for a moment (armed only by a real tear-out).
+        const auto inTearOutCloseGuard = _WindowProperties.WindowId() == s_tearOutCloseGuardWindow && GetTickCount64() < s_tearOutCloseGuardUntil;
         if (_createdAsTearOutStandby && _hostingHwnd && _tabs.Size() > 0 &&
-            (!IsWindowVisible(*_hostingHwnd) || GetTickCount64() < s_tearOutCloseGuardUntil) &&
+            (!IsWindowVisible(*_hostingHwnd) || inTearOutCloseGuard) &&
             GetTickCount64() - _tearOutAdoptedTick < 10 * 60 * 1000)
         {
             TearOutLog::Log("page CloseWindow ignored: torn-out window %llu still has %u tabs (visible=%d), showing it", static_cast<unsigned long long>(_WindowProperties.WindowId()), _tabs.Size(), IsWindowVisible(*_hostingHwnd) ? 1 : 0);
-            ShowWindow(*_hostingHwnd, SW_SHOWNORMAL);
+            if (!IsWindowVisible(*_hostingHwnd))
+            {
+                ShowWindow(*_hostingHwnd, SW_SHOWNA);
+            }
             co_return;
         }
         TearOutLog::Log("page CloseWindow window=%llu tabs=%u visible=%d", static_cast<unsigned long long>(_WindowProperties.WindowId()), _tabs.Size(), _hostingHwnd && IsWindowVisible(*_hostingHwnd) ? 1 : 0);
@@ -7166,6 +7171,32 @@ namespace winrt::TerminalApp::implementation
                     return;
                 }
                 s_tearOutLoopActive = true;
+                // If moving the tab fails part-way, don't leave the tear-out
+                // state set (windows emptied later would never close), and
+                // close the adopted window if it never got the tab.
+                auto undoTearOut = wil::scope_exit([&]() noexcept {
+                    if (press.following)
+                    {
+                        return;
+                    }
+                    try
+                    {
+                        s_tearOutLoopActive = false;
+                        press.tearFailed = true;
+                        TearOutLog::Log("page vertical tear-out FAILED into window %llu (tabs=%u); undoing", static_cast<unsigned long long>(tornId), torn->_tabs.Size());
+                        _FlushTearOutClosePending();
+                        if (torn->_tabs.Size() == 0)
+                        {
+                            torn->CloseWindowRequested.raise(*torn, nullptr);
+                        }
+                        else
+                        {
+                            _SetTornOutHideGuard(torn.get(), false);
+                            ShowWindow(*torn->_hostingHwnd, SW_SHOWNA);
+                        }
+                    }
+                    CATCH_LOG();
+                });
                 press.grab.y -= itemOffset;
                 SetWindowPos(*torn->_hostingHwnd,
                              HWND_TOP,
@@ -7430,6 +7461,7 @@ namespace winrt::TerminalApp::implementation
 
     bool TerminalPage::s_tearOutLoopActive{ false };
     uint64_t TerminalPage::s_tearOutCloseGuardUntil{ 0 };
+    uint64_t TerminalPage::s_tearOutCloseGuardWindow{ 0 };
     std::vector<winrt::weak_ref<TerminalPage>> TerminalPage::s_livePages{};
     uint64_t TerminalPage::s_tearOutAppWindowId{ 0 };
     TerminalPage::TornOutTab TerminalPage::s_tornOut{};
@@ -7521,7 +7553,13 @@ namespace winrt::TerminalApp::implementation
             });
             _exitedMoveSizeToken = _nonClientPointerSource.ExitedMoveSize([weakThis{ get_weak() }](auto&&, auto&&) {
                 s_tearOutLoopActive = false;
-                s_tearOutCloseGuardUntil = GetTickCount64() + 1000;
+                // Only a drag that actually tore a tab out arms the close guard,
+                // and only for the window holding it; plain moves/snaps don't.
+                if (s_tornOut.tornWindowId && s_tornOut.currentWindowId == s_tornOut.tornWindowId)
+                {
+                    s_tearOutCloseGuardWindow = s_tornOut.tornWindowId;
+                    s_tearOutCloseGuardUntil = GetTickCount64() + 1000;
+                }
                 TearOutLog::Log("page ExitedMoveSize tornWindow=%llu currentWindow=%llu mergedIntoVertical=%d", static_cast<unsigned long long>(s_tornOut.tornWindowId), static_cast<unsigned long long>(s_tornOut.currentWindowId), s_tornOut.mergedIntoVertical ? 1 : 0);
                 const auto page = weakThis.get();
                 if (!page)
