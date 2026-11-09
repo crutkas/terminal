@@ -1060,16 +1060,12 @@ namespace winrt::TerminalApp::implementation
     }
 
     // Method Description:
-    // - Builds the flyout (dropdown) attached to the new tab button, and
-    //   attaches it to the button. Populates the flyout with one entry per
-    //   Profile, displaying the profile's name. Clicking each flyout item will
-    //   open a new tab with that profile.
+    // - Populates the new tab flyout with one entry per Profile, displaying
+    //   the profile's name. Clicking each flyout item will open a new tab with
+    //   that profile.
     //   Below the profiles are the static menu items: settings, command palette
-    void TerminalPage::_CreateNewTabFlyout()
+    void TerminalPage::_PopulateNewTabFlyout(const WUX::Controls::MenuFlyout& newTabFlyout)
     {
-        auto newTabFlyout = WUX::Controls::MenuFlyout{};
-        newTabFlyout.Placement(WUX::Controls::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);
-
         // Create profile entries from the NewTabMenu configuration using a
         // recursive helper function. This returns a std::vector of FlyoutItemBases,
         // that we then add to our Flyout.
@@ -1145,6 +1141,20 @@ namespace winrt::TerminalApp::implementation
             aboutFlyout.Click({ this, &TerminalPage::_AboutButtonOnClick });
             newTabFlyout.Items().Append(aboutFlyout);
         }
+    }
+
+    // Method Description:
+    // - Builds the flyout (dropdown) attached to the new tab button, and
+    //   attaches it to the button.
+    // - Only the empty flyout is created here. Creating an icon, a rich tooltip
+    //   and a run-as-administrator flyout for every profile is a measurable
+    //   part of startup, and most windows never open this menu. The items are
+    //   built by _PopulateNewTabFlyout the first time the flyout opens, and the
+    //   settings reload creates a new flyout.
+    void TerminalPage::_CreateNewTabFlyout()
+    {
+        auto newTabFlyout = WUX::Controls::MenuFlyout{};
+        newTabFlyout.Placement(WUX::Controls::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);
 
         // Before opening the fly-out set focus on the current tab
         // so no matter how fly-out is closed later on the focus will return to some tab.
@@ -1154,9 +1164,14 @@ namespace winrt::TerminalApp::implementation
         // Since the previous focus location might be discarded in the background,
         // e.g., the command palette will be dismissed by the menu,
         // and then closing the fly-out will move the focus to wrong location.
-        newTabFlyout.Opening([weakThis{ get_weak() }](auto&&, auto&&) {
+        newTabFlyout.Opening([weakThis{ get_weak() }](const auto& sender, auto&&) {
             if (auto page{ weakThis.get() })
             {
+                if (const auto flyout{ sender.try_as<WUX::Controls::MenuFlyout>() }; flyout && flyout.Items().Size() == 0)
+                {
+                    page->_PopulateNewTabFlyout(flyout);
+                }
+
                 page->_FocusCurrentTab(true);
 
                 TraceLoggingWrite(
