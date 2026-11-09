@@ -176,31 +176,72 @@ void AdaptDispatch::_DiscardImageMutationNotifications() noexcept
 class AdaptDispatch::ImageMutationGuard final : public TextBuffer::MutationJournal
 {
 public:
+    // Every print and erase creates a guard, and almost every one is in a session without relative
+    // virtual placements, where it must stay an inlined depth counter. The snapshot work lives in
+    // the cold _activate()/_complete() helpers because functions with try/catch aren't inlined.
     explicit ImageMutationGuard(AdaptDispatch& dispatch) :
         _dispatch{ dispatch },
         _root{ dispatch._imageMutationDepth++ == 0 }
     {
-        // Almost every guard is created in a session that has no relative virtual placements and
-        // must stay a depth counter: std::uncaught_exceptions() costs an FLS lookup per call.
-        if (!_root || !dispatch._kittyParser || !dispatch._kittyParser->HasRelativeVirtualDescendants())
+        if (_root && dispatch._kittyParser && dispatch._kittyParser->HasRelativeVirtualDescendants()) [[unlikely]]
+        {
+            _activate();
+        }
+    }
+
+    ~ImageMutationGuard() noexcept
+    {
+        --_dispatch._imageMutationDepth;
+        if (_active) [[unlikely]]
+        {
+            _complete();
+        }
+    }
+
+    explicit operator bool() const noexcept
+    {
+        return _ready;
+    }
+
+    void Fail() noexcept
+    {
+        _failed = true;
+    }
+
+    void SaveRow(TextBuffer& buffer, ROW& rowBuffer, const til::CoordType row) override
+    {
+        const auto bufferSnapshot = std::ranges::find_if(_buffers, [&](const auto& entry) {
+            return entry->buffer == &buffer;
+        });
+        if (bufferSnapshot == _buffers.end())
         {
             return;
         }
+        auto& rows = (*bufferSnapshot)->rows;
+        if (std::ranges::none_of(rows, [&](const auto& entry) { return entry.rowBuffer == &rowBuffer; }))
+        {
+            rows.push_back({ &rowBuffer, row, rowBuffer.CreateSnapshot() });
+        }
+    }
 
+private:
+    __declspec(noinline) void _activate()
+    {
+        // std::uncaught_exceptions() costs an FLS lookup per call, so only active guards query it.
         _active = true;
         _uncaughtExceptions = std::uncaught_exceptions();
         try
         {
-            dispatch._pendingImageMutationNotifications.clear();
-            dispatch._speculativeViewportOrigin.reset();
-            dispatch._imageMutationNotificationsActive = true;
-            dispatch._pages.ForEachPage([&](const Page page) {
+            _dispatch._pendingImageMutationNotifications.clear();
+            _dispatch._speculativeViewportOrigin.reset();
+            _dispatch._imageMutationNotificationsActive = true;
+            _dispatch._pages.ForEachPage([&](const Page page) {
                 auto snapshot = std::make_unique<BufferSnapshot>();
                 snapshot->buffer = &page.Buffer();
                 snapshot->state = page.Buffer().CreateMutationState();
                 _buffers.push_back(std::move(snapshot));
             });
-            _kittySnapshot = dispatch._kittyParser->CreateMutationSnapshot();
+            _kittySnapshot = _dispatch._kittyParser->CreateMutationSnapshot();
             for (const auto& buffer : _buffers)
             {
                 buffer->buffer->SetMutationJournal(this);
@@ -225,14 +266,8 @@ public:
         }
     }
 
-    ~ImageMutationGuard() noexcept
+    __declspec(noinline) void _complete() noexcept
     {
-        --_dispatch._imageMutationDepth;
-        if (!_active)
-        {
-            return;
-        }
-
         _detach();
         const auto failed = _failed || std::uncaught_exceptions() > _uncaughtExceptions;
         auto synchronized = !failed;
@@ -275,33 +310,6 @@ public:
         }
     }
 
-    explicit operator bool() const noexcept
-    {
-        return _ready;
-    }
-
-    void Fail() noexcept
-    {
-        _failed = true;
-    }
-
-    void SaveRow(TextBuffer& buffer, ROW& rowBuffer, const til::CoordType row) override
-    {
-        const auto bufferSnapshot = std::ranges::find_if(_buffers, [&](const auto& entry) {
-            return entry->buffer == &buffer;
-        });
-        if (bufferSnapshot == _buffers.end())
-        {
-            return;
-        }
-        auto& rows = (*bufferSnapshot)->rows;
-        if (std::ranges::none_of(rows, [&](const auto& entry) { return entry.rowBuffer == &rowBuffer; }))
-        {
-            rows.push_back({ &rowBuffer, row, rowBuffer.CreateSnapshot() });
-        }
-    }
-
-private:
     struct BufferSnapshot
     {
         struct RowSnapshot

@@ -152,8 +152,13 @@ void Renderer::TriggerTeardown() noexcept
 
 void Renderer::NotifyPaintFrame() noexcept
 {
-    _redraw.store(true, std::memory_order_relaxed);
-    til::atomic_notify_one(_redraw);
+    // Only the false->true transition can have a sleeping waiter: the render thread is the
+    // only waiter, it only blocks while _redraw is false, and it is the only one resetting it.
+    // Output calls this several times per cursor move and write, so skip the redundant wakes.
+    if (!_redraw.exchange(true, std::memory_order_relaxed))
+    {
+        til::atomic_notify_one(_redraw);
+    }
 }
 
 DWORD WINAPI Renderer::s_renderThread(void* param) noexcept

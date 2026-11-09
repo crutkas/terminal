@@ -461,6 +461,12 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
         {
             _check_indices(start_index, end_index);
 
+            if (start_index < end_index && _runs.size() == 1 &&
+                _runs.front().length == _total_length && _runs.front().value == value)
+            {
+                return;
+            }
+
             const rle_type replacement{ value, gsl::narrow_cast<size_type>(end_index - start_index) };
             _replace_unchecked(start_index, end_index, { &replacement, 1 });
         }
