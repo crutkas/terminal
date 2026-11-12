@@ -53,6 +53,13 @@ void ServiceLocator::RundownAndExit(const HRESULT hr)
         gci.UnlockConsole();
     }
 
+    // In-process ConPTY: we're a DLL inside the terminal. Never take the process down.
+    if (s_globals.inprocRundown)
+    {
+        s_globals.inprocRundown(hr);
+        ExitThread(static_cast<DWORD>(hr));
+    }
+
     // MSFT:40146639
     //   The premise of this function is that 1 thread enters and 0 threads leave alive.
     //   We need to prevent anyone from calling us until we actually ExitProcess(),

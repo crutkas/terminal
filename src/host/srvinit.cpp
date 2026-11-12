@@ -208,7 +208,8 @@ static bool s_IsOnDesktop()
     // inherit their WM_DPICHANGED* broadcast mode (and more, like dialog scaling) from the thread.
 
     auto pHighDpiApi = ServiceLocator::LocateHighDpiApi();
-    if (pHighDpiApi)
+    // In-process (GH#14000): the hosting terminal owns the process DPI awareness.
+    if (pHighDpiApi && !ServiceLocator::LocateGlobals().inprocRundown)
     {
         // N.B.: There is no high DPI support on OneCore (non-UAP) systems.
         //       Instead of implementing a no-op interface, just skip all high
@@ -972,8 +973,14 @@ DWORD WINAPI ConsoleIoThread(LPVOID lpParameter)
     }
 
     auto fShouldExit = false;
+    globals.ioThreadId = GetCurrentThreadId();
     while (!fShouldExit)
     {
+        if (globals.inprocExiting.load(std::memory_order_relaxed))
+        {
+            ExitThread(0);
+        }
+
         if (ReplyMsg != nullptr)
         {
             ReplyMsg->ReleaseMessageBuffers();
@@ -983,6 +990,10 @@ DWORD WINAPI ConsoleIoThread(LPVOID lpParameter)
         auto hr = ServiceLocator::LocateGlobals().pDeviceComm->ReadIo(ReplyMsg, &ReceiveMsg);
         if (FAILED(hr))
         {
+            if (globals.inprocExiting.load(std::memory_order_relaxed))
+            {
+                ExitThread(0);
+            }
             if (hr == HRESULT_FROM_WIN32(ERROR_PIPE_NOT_CONNECTED))
             {
                 fShouldExit = true;

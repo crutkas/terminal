@@ -76,6 +76,12 @@ public:
     wil::unique_threadpool_wait handoffInboxConsoleExitWait;
     bool defaultTerminalMarkerCheckRequired = false;
 
+    // In-process ConPTY (GH#14000 prototype). When the host runs as a DLL inside the terminal,
+    // RundownAndExit must not call ExitProcess. inprocRundown replaces it (and never returns).
+    void (*inprocRundown)(HRESULT) = nullptr;
+    std::atomic<bool> inprocExiting{ false };
+    DWORD ioThreadId = 0;
+
 private:
     CONSOLE_INFORMATION ciConsoleInformation;
     ApiRoutines defaultApiRoutines;

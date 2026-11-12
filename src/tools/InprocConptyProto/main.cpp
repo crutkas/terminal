@@ -23,6 +23,8 @@
 
 #include "pch.h"
 
+#include <fstream>
+
 #include "../../cascadia/TerminalCore/Terminal.hpp"
 #include "../../renderer/inc/DummyRenderer.hpp"
 #include "../../server/DeviceHandle.h"
@@ -146,6 +148,23 @@ namespace
         {
             null = isNull;
             term.Create({ kCols, kRows }, 9001, renderer);
+            // Like ControlCore: the terminal's replies (DA1, DSR-CPR, win32-input-mode keys) go back over the input pipe.
+            term.SetWriteInputCallback([this](std::wstring_view s) {
+                if (input)
+                {
+                    const auto u8 = til::u16u8(s);
+                    DWORD written = 0;
+                    WriteFile(input, u8.data(), static_cast<DWORD>(u8.size()), &written, nullptr);
+                }
+            });
+        }
+
+        HANDLE input = nullptr;
+
+        void Resize(til::CoordType cols, til::CoordType rows)
+        {
+            const auto lock = term.LockForWriting();
+            LOG_IF_FAILED(term.UserResize({ cols, rows }));
         }
 
         void Mark() noexcept
@@ -633,12 +652,16 @@ namespace
                 r.hostCpuMs, r.conhostCpuMs, total, total / mib, r.writerCpuMs, r.hash, r.exitCode);
     }
 
-    Result BenchConpty(Sink& sink, const std::wstring& cmdline)
+    void RunScript(const std::vector<std::wstring>& lines, HANDLE input, HPCON hpc, Sink& sink);
+    void WaitChild(ChildProcess& child, bool scripted);
+
+    Result BenchConpty(Sink& sink, const std::wstring& cmdline, const std::vector<std::wstring>* script = nullptr)
     {
         Result r;
         wil::unique_handle inRead, inWrite, outRead, outWrite;
         THROW_IF_WIN32_BOOL_FALSE(CreatePipe(inRead.addressof(), inWrite.addressof(), nullptr, 0));
         THROW_IF_WIN32_BOOL_FALSE(CreatePipe(outRead.addressof(), outWrite.addressof(), nullptr, 0));
+        sink.input = inWrite.get();
 
         const auto self = GetCurrentProcess();
         const auto cpu0 = ProcessCpuMs(self);
@@ -667,8 +690,13 @@ namespace
         auto child = Spawn(hpc, cmdline);
         // Like ConptyConnection: let conhost exit once the last client is gone.
         ConptyReleasePseudoConsole(hpc);
-        WaitForSingleObject(child.pi.hProcess, INFINITE);
+        if (script)
+        {
+            RunScript(*script, inWrite.get(), hpc, sink);
+        }
+        WaitChild(child, script != nullptr);
         reader.join();
+        sink.input = nullptr;
         WaitForSingleObject(conhost.get(), 5000);
         const auto t1 = NowMs();
 
@@ -728,6 +756,191 @@ namespace
         return r;
     }
 
+    // Scripted interactive input. One step per line:
+    //   sleep <ms> | send <text> (escapes: \r \n \t \e \\ \xHH) | resize <cols> <rows>
+    std::string Unescape(std::wstring_view s)
+    {
+        std::string out;
+        for (size_t i = 0; i < s.size(); ++i)
+        {
+            if (s[i] != L'\\' || i + 1 == s.size())
+            {
+                const auto u8 = til::u16u8(s.substr(i, 1));
+                out += u8;
+                continue;
+            }
+            switch (s[++i])
+            {
+            case L'r': out += '\r'; break;
+            case L'n': out += '\n'; break;
+            case L't': out += '\t'; break;
+            case L'e': out += '\x1b'; break;
+            case L'x':
+                out += static_cast<char>(std::wcstoul(std::wstring{ s.substr(i + 1, 2) }.c_str(), nullptr, 16));
+                i += 2;
+                break;
+            default: out += static_cast<char>(s[i]); break;
+            }
+        }
+        return out;
+    }
+
+    std::vector<std::wstring> LoadScript(const wchar_t* path)
+    {
+        std::vector<std::wstring> lines;
+        std::wifstream f{ path };
+        for (std::wstring line; std::getline(f, line);)
+        {
+            if (!line.empty() && line.back() == L'\r')
+            {
+                line.pop_back();
+            }
+            if (!line.empty() && line[0] != L'#')
+            {
+                lines.emplace_back(std::move(line));
+            }
+        }
+        return lines;
+    }
+
+    void RunScript(const std::vector<std::wstring>& lines, HANDLE input, HPCON hpc, Sink& sink)
+    {
+        for (const auto& line : lines)
+        {
+            if (line.starts_with(L"sleep "))
+            {
+                Sleep(std::wcstoul(line.c_str() + 6, nullptr, 10));
+            }
+            else if (line.starts_with(L"send "))
+            {
+                const auto bytes = Unescape(std::wstring_view{ line }.substr(5));
+                DWORD written = 0;
+                WriteFile(input, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
+            }
+            else if (line.starts_with(L"resize "))
+            {
+                wchar_t* end = nullptr;
+                const auto cols = static_cast<SHORT>(std::wcstol(line.c_str() + 7, &end, 10));
+                const auto rows = static_cast<SHORT>(std::wcstol(end, nullptr, 10));
+                sink.Resize(cols, rows);
+                LOG_IF_FAILED(ConptyResizePseudoConsole(hpc, { cols, rows }));
+            }
+        }
+    }
+
+    void WaitChild(ChildProcess& child, bool scripted)
+    {
+        if (WaitForSingleObject(child.pi.hProcess, scripted ? 30000 : INFINITE) != WAIT_OBJECT_0)
+        {
+            fwprintf(stderr, L"child did not exit within 30s; terminating\n");
+            TerminateProcess(child.pi.hProcess, 0xdead);
+            WaitForSingleObject(child.pi.hProcess, INFINITE);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Milestone 1: conhost's real host+server code (OpenConsoleInproc.dll) running inside this process.
+    // ---------------------------------------------------------------------------------------------
+    using PFN_InprocStart = HRESULT(WINAPI*)(COORD, HANDLE, HANDLE, DWORD, HANDLE*, HANDLE*, HANDLE*);
+
+    PFN_InprocStart LoadInprocDll()
+    {
+        std::wstring src;
+        if (const auto env = wil::TryGetEnvironmentVariableW<std::wstring>(L"INPROC_DLL"); !env.empty())
+        {
+            src = env;
+        }
+        else
+        {
+            auto self = SelfPath();
+            src = self.substr(0, self.find_last_of(L'\\') + 1) + L"OpenConsoleInproc.dll";
+        }
+        // conhost's state is per-module globals, so each session loads its own copy of the DLL.
+        std::wstring dir = wil::GetEnvironmentVariableW<std::wstring>(L"TEMP") + L"\\wt-inproc\\";
+        CreateDirectoryW(dir.c_str(), nullptr);
+        const auto copy = dir + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()) + L".dll";
+        THROW_IF_WIN32_BOOL_FALSE(CopyFileW(src.c_str(), copy.c_str(), FALSE));
+        const auto mod = LoadLibraryExW(copy.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        THROW_LAST_ERROR_IF_NULL(mod);
+        const auto start = reinterpret_cast<PFN_InprocStart>(GetProcAddress(mod, "InprocConptyStart"));
+        THROW_LAST_ERROR_IF_NULL(start);
+        return start;
+    }
+
+    Result BenchHostDll(Sink& sink, const std::wstring& cmdline, const std::vector<std::wstring>* script)
+    {
+        Result r;
+        const auto start = LoadInprocDll();
+
+        wil::unique_handle inRead, inWrite, outRead, outWrite;
+        THROW_IF_WIN32_BOOL_FALSE(CreatePipe(inRead.addressof(), inWrite.addressof(), nullptr, 0));
+        THROW_IF_WIN32_BOOL_FALSE(CreatePipe(outRead.addressof(), outWrite.addressof(), nullptr, 0));
+        sink.input = inWrite.get();
+
+        const auto self = GetCurrentProcess();
+        const auto cpu0 = ProcessCpuMs(self);
+        const auto t0 = NowMs();
+
+        std::thread reader([&] {
+            std::vector<char> buf(128 * 1024);
+            for (;;)
+            {
+                DWORD read = 0;
+                if (!ReadFile(outRead.get(), buf.data(), static_cast<DWORD>(buf.size()), &read, nullptr) || read == 0)
+                {
+                    break;
+                }
+                sink.Utf8({ buf.data(), read });
+            }
+        });
+
+        HANDLE ref = nullptr, signal = nullptr, exited = nullptr;
+        THROW_IF_FAILED(start({ static_cast<SHORT>(kCols), static_cast<SHORT>(kRows) }, inRead.get(), outWrite.get(), 0, &ref, &signal, &exited));
+        inRead.reset();
+        outWrite.reset();
+        wil::unique_handle exitedWait;
+        THROW_IF_WIN32_BOOL_FALSE(DuplicateHandle(self, exited, self, exitedWait.addressof(), 0, FALSE, DUPLICATE_SAME_ACCESS));
+        HPCON hpc{};
+        THROW_IF_FAILED(ConptyPackPseudoConsole(exited, ref, signal, &hpc));
+
+        auto child = Spawn(hpc, cmdline);
+        ConptyReleasePseudoConsole(hpc);
+        if (script)
+        {
+            RunScript(*script, inWrite.get(), hpc, sink);
+        }
+        WaitChild(child, script != nullptr);
+        // The server runs down once its last client is gone; then make sure the reader sees the end.
+        const auto rundown = WaitForSingleObject(exitedWait.get(), 5000);
+        Sleep(50);
+        CancelIoEx(outRead.get(), nullptr);
+        reader.join();
+        const auto t1 = NowMs();
+
+        r.wallMs = t1 - t0;
+        r.dataMs = sink.lastDataMs - sink.firstDataMs;
+        r.hostCpuMs = ProcessCpuMs(self) - cpu0;
+        r.writerCpuMs = ProcessCpuMs(child.pi.hProcess);
+        GetExitCodeProcess(child.pi.hProcess, &r.exitCode);
+        if (rundown != WAIT_OBJECT_0)
+        {
+            fwprintf(stderr, L"warning: in-process server did not run down within 5s\n");
+        }
+        sink.input = nullptr;
+        ConptyClosePseudoConsole(hpc);
+        return r;
+    }
+
+    void PrintRows(Sink& sink, size_t max)
+    {
+        const auto rows = sink.Rows();
+        const size_t first = rows.size() > max ? rows.size() - max : 0;
+        for (size_t i = first; i < rows.size(); ++i)
+        {
+            wprintf(L"| %s\n", rows[i].c_str());
+        }
+    }
+
     std::string Narrow(std::wstring_view w)
     {
         std::string s;
@@ -754,7 +967,7 @@ int wmain(int argc, wchar_t** argv)
             const std::wstring api = argc >= 7 ? argv[6] : L"file";
             Sink sink{ sinkName == L"null" };
             const auto cmd = L"\"" + SelfPath() + L"\" write " + kind + L" " + std::to_wstring(mib) + L" " + api;
-            auto r = path == L"inproc" ? BenchInproc(sink, cmd) : BenchConpty(sink, cmd);
+            auto r = path == L"inproc" ? BenchInproc(sink, cmd) : path == L"hostdll" ? BenchHostDll(sink, cmd, nullptr) : BenchConpty(sink, cmd);
             r.path = path;
             r.sink = sinkName;
             r.kind = kind;
@@ -763,6 +976,33 @@ int wmain(int argc, wchar_t** argv)
             r.bytes = sink.bytes;
             r.hash = sink.null ? 0 : sink.Hash();
             PrintResult(r);
+            return 0;
+        }
+        if (argc >= 5 && std::wstring_view{ argv[1] } == L"run")
+        {
+            // run <conpty|hostdll> <script|-> <cmdline...>: interactive session driven by a script.
+            const std::wstring path = argv[2];
+            std::vector<std::wstring> script;
+            if (std::wstring_view{ argv[3] } != L"-")
+            {
+                script = LoadScript(argv[3]);
+            }
+            std::wstring cmd;
+            for (int i = 4; i < argc; ++i)
+            {
+                cmd += (i > 4 ? L" " : L"") + std::wstring{ argv[i] };
+            }
+            Sink sink{ false };
+            auto r = path == L"hostdll" ? BenchHostDll(sink, cmd, &script) : BenchConpty(sink, cmd, &script);
+            wprintf(L"path=%s exit=%lu wallMs=%.1f bytesIn=%llu cpuMs=%.1f+%.1f bufferHash=%016llx\n",
+                    path.c_str(),
+                    r.exitCode,
+                    r.wallMs,
+                    sink.bytes,
+                    r.hostCpuMs,
+                    r.conhostCpuMs,
+                    sink.Hash());
+            PrintRows(sink, 60);
             return 0;
         }
         if (argc >= 3 && std::wstring_view{ argv[1] } == L"probe")
@@ -789,7 +1029,7 @@ int wmain(int argc, wchar_t** argv)
             }
             return 0;
         }
-        fwprintf(stderr, L"usage: bench <conpty|inproc> <terminal|null> <ascii|sgr> <mib> [file|wcw] | probe <cmdline>\n");
+        fwprintf(stderr, L"usage: bench <conpty|inproc|hostdll> <terminal|null> <ascii|sgr> <mib> [file|wcw] | run <conpty|hostdll> <script|-> <cmdline> | probe <cmdline>\n");
         return 2;
     }
     catch (...)

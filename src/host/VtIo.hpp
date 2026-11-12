@@ -61,6 +61,8 @@ namespace Microsoft::Console::VirtualTerminal
         bool IsUsingVt() const;
         [[nodiscard]] HRESULT StartIfNeeded();
         void Shutdown() noexcept;
+        // In-process ConPTY: drop the output pipe (under the console lock) so nothing writes to it again.
+        void DetachOutput() noexcept { _hOutput.reset(); }
 
         void SetDeviceAttributes(til::enumset<DeviceAttribute, uint64_t> attributes) noexcept;
         til::enumset<DeviceAttribute, uint64_t> GetDeviceAttributes() const noexcept;
