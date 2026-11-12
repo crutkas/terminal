@@ -82,6 +82,12 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         wil::unique_process_information _piClient;
         wil::unique_any<HPCON, decltype(closePseudoConsoleAsync), closePseudoConsoleAsync> _hPC;
 
+        // In-process ConPTY (GH#14000 prototype, opt-in via WT_INPROC_CONPTY=1).
+        bool _StartInprocPseudoConsole(til::size dimensions, HANDLE clientPipe) noexcept;
+        static void CALLBACK _InprocExited(PTP_CALLBACK_INSTANCE, PVOID context, PTP_WAIT, TP_WAIT_RESULT) noexcept;
+        wil::unique_event_nothrow _inprocExited;
+        wil::unique_threadpool_wait_nothrow _inprocExitWait;
+
         til::ticket_lock _writeLock;
         wil::unique_event _writeOverlappedEvent;
         OVERLAPPED _writeOverlapped{};

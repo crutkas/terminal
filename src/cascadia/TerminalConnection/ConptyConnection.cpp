@@ -9,6 +9,7 @@
 
 #include "CTerminalHandoff.h"
 #include "../../types/inc/utils.hpp"
+#include "../../host/inproc/InprocConpty.h"
 
 #include "ConptyConnection.g.cpp"
 
@@ -409,8 +410,15 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         if (!_pipe)
         {
             auto pipe = Utils::CreateOverlappedPipe(PIPE_ACCESS_DUPLEX, 128 * 1024);
-            THROW_IF_FAILED(ConptyCreatePseudoConsole(til::unwrap_coord_size(dimensions), pipe.client.get(), pipe.client.get(), _flags, &_hPC));
+            if (!_StartInprocPseudoConsole(dimensions, pipe.client.get()))
+            {
+                THROW_IF_FAILED(ConptyCreatePseudoConsole(til::unwrap_coord_size(dimensions), pipe.client.get(), pipe.client.get(), _flags, &_hPC));
+            }
             _pipe = std::move(pipe.server);
+            if (_inprocExitWait)
+            {
+                SetThreadpoolWait(_inprocExitWait.get(), _inprocExited.get(), nullptr);
+            }
 
             if (_initialParentHwnd != 0)
             {
@@ -693,6 +701,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         }
 
         _hOutputThread.reset();
+        _inprocExitWait.reset();
         _piClient.reset();
         _pipe.reset();
 
@@ -849,6 +858,82 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
     void ConptyConnection::closePseudoConsoleAsync(HPCON hPC) noexcept
     {
         ::ConptyClosePseudoConsole(hPC);
+    }
+
+    // In-process ConPTY (GH#14000 prototype, opt-in via WT_INPROC_CONPTY=1).
+    // Runs conhost's real host/server (OpenConsoleInproc.dll) on our own threads instead of spawning
+    // OpenConsole.exe. It speaks the ConPTY protocol over the same pipe, so everything else here is unchanged.
+    // Returns false (=> use the out-of-process ConPTY) if it's not enabled or anything fails.
+    // NOTE: the DLL talks to the console driver (condrv) directly, which is not a documented public API.
+    bool ConptyConnection::_StartInprocPseudoConsole(til::size dimensions, HANDLE clientPipe) noexcept
+    try
+    {
+        wchar_t flag[8]{};
+        if (GetEnvironmentVariableW(L"WT_INPROC_CONPTY", flag, ARRAYSIZE(flag)) != 1 || flag[0] != L'1')
+        {
+            return false;
+        }
+
+        // conhost's state is per-module globals, so each session gets its own copy of the DLL,
+        // which is never unloaded (its threads stay parked in it after the session runs down).
+        static const auto dir = []() {
+            wchar_t tmp[MAX_PATH + 1]{};
+            const auto len = GetTempPathW(ARRAYSIZE(tmp), &tmp[0]);
+            std::wstring path{ &tmp[0], len };
+            path.append(L"wt-inproc\\");
+            CreateDirectoryW(path.c_str(), nullptr);
+            // Copies still loaded by another terminal process fail to delete, which is what we want.
+            WIN32_FIND_DATAW fd{};
+            wil::unique_hfind find{ FindFirstFileW((path + L"*.dll").c_str(), &fd) };
+            if (find)
+            {
+                do
+                {
+                    DeleteFileW((path + &fd.cFileName[0]).c_str());
+                } while (FindNextFileW(find.get(), &fd));
+            }
+            return path;
+        }();
+
+        const auto self = wil::GetModuleFileNameW<std::wstring>(wil::GetModuleInstanceHandle());
+        const auto source = self.substr(0, self.find_last_of(L'\\') + 1) + INPROC_CONPTY_DLL_NAME;
+        const auto copy = dir + Utils::GuidToPlainString(_sessionId) + L".dll";
+        THROW_IF_WIN32_BOOL_FALSE(CopyFileW(source.c_str(), copy.c_str(), FALSE));
+        const auto module = LoadLibraryExW(copy.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        THROW_LAST_ERROR_IF_NULL(module);
+        const auto start = reinterpret_cast<PFN_InprocConptyStart>(GetProcAddress(module, INPROC_CONPTY_START_EXPORT));
+        THROW_LAST_ERROR_IF_NULL(start);
+
+        HANDLE reference{}, signal{}, exited{};
+        THROW_IF_FAILED(start(til::unwrap_coord_size(dimensions), clientPipe, clientPipe, _flags, &reference, &signal, &exited));
+        wil::unique_handle ownedReference{ reference }, ownedSignal{ signal }, ownedExited{ exited };
+
+        wil::unique_event_nothrow exitedWait;
+        THROW_IF_WIN32_BOOL_FALSE(DuplicateHandle(GetCurrentProcess(), exited, GetCurrentProcess(), exitedWait.addressof(), SYNCHRONIZE, FALSE, 0));
+        wil::unique_threadpool_wait_nothrow wait{ CreateThreadpoolWait(&_InprocExited, this, nullptr) };
+        THROW_LAST_ERROR_IF(!wait);
+
+        // The exited event stands in for the conhost process handle; ConptyClosePseudoConsole just closes it.
+        THROW_IF_FAILED(ConptyPackPseudoConsole(ownedExited.get(), ownedReference.get(), ownedSignal.get(), &_hPC));
+        ownedExited.release();
+        ownedReference.release();
+        ownedSignal.release();
+        _inprocExited = std::move(exitedWait);
+        _inprocExitWait = std::move(wait);
+        return true;
+    }
+    catch (...)
+    {
+        LOG_CAUGHT_EXCEPTION();
+        return false;
+    }
+
+    void CALLBACK ConptyConnection::_InprocExited(PTP_CALLBACK_INSTANCE, PVOID context, PTP_WAIT, TP_WAIT_RESULT) noexcept
+    {
+        // The in-process server has run down. Its end of the pipe normally closes on its own, but a
+        // parked conhost thread may still hold it; give the output thread a moment to drain, then unblock it.
+        Sleep(100);
+        CancelIoEx(static_cast<ConptyConnection*>(context)->_pipe.get(), nullptr);
     }
 
     HRESULT ConptyConnection::NewHandoff(HANDLE* in, HANDLE* out, HANDLE signal, HANDLE reference, HANDLE server, HANDLE client, const TERMINAL_STARTUP_INFO* startupInfo) noexcept
