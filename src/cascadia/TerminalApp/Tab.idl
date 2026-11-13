@@ -5,7 +5,7 @@ import "TerminalTabStatus.idl";
 
 namespace TerminalApp
 {
-    runtimeclass Tab : Windows.UI.Xaml.Data.INotifyPropertyChanged
+    runtimeclass Tab : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         String Title { get; };
         String Icon { get; };
@@ -13,7 +13,7 @@ namespace TerminalApp
         Microsoft.Terminal.Settings.Model.TabCloseButtonVisibility CloseButtonVisibility { get; set; };
 
         Microsoft.UI.Xaml.Controls.TabViewItem TabViewItem { get; };
-        Windows.UI.Xaml.FrameworkElement Content { get; };
+        Microsoft.UI.Xaml.FrameworkElement Content { get; };
 
         // May be Null
         TerminalTabStatus TabStatus { get; };
@@ -21,7 +21,7 @@ namespace TerminalApp
         UInt32 TabViewIndex;
         UInt32 TabViewNumTabs;
 
-        void Focus(Windows.UI.Xaml.FocusState focusState);
+        void Focus(Microsoft.UI.Xaml.FocusState focusState);
         void Close();
         void Shutdown();
 

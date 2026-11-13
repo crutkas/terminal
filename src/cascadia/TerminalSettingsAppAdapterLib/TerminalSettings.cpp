@@ -12,60 +12,76 @@ using namespace Microsoft::Console::Utils;
 
 namespace winrt::Microsoft::Terminal::Settings
 {
-    static std::tuple<Windows::UI::Xaml::HorizontalAlignment, Windows::UI::Xaml::VerticalAlignment> ConvertConvergedAlignment(Model::ConvergedAlignment alignment)
+    static std::tuple<Microsoft::UI::Xaml::HorizontalAlignment, Microsoft::UI::Xaml::VerticalAlignment> ConvertConvergedAlignment(Model::ConvergedAlignment alignment)
     {
         using Model::ConvergedAlignment;
         // extract horizontal alignment
-        Windows::UI::Xaml::HorizontalAlignment horizAlign;
+        Microsoft::UI::Xaml::HorizontalAlignment horizAlign;
         switch (alignment & static_cast<ConvergedAlignment>(0x0F))
         {
         case ConvergedAlignment::Horizontal_Left:
-            horizAlign = Windows::UI::Xaml::HorizontalAlignment::Left;
+            horizAlign = Microsoft::UI::Xaml::HorizontalAlignment::Left;
             break;
         case ConvergedAlignment::Horizontal_Right:
-            horizAlign = Windows::UI::Xaml::HorizontalAlignment::Right;
+            horizAlign = Microsoft::UI::Xaml::HorizontalAlignment::Right;
             break;
         case ConvergedAlignment::Horizontal_Center:
         default:
-            horizAlign = Windows::UI::Xaml::HorizontalAlignment::Center;
+            horizAlign = Microsoft::UI::Xaml::HorizontalAlignment::Center;
             break;
         }
 
         // extract vertical alignment
-        Windows::UI::Xaml::VerticalAlignment vertAlign;
+        Microsoft::UI::Xaml::VerticalAlignment vertAlign;
         switch (alignment & static_cast<ConvergedAlignment>(0xF0))
         {
         case ConvergedAlignment::Vertical_Top:
-            vertAlign = Windows::UI::Xaml::VerticalAlignment::Top;
+            vertAlign = Microsoft::UI::Xaml::VerticalAlignment::Top;
             break;
         case ConvergedAlignment::Vertical_Bottom:
-            vertAlign = Windows::UI::Xaml::VerticalAlignment::Bottom;
+            vertAlign = Microsoft::UI::Xaml::VerticalAlignment::Bottom;
             break;
         case ConvergedAlignment::Vertical_Center:
         default:
-            vertAlign = Windows::UI::Xaml::VerticalAlignment::Center;
+            vertAlign = Microsoft::UI::Xaml::VerticalAlignment::Center;
             break;
         }
 
         return { horizAlign, vertAlign };
     }
 
-    winrt::com_ptr<TerminalSettings> TerminalSettings::_CreateWithProfileCommon(const Model::CascadiaSettings& appSettings, const Model::Profile& profile)
+    winrt::com_ptr<TerminalSettings> TerminalSettings::_CreateWithProfileCommon(const Model::CascadiaSettings& appSettings, const Model::WindowSettings& windowSettings, const Model::Profile& profile)
     {
         auto settings{ winrt::make_self<TerminalSettings>() };
 
         const auto globals = appSettings.GlobalSettings();
         settings->_ApplyProfileSettings(profile);
-        settings->_ApplyGlobalSettings(globals);
-        settings->_ApplyAppearanceSettings(profile.DefaultAppearance(), globals.ColorSchemes(), globals.CurrentTheme());
+        settings->_ApplyWindowSettings(windowSettings);
+        settings->_ApplyAppearanceSettings(profile.DefaultAppearance(), globals.ColorSchemes(), globals.CurrentTheme(windowSettings));
 
         return settings;
     }
 
-    winrt::com_ptr<TerminalSettings> TerminalSettings::CreateForPreview(const Model::CascadiaSettings& appSettings, const Model::Profile& profile)
+    winrt::com_ptr<TerminalSettings> TerminalSettings::CreateForPreview(const Model::CascadiaSettings& appSettings, const Model::WindowSettings& windowSettings, const Model::Profile& profile)
     {
-        const auto settings = _CreateWithProfileCommon(appSettings, profile);
+        const auto settings = _CreateWithProfileCommon(appSettings, windowSettings, profile);
         settings->_UseBackgroundImageForWindow = false;
+        return settings;
+    }
+
+    // Method Description:
+    // - Like CreateForPreview, but overlays the profile's unfocused appearance on top of the
+    //   resolved focused settings so the preview reflects the unfocused appearance. If the profile
+    //   has no unfocused appearance, this behaves like CreateForPreview (the focused appearance).
+    winrt::com_ptr<TerminalSettings> TerminalSettings::CreateForPreviewUnfocused(const Model::CascadiaSettings& appSettings, const Model::WindowSettings& windowSettings, const Model::Profile& profile)
+    {
+        const auto settings = _CreateWithProfileCommon(appSettings, windowSettings, profile);
+        settings->_UseBackgroundImageForWindow = false;
+        if (const auto& unfocusedAppearance{ profile.UnfocusedAppearance() })
+        {
+            const auto globals = appSettings.GlobalSettings();
+            settings->_ApplyAppearanceSettings(unfocusedAppearance, globals.ColorSchemes(), globals.CurrentTheme(windowSettings));
+        }
         return settings;
     }
 
@@ -80,9 +96,9 @@ namespace winrt::Microsoft::Terminal::Settings
     // Return Value:
     // - A TerminalSettingsCreateResult, which contains a pair of TerminalSettings objects,
     //   one for when the terminal is focused and the other for when the terminal is unfocused
-    TerminalSettingsCreateResult TerminalSettings::CreateWithProfile(const Model::CascadiaSettings& appSettings, const Model::Profile& profile)
+    TerminalSettingsCreateResult TerminalSettings::CreateWithProfile(const Model::CascadiaSettings& appSettings, const Model::WindowSettings& windowSettings, const Model::Profile& profile)
     {
-        const auto settings = _CreateWithProfileCommon(appSettings, profile);
+        const auto settings = _CreateWithProfileCommon(appSettings, windowSettings, profile);
 
         winrt::com_ptr<TerminalSettings> child{ nullptr };
         if (const auto& unfocusedAppearance{ profile.UnfocusedAppearance() })
@@ -90,7 +106,7 @@ namespace winrt::Microsoft::Terminal::Settings
             const auto globals = appSettings.GlobalSettings();
             child = winrt::make_self<TerminalSettings>();
             child->_parent = settings->get_strong();
-            child->_ApplyAppearanceSettings(unfocusedAppearance, globals.ColorSchemes(), globals.CurrentTheme());
+            child->_ApplyAppearanceSettings(unfocusedAppearance, globals.ColorSchemes(), globals.CurrentTheme(windowSettings));
         }
 
         return TerminalSettingsCreateResult{ settings.get(), child.get() };
@@ -114,10 +130,11 @@ namespace winrt::Microsoft::Terminal::Settings
     // - A TerminalSettingsCreateResult object, which contains a pair of TerminalSettings
     //   objects. One for when the terminal is focused and one for when the terminal is unfocused.
     TerminalSettingsCreateResult TerminalSettings::CreateWithNewTerminalArgs(const Model::CascadiaSettings& appSettings,
+                                                                             const Model::WindowSettings& windowSettings,
                                                                              const Model::NewTerminalArgs& newTerminalArgs)
     {
         const auto profile = appSettings.GetProfileForArgs(newTerminalArgs);
-        auto settingsPair{ CreateWithProfile(appSettings, profile) };
+        auto settingsPair{ CreateWithProfile(appSettings, windowSettings, profile) };
         auto defaultSettings = settingsPair.DefaultSettings();
 
         if (newTerminalArgs)
@@ -197,35 +214,35 @@ namespace winrt::Microsoft::Terminal::Settings
     }
 
     void TerminalSettings::_ApplyAppearanceSettings(const Model::IAppearanceConfig& appearance,
-                                                    const Windows::Foundation::Collections::IMapView<winrt::hstring, Model::ColorScheme>& schemes,
+                                                    const winrt::Windows::Foundation::Collections::IMapView<winrt::hstring, Model::ColorScheme>& schemes,
                                                     const winrt::Microsoft::Terminal::Settings::Model::Theme currentTheme)
     {
         _CursorShape = appearance.CursorShape();
         _CursorHeight = appearance.CursorHeight();
 
         auto requestedTheme = currentTheme.RequestedTheme();
-        if (requestedTheme == winrt::Windows::UI::Xaml::ElementTheme::Default)
+        if (requestedTheme == winrt::Microsoft::UI::Xaml::ElementTheme::Default)
         {
             requestedTheme = Model::Theme::IsSystemInDarkTheme() ?
-                                 winrt::Windows::UI::Xaml::ElementTheme::Dark :
-                                 winrt::Windows::UI::Xaml::ElementTheme::Light;
+                                 winrt::Microsoft::UI::Xaml::ElementTheme::Dark :
+                                 winrt::Microsoft::UI::Xaml::ElementTheme::Light;
         }
 
         switch (requestedTheme)
         {
-        case winrt::Windows::UI::Xaml::ElementTheme::Light:
+        case winrt::Microsoft::UI::Xaml::ElementTheme::Light:
             if (const auto scheme = schemes.TryLookup(appearance.LightColorSchemeName()))
             {
                 ApplyColorScheme(scheme);
             }
             break;
-        case winrt::Windows::UI::Xaml::ElementTheme::Dark:
+        case winrt::Microsoft::UI::Xaml::ElementTheme::Dark:
             if (const auto scheme = schemes.TryLookup(appearance.DarkColorSchemeName()))
             {
                 ApplyColorScheme(scheme);
             }
             break;
-        case winrt::Windows::UI::Xaml::ElementTheme::Default:
+        case winrt::Microsoft::UI::Xaml::ElementTheme::Default:
             // This shouldn't happen!
             break;
         }
@@ -350,6 +367,7 @@ namespace winrt::Microsoft::Terminal::Settings
         _RainbowSuggestions = profile.RainbowSuggestions();
         _ForceVTInput = profile.ForceVTInput();
         _AllowKittyKeyboardMode = profile.AllowKittyKeyboardMode();
+        _AllowKittyLocalMedia = profile.AllowKittyLocalMedia();
         _AllowVtChecksumReport = profile.AllowVtChecksumReport();
         _AllowVtClipboardWrite = profile.AllowVtClipboardWrite();
         _AllowOscNotifications = profile.AllowOscNotifications();
@@ -363,27 +381,28 @@ namespace winrt::Microsoft::Terminal::Settings
     // - globalSettings: the global property values we're applying.
     // Return Value:
     // - <none>
-    void TerminalSettings::_ApplyGlobalSettings(const Model::GlobalAppSettings& globalSettings) noexcept
+    void TerminalSettings::_ApplyWindowSettings(const Model::WindowSettings& windowSettings) noexcept
     {
-        _InitialRows = globalSettings.InitialRows();
-        _InitialCols = globalSettings.InitialCols();
+        _InitialRows = windowSettings.InitialRows();
+        _InitialCols = windowSettings.InitialCols();
 
-        _WordDelimiters = globalSettings.WordDelimiters();
-        _CopyOnSelect = globalSettings.CopyOnSelect();
-        _CopyFormatting = globalSettings.CopyFormatting();
-        _FocusFollowMouse = globalSettings.FocusFollowMouse();
-        _ScrollToZoom = globalSettings.ScrollToZoom();
-        _ScrollToChangeOpacity = globalSettings.ScrollToChangeOpacity();
-        _GraphicsAPI = globalSettings.GraphicsAPI();
-        _DisablePartialInvalidation = globalSettings.DisablePartialInvalidation();
-        _SoftwareRendering = globalSettings.SoftwareRendering();
-        _TextMeasurement = globalSettings.TextMeasurement();
-        _AmbiguousWidth = globalSettings.AmbiguousWidth();
-        _DefaultInputScope = globalSettings.DefaultInputScope();
-        _UseBackgroundImageForWindow = globalSettings.UseBackgroundImageForWindow();
-        _TrimBlockSelection = globalSettings.TrimBlockSelection();
-        _DetectURLs = globalSettings.DetectURLs();
-        _EnableUnfocusedAcrylic = globalSettings.EnableUnfocusedAcrylic();
+        _WordDelimiters = windowSettings.WordDelimiters();
+        _CopyOnSelect = windowSettings.CopyOnSelect();
+        _CopyFormatting = windowSettings.CopyFormatting();
+        _FocusFollowMouse = windowSettings.FocusFollowMouse();
+        _ShowResizeOverlay = windowSettings.ShowResizeOverlay();
+        _ScrollToZoom = windowSettings.ScrollToZoom();
+        _ScrollToChangeOpacity = windowSettings.ScrollToChangeOpacity();
+        _GraphicsAPI = windowSettings.GraphicsAPI();
+        _DisablePartialInvalidation = windowSettings.DisablePartialInvalidation();
+        _SoftwareRendering = windowSettings.SoftwareRendering();
+        _TextMeasurement = windowSettings.TextMeasurement();
+        _AmbiguousWidth = windowSettings.AmbiguousWidth();
+        _DefaultInputScope = windowSettings.DefaultInputScope();
+        _UseBackgroundImageForWindow = windowSettings.UseBackgroundImageForWindow();
+        _TrimBlockSelection = windowSettings.TrimBlockSelection();
+        _DetectURLs = windowSettings.DetectURLs();
+        _EnableUnfocusedAcrylic = windowSettings.EnableUnfocusedAcrylic();
     }
 
     // Method Description:

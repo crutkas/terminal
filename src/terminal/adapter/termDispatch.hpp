@@ -57,8 +57,8 @@ public:
     void SetAnsiMode(const bool /*ansiMode*/) override {} // DECANM
     void SetKittyKeyboardProtocol(const VTParameter /*flags*/, const VTParameter /*mode*/) noexcept override {} // KKP
     void QueryKittyKeyboardProtocol() override {} // KKP
-    void PushKittyKeyboardProtocol(const VTParameter /*flags*/) override {} // KKP
-    void PopKittyKeyboardProtocol(const VTParameter /*count*/) override {} // KKP
+    void PushKittyKeyboardProtocol(const VTParameter /*flags*/) noexcept override {} // KKP
+    void PopKittyKeyboardProtocol(const VTParameter /*count*/) noexcept override {} // KKP
     void SetTopBottomScrollingMargins(const VTInt /*topMargin*/, const VTInt /*bottomMargin*/) override {} // DECSTBM
     void SetLeftRightScrollingMargins(const VTInt /*leftMargin*/, const VTInt /*rightMargin*/) override {} // DECSLRM
     void EnquireAnswerback() override {} // ENQ
@@ -114,6 +114,7 @@ public:
     void DeviceAttributes() override {} // DA1
     void SecondaryDeviceAttributes() override {} // DA2
     void TertiaryDeviceAttributes() override {} // DA3
+    void RequestTerminalNameVersion() override {} // XTVERSION
     void Vt52DeviceAttributes() override {} // VT52 Identify
     void RequestTerminalParameters(const DispatchTypes::ReportingPermission /*permission*/) override {} // DECREQTPARM
 
@@ -158,6 +159,8 @@ public:
     StringHandler DefineSixelImage(const VTInt /*macroParameter*/,
                                    const DispatchTypes::SixelBackground /*backgroundSelect*/,
                                    const VTParameter /*backgroundColor*/) override { return nullptr; }; // SIXEL
+
+    StringHandler KittyGraphics() override { return nullptr; }; // Kitty graphics protocol (APC G)
 
     StringHandler DownloadDRCS(const VTInt /*fontNumber*/,
                                const VTParameter /*startChar*/,

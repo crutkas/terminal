@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <winrt/Microsoft.Terminal.Settings.Editor.h>
+
 // This macro must be used alongside GETSET_BINDABLE_ENUM_SETTING.
 // Use this in your class's constructor after Initialize_Component().
 // It sorts and initializes the observable list of enum entries with the enum name
@@ -78,6 +80,12 @@ namespace winrt::Microsoft::Terminal::Settings
 {
     winrt::hstring GetSelectedItemTag(const winrt::Windows::Foundation::IInspectable& comboBoxAsInspectable);
     winrt::hstring LocalizedNameForEnumName(const std::wstring_view sectionAndType, const std::wstring_view enumValue, const std::wstring_view propertyType);
+    winrt::hstring ColorToHexString(const winrt::Windows::UI::Color& color);
+    winrt::hstring FormatAccessibleName(const std::wstring_view headerResourceKey, const std::wstring_view value);
+    safe_void_coroutine ExpandAncestorsAndBringIntoView(winrt::Microsoft::UI::Xaml::FrameworkElement root, winrt::Microsoft::UI::Xaml::Controls::Control control);
+    Editor::KeyChordListener FindKeyChordListener(const winrt::Microsoft::UI::Xaml::DependencyObject& root);
+    winrt::Microsoft::UI::Xaml::Controls::Control FindFirstFocusable(const winrt::Microsoft::UI::Xaml::DependencyObject& root);
+    winrt::Microsoft::UI::Xaml::Controls::Control ResolveFocusTarget(const winrt::Microsoft::UI::Xaml::Controls::Control& element);
 }
 
 // BODGY!
@@ -89,9 +97,9 @@ namespace winrt::Microsoft::Terminal::Settings
 // may not have popups in them. Rather than define the same exact body for all
 // their ViewChanging events, the HasScrollViewer struct will just do it for
 // you!
-inline void DismissAllPopups(const winrt::Windows::UI::Xaml::XamlRoot& xamlRoot)
+inline void DismissAllPopups(const winrt::Microsoft::UI::Xaml::XamlRoot& xamlRoot)
 {
-    const auto popups{ winrt::Windows::UI::Xaml::Media::VisualTreeHelper::GetOpenPopupsForXamlRoot(xamlRoot) };
+    const auto popups{ winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetOpenPopupsForXamlRoot(xamlRoot) };
     for (const auto& p : popups)
     {
         p.IsOpen(false);
@@ -103,7 +111,7 @@ struct HasScrollViewer
 {
     // When the ScrollViewer scrolls, dismiss any popups we might have.
     void ViewChanging(const winrt::Windows::Foundation::IInspectable& sender,
-                      const winrt::Windows::UI::Xaml::Controls::ScrollViewerViewChangingEventArgs& /*e*/)
+                      const winrt::Microsoft::UI::Xaml::Controls::ScrollViewerViewChangingEventArgs& /*e*/)
     {
         // Inside this struct, we can't get at the XamlRoot() that our subclass
         // implements. I mean, _we_ can, but when XAML does its code
@@ -111,7 +119,7 @@ struct HasScrollViewer
         //
         // Fortunately for us, we don't need to! The sender is a UIElement, so
         // we can just get _their_ XamlRoot().
-        if (const auto& uielem{ sender.try_as<winrt::Windows::UI::Xaml::UIElement>() })
+        if (const auto& uielem{ sender.try_as<winrt::Microsoft::UI::Xaml::UIElement>() })
         {
             DismissAllPopups(uielem.XamlRoot());
         }
@@ -129,13 +137,16 @@ struct HasScrollViewer
         _loadedRevoker = pThis->Loaded(winrt::auto_revoke, [weakThis{ pThis->get_weak() }, elementName](auto&&, auto&&) {
             if (auto page{ weakThis.get() })
             {
-                if (const auto& controlToFocus{ page->FindName(elementName).try_as<winrt::Windows::UI::Xaml::Controls::Control>() })
+                if (const auto& controlToFocus{ page->FindName(elementName).try_as<winrt::Microsoft::UI::Xaml::Controls::Control>() })
                 {
+                    // If the named element is a SettingsExpander/SettingsCard with an
+                    // interactive control in its Content, focus that inner control instead.
+                    const auto& target{ winrt::Microsoft::Terminal::Settings::ResolveFocusTarget(controlToFocus) };
+
                     // We need to wait for the page to be loaded
                     // or else the call to StartBringIntoView()
-                    // will end up doing nothing
-                    controlToFocus.StartBringIntoView();
-                    controlToFocus.Focus(winrt::Windows::UI::Xaml::FocusState::Programmatic);
+                    // will end up doing nothing.
+                    winrt::Microsoft::Terminal::Settings::ExpandAncestorsAndBringIntoView(page.template as<winrt::Microsoft::UI::Xaml::FrameworkElement>(), target);
                 }
                 page->_loadedRevoker.revoke();
             }
@@ -143,5 +154,5 @@ struct HasScrollViewer
     }
 
 protected:
-    winrt::Windows::UI::Xaml::FrameworkElement::Loaded_revoker _loadedRevoker;
+    winrt::Microsoft::UI::Xaml::FrameworkElement::Loaded_revoker _loadedRevoker;
 };

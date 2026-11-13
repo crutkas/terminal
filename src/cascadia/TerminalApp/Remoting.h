@@ -7,6 +7,7 @@
 #include "CommandlineArgs.g.h"
 #include "RequestReceiveContentArgs.g.h"
 #include "SummonWindowBehavior.g.h"
+#include "TearOutWindowRequestArgs.g.h"
 #include "WindowRequestedArgs.g.h"
 
 namespace winrt::TerminalApp::implementation
@@ -47,6 +48,18 @@ namespace winrt::TerminalApp::implementation
             _TabIndex{ tabIndex } {};
     };
 
+    struct TearOutWindowRequestArgs : TearOutWindowRequestArgsT<TearOutWindowRequestArgs>
+    {
+        WINRT_PROPERTY(bool, Adopt, false);
+        WINRT_PROPERTY(uint64_t, AppWindowId, 0);
+        WINRT_PROPERTY(uint64_t, TerminalWindowId, 0);
+
+    public:
+        TearOutWindowRequestArgs(const bool adopt, const uint64_t appWindowId) :
+            _Adopt{ adopt },
+            _AppWindowId{ appWindowId } {};
+    };
+
     struct SummonWindowBehavior : public SummonWindowBehaviorT<SummonWindowBehavior>
     {
     public:
@@ -73,7 +86,7 @@ namespace winrt::TerminalApp::implementation
         {
         }
 
-        WindowRequestedArgs(const winrt::hstring& window, const winrt::hstring& content, const Windows::Foundation::IReference<Windows::Foundation::Rect>& bounds) :
+        WindowRequestedArgs(const winrt::hstring& window, const winrt::hstring& content, const winrt::Windows::Foundation::IReference<winrt::Windows::Foundation::Rect>& bounds) :
             _WindowName{ window },
             _Content{ content },
             _InitialBounds{ bounds }
@@ -84,9 +97,9 @@ namespace winrt::TerminalApp::implementation
         WINRT_PROPERTY(winrt::hstring, WindowName);
         WINRT_PROPERTY(TerminalApp::CommandlineArgs, Command, nullptr);
         WINRT_PROPERTY(winrt::hstring, Content);
-        WINRT_PROPERTY(Windows::Foundation::IReference<Windows::Foundation::Rect>, InitialBounds);
+        WINRT_PROPERTY(winrt::Windows::Foundation::IReference<winrt::Windows::Foundation::Rect>, InitialBounds);
         WINRT_PROPERTY(winrt::Microsoft::Terminal::Settings::Model::WindowLayout, PersistedLayout, nullptr);
-        WINRT_PROPERTY(Windows::Foundation::Collections::IVector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs>, StartupActions, nullptr);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IVector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs>, StartupActions, nullptr);
     };
 }
 
@@ -95,5 +108,6 @@ namespace winrt::TerminalApp::factory_implementation
     BASIC_FACTORY(SummonWindowBehavior);
     BASIC_FACTORY(CommandlineArgs);
     BASIC_FACTORY(RequestReceiveContentArgs);
+    BASIC_FACTORY(TearOutWindowRequestArgs);
     BASIC_FACTORY(WindowRequestedArgs);
 }

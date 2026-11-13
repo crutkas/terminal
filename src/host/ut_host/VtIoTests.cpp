@@ -4,6 +4,9 @@
 #include "precomp.h"
 
 #include "CommonState.hpp"
+#include "../directio.h"
+#include "../misc.h"
+#include "../../terminal/adapter/InteractDispatch.hpp"
 #include "../../terminal/parser/InputStateMachineEngine.hpp"
 
 using namespace WEX::Common;
@@ -35,6 +38,27 @@ constexpr CHAR_INFO ci_blu(wchar_t ch) noexcept
 #define decawm(h) "\x1b[?7" #h // DECAWM: Autowrap Mode
 #define decsc() "\x1b\x37" // DECSC: DEC Save Cursor (+ attributes)
 #define decrc() "\x1b\x38" // DECRC: DEC Restore Cursor (+ attributes)
+
+// Makes the bytes of a test failure readable.
+static std::wstring escapeBytes(std::string_view str)
+{
+    std::wstring result;
+    for (const auto ch : str)
+    {
+        const auto byte = static_cast<uint8_t>(ch);
+        if (byte >= 0x20 && byte < 0x7F && byte != '\\')
+        {
+            result.push_back(static_cast<wchar_t>(byte));
+        }
+        else
+        {
+            wchar_t buf[8];
+            swprintf_s(buf, L"\\x%02X", static_cast<unsigned>(byte));
+            result.append(buf);
+        }
+    }
+    return result;
+}
 
 // The escape sequences that ci_red() / ci_blu() result in.
 #define sgr_red(s) "\x1b[0;31;42m" s
@@ -111,6 +135,20 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
 
         screenInfo = &gci.GetActiveOutputBuffer();
         return true;
+    }
+
+    TEST_METHOD(DeviceAttributes)
+    {
+        auto& io = *ServiceLocator::LocateGlobals().getConsoleInformation().GetVtIo();
+        const auto cleanup = wil::scope_exit([&] { io.SetDeviceAttributes({}); });
+
+        io.SetDeviceAttributes({});
+
+        StateMachine input{ std::make_unique<InputStateMachineEngine>(std::make_unique<InteractDispatch>()) };
+        input.ProcessString(L"\x1b[?61;4;28c");
+
+        VERIFY_IS_TRUE(io.GetDeviceAttributes().test(DeviceAttribute::Sixel));
+        VERIFY_IS_TRUE(io.GetDeviceAttributes().test(DeviceAttribute::RectangularAreaOperations));
     }
 
     TEST_METHOD(SetConsoleCursorPosition)
@@ -268,6 +306,236 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         expected = "a\t\r\n\r\nb";
         actual = readOutput();
         VERIFY_ARE_EQUAL(expected, actual);
+    }
+
+    // WriteConsoleA with UTF-8 forwards the text it received as is, instead of encoding the UTF-16 it was converted to.
+    // That has to be indistinguishable from what WriteConsoleW produces for the same text.
+    TEST_METHOD(WriteConsoleAUtf8)
+    {
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        const auto initialMode = screenInfo->OutputMode;
+        const auto initialCP = gci.OutputCP;
+        const auto restore = wil::scope_exit([&]() {
+            screenInfo->OutputMode = initialMode;
+            gci.OutputCP = initialCP;
+            SetConsoleCPInfo(TRUE);
+        });
+        gci.OutputCP = CP_UTF8;
+        SetConsoleCPInfo(TRUE);
+
+        const auto begin = [&](bool noAutoReturn) {
+            resetContents();
+            screenInfo->OutputMode = initialMode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+            WI_UpdateFlag(screenInfo->OutputMode, DISABLE_NEWLINE_AUTO_RETURN, noAutoReturn);
+            std::ignore = readOutput();
+        };
+        const auto writeA = [&](std::string_view text) {
+            if (!text.empty())
+            {
+                size_t read = 0;
+                THROW_IF_FAILED(routines.WriteConsoleAImpl(*screenInfo, text, read, nullptr));
+                VERIFY_ARE_EQUAL(text.size(), read);
+            }
+            return std::string{ readOutput() };
+        };
+        const auto writeW = [&](std::string_view text) {
+            if (!text.empty())
+            {
+                std::wstring wide(text.size(), L'\0');
+                const auto len = MultiByteToWideChar(CP_UTF8, 0, text.data(), gsl::narrow<int>(text.size()), wide.data(), gsl::narrow<int>(wide.size()));
+                VERIFY_IS_TRUE(len > 0);
+                wide.resize(gsl::narrow<size_t>(len));
+                size_t read = 0;
+                THROW_IF_FAILED(routines.WriteConsoleWImpl(*screenInfo, wide, read, nullptr));
+            }
+            return std::string{ readOutput() };
+        };
+
+        size_t failures = 0;
+        const auto fail = [&](const std::wstring& message) {
+            if (failures++ < 8)
+            {
+                Log::Comment(message.c_str());
+            }
+        };
+
+        // LF is translated to CRLF, unless it's the first character, or already preceded by a CR or LF.
+        {
+            struct Case
+            {
+                std::string_view input;
+                std::string_view crlf;
+            };
+            static constexpr Case cases[]{
+                { "abc", "abc" },
+                { "\n", "\r\n" },
+                { "a\nb", "a\r\nb" },
+                { "a\r\nb", "a\r\nb" },
+                { "a\n\nb", "a\r\n\nb" },
+                { "\n\r\n", "\r\n\r\n" },
+                { "a\r\n\r\nb", "a\r\n\r\nb" },
+                { "\xC3\xA9\n\xE2\x82\xAC\n\xF0\x9F\x98\x80", "\xC3\xA9\r\n\xE2\x82\xAC\r\n\xF0\x9F\x98\x80" },
+                // Long enough for the SIMD loop that looks for LFs.
+                { "ab\ncd\r\nef\ngh\r\nij\nkl\r\nmn\nop\r\nqr\nst\n", "ab\r\ncd\r\nef\r\ngh\r\nij\r\nkl\r\nmn\r\nop\r\nqr\r\nst\r\n" },
+            };
+
+            for (const auto noAutoReturn : { false, true })
+            {
+                for (const auto& c : cases)
+                {
+                    begin(noAutoReturn);
+                    const auto actual = writeA(c.input);
+                    const auto expected = noAutoReturn ? c.input : c.crlf;
+                    if (actual != expected)
+                    {
+                        fail(L"input " + escapeBytes(c.input) + L" noAutoReturn=" + std::to_wstring(noAutoReturn) + L": expected " + escapeBytes(expected) + L" but got " + escapeBytes(actual));
+                    }
+                }
+            }
+        }
+
+        uint32_t rng = 0x9E3779B9;
+        const auto next = [&](size_t n) {
+            rng = rng * 1664525u + 1013904223u;
+            return static_cast<size_t>(rng >> 8) % n;
+        };
+        static constexpr std::string_view pieces[]{ "a", "a", "a", " ", "\r", "\n", "\n", "\xC3\xA9", "\xE2\x82\xAC", "\xF0\x9F\x98\x80" };
+        // With noWrap, no line reaches the right edge of the 8 column wide buffer, which makes the expected output simple.
+        const auto makeText = [&](size_t target, bool noWrap) {
+            std::string text;
+            size_t col = 0;
+            while (text.size() < target)
+            {
+                const auto piece = pieces[next(std::size(pieces))];
+                if (piece == "\r" || piece == "\n")
+                {
+                    col = 0;
+                }
+                else
+                {
+                    if (noWrap && col + 2 > 6)
+                    {
+                        text.push_back('\n');
+                        col = 0;
+                    }
+                    col += piece.size() == 4 ? 2 : 1;
+                }
+                text.append(piece);
+            }
+            return text;
+        };
+
+        std::vector<std::pair<std::string, bool>> texts;
+        for (size_t target = 1; target < 72; ++target)
+        {
+            texts.emplace_back(makeText(target, false), false);
+            texts.emplace_back(makeText(target, true), true);
+        }
+        // Text that has VT sequences in it, which make conhost inject mode changes into the output.
+        texts.emplace_back("a\x1b" "cb\nc", false);
+        texts.emplace_back("\x1b[?1004h\xC3\xA9\n\xE2\x82\xAC", false);
+        texts.emplace_back("\x1b[?9001hx\ny", false);
+        texts.emplace_back("x\x1b[20hy\nz\n", false);
+
+        for (const auto noAutoReturn : { false, true })
+        {
+            for (const auto& [text, noWrap] : texts)
+            {
+                // An independent implementation of the LF -> CRLF translation.
+                if (noWrap)
+                {
+                    std::string expected;
+                    for (size_t i = 0; i < text.size(); ++i)
+                    {
+                        if (!noAutoReturn && text[i] == '\n' && (i == 0 || (text[i - 1] != '\r' && text[i - 1] != '\n')))
+                        {
+                            expected.push_back('\r');
+                        }
+                        expected.push_back(text[i]);
+                    }
+
+                    begin(noAutoReturn);
+                    const auto actual = writeA(text);
+                    if (actual != expected)
+                    {
+                        fail(L"input " + escapeBytes(text) + L" noAutoReturn=" + std::to_wstring(noAutoReturn) + L": expected " + escapeBytes(expected) + L" but got " + escapeBytes(actual));
+                    }
+                }
+
+                // The same text is written in two calls, which may end in the middle of a character.
+                // In that case WriteConsoleA holds the incomplete character back until the next call.
+                for (size_t cut = 0; cut <= text.size(); ++cut)
+                {
+                    auto split = cut;
+                    while (split > 0 && split < text.size() && (static_cast<uint8_t>(text[split]) & 0xC0) == 0x80)
+                    {
+                        --split;
+                    }
+
+                    const std::string_view view{ text };
+
+                    begin(noAutoReturn);
+                    // The order of evaluation of the operands of `+` is unspecified (MSVC does it right to left), so these can't be a single expression.
+                    auto actual = writeA(view.substr(0, cut));
+                    actual += writeA(view.substr(cut));
+                    begin(noAutoReturn);
+                    auto expected = writeW(view.substr(0, split));
+                    expected += writeW(view.substr(split));
+                    if (actual != expected)
+                    {
+                        fail(L"input " + escapeBytes(text) + L" noAutoReturn=" + std::to_wstring(noAutoReturn) + L" cut=" + std::to_wstring(cut) + L": WriteConsoleW produced " + escapeBytes(expected) + L" but WriteConsoleA " + escapeBytes(actual));
+                    }
+                }
+            }
+        }
+
+        VERIFY_ARE_EQUAL(size_t{ 0 }, failures);
+    }
+
+    // Proves that graphics sequences (Kitty APC, Sixel DCS) emitted by a shell are
+    // forwarded verbatim through the ConPTY to the connected terminal, rather than being
+    // consumed by conhost. This is what lets a real terminal render shell graphics.
+    // Kitty graphics protocol: https://sw.kovidgoyal.net/kitty/graphics-protocol/
+    TEST_METHOD(GraphicsSequencesArePassedThroughToConpty)
+    {
+        resetContents();
+        const auto initialMode = screenInfo->OutputMode;
+        const auto restoreMode = wil::scope_exit([&]() {
+            screenInfo->OutputMode = initialMode;
+        });
+        screenInfo->OutputMode |= ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+
+        size_t written;
+
+        // A Kitty graphics transmit-and-display APC must appear verbatim downstream.
+        const auto kitty = L"\x1b_Ga=T,i=1,f=24,s=1,v=1;/wAA\x1b\\";
+        const auto cursorBeforeKitty = screenInfo->GetTextBuffer().GetCursor().GetPosition();
+        const auto imageCountBeforeKitty = screenInfo->GetTextBuffer().GetImages().Size();
+        const auto imageRevisionBeforeKitty = screenInfo->GetTextBuffer().GetImages().Revision();
+        THROW_IF_FAILED(routines.WriteConsoleWImpl(*screenInfo, kitty, written, nullptr));
+        const auto kittyOut = std::string{ readOutput() };
+        // Byte-for-byte equality: the ENTIRE forwarded output must equal the APC exactly. A
+        // substring search would let conhost prepend/append/mutate bytes and still pass. The
+        // Kitty APC contains no newline, so conhost does not split it.
+        VERIFY_ARE_EQUAL(std::string("\x1b_Ga=T,i=1,f=24,s=1,v=1;/wAA\x1b\\"), kittyOut, L"the Kitty APC must be forwarded verbatim through ConPTY");
+        VERIFY_ARE_EQUAL(cursorBeforeKitty, screenInfo->GetTextBuffer().GetCursor().GetPosition(), L"conhost must not move its cursor while forwarding Kitty graphics");
+        VERIFY_ARE_EQUAL(imageCountBeforeKitty, screenInfo->GetTextBuffer().GetImages().Size(), L"conhost must not add an image while forwarding Kitty graphics");
+        VERIFY_ARE_EQUAL(imageRevisionBeforeKitty, screenInfo->GetTextBuffer().GetImages().Revision(), L"conhost must not mutate image placements while forwarding Kitty graphics");
+
+        resetContents();
+        std::ignore = readOutput();
+
+        // A Sixel image DCS must likewise pass through untouched.
+        const auto sixel = L"\x1bPq#0;2;100;0;0~\x1b\\";
+        THROW_IF_FAILED(routines.WriteConsoleWImpl(*screenInfo, sixel, written, nullptr));
+        const auto sixelOut = std::string{ readOutput() };
+        // conhost may insert a CRLF before the ST (a documented DCS-wrapping quirk), so the Sixel
+        // stream is not byte-identical. Strip any inserted CR/LF and assert the remainder equals
+        // the input EXACTLY -- this proves no OTHER mutation, which a substring search would miss.
+        auto sixelStripped = sixelOut;
+        sixelStripped.erase(std::remove(sixelStripped.begin(), sixelStripped.end(), '\r'), sixelStripped.end());
+        sixelStripped.erase(std::remove(sixelStripped.begin(), sixelStripped.end(), '\n'), sixelStripped.end());
+        VERIFY_ARE_EQUAL(std::string("\x1bPq#0;2;100;0;0~\x1b\\"), sixelStripped, L"the Sixel DCS must be forwarded verbatim (modulo an inserted CRLF) through ConPTY");
     }
 
     TEST_METHOD(WriteConsoleOutputW)
@@ -500,6 +768,21 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         actual = readOutput();
         VERIFY_ARE_EQUAL(expected, actual);
 
+        THROW_IF_FAILED(routines.ScrollConsoleScreenBufferWImpl(*screenInfo, { 0, 0, 7, 3 }, { 0, -1 }, std::nullopt, L' ', red, false));
+        expected = decsc() sgr_red("\x1b[H\x1b[1M") decrc();
+        actual = readOutput();
+        VERIFY_ARE_EQUAL(expected, actual);
+
+        THROW_IF_FAILED(routines.ScrollConsoleScreenBufferWImpl(*screenInfo, { 0, 0, 7, 3 }, { 0, 2 }, std::nullopt, L' ', blu, false));
+        expected = decsc() sgr_blu("\x1b[H\x1b[2L") decrc();
+        actual = readOutput();
+        VERIFY_ARE_EQUAL(expected, actual);
+
+        THROW_IF_FAILED(routines.ScrollConsoleScreenBufferWImpl(*screenInfo, { 0, 0, 7, 3 }, { 0, -10 }, std::nullopt, L' ', red, false));
+        expected = decsc() sgr_red("\x1b[H\x1b[4M") decrc();
+        actual = readOutput();
+        VERIFY_ARE_EQUAL(expected, actual);
+
         // cmd uses ScrollConsoleScreenBuffer to clear the buffer contents and that gets translated to a clear screen sequence.
         THROW_IF_FAILED(routines.ScrollConsoleScreenBufferWImpl(*screenInfo, { 0, 0, 7, 3 }, { 0, -4 }, std::nullopt, 0, 0, true));
         expected = "\x1b[H\x1b[2J\x1b[3J";
@@ -589,53 +872,53 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         // while source and target overlap and there's a partially out-of-bounds clip rect.
         //
         // Before:
-        //                       clip rect
-        //                +~~~~~~~~~~~~~~~~~~~~~+
-        // +--------------$--------+            $
-        // |     A   Z   Z$  b   C | D   c   Y  $
-        // |              $+-------+------------$--+
-        // |     E   z   z$| f   G | H   g   Y  $  |
-        // |          src $|       |            $  |
-        // |     i   z   z$| J   d | B   E   L  $  |
-        // |              $|       |  dst       $  |
-        // |     m   n   M$| N   h | F   i   P  $  |
-        // +--------------$+-------+            $  |
-        //                +~e~~~~~~~~~~~~~~~~~~~+  |
+        //                         clip rect
+        //                     +~~~~~~~~~~~~~~~+
+        // +-------------------$---+           $
+        // |     A   Z   Z   b $ C | D   c   Y $
+        // |               +---$---+-----------$---+
+        // |     E   z   z | f $ G | H   g   Y $   |
+        // |          src  |   $   |           $   |
+        // |     i   z   z | J $ d | B   E   L $   |
+        // |               |   $   |  dst      $   |
+        // |     m   n   M | N $ h | F   i   P $   |
+        // +---------------|---$---+           $   |
+        //                 |   +~~~~~~~~~~~~~~~+   |
         //                 +-----------------------+
         //
         // After:
         //
         // +-----------------------+
-        // |     A   Z   Z   y   y | D   c   Y
+        // |     A   Z   Z   b   y | D   c   Y
         // |               +-------+---------------+
-        // |     E   z   z | y   A | Z   Z   b     |
+        // |     E   z   z | f   A | Z   Z   b     |
         // |               |       |               |
-        // |     i   z   z | y   E | z   z   f     |
+        // |     i   z   z | J   E | z   z   f     |
         // |               |       |               |
-        // |     m   n   M | y   i | z   z   J     |
+        // |     m   n   M | N   i | z   z   J     |
         // +---------------+-------+               |
         //                 |                       |
         //                 +-----------------------+
-        THROW_IF_FAILED(routines.ScrollConsoleScreenBufferWImpl(*screenInfo, { -1, 0, 4, 3 }, { 3, 1 }, til::inclusive_rect{ 3, -1, 7, 9 }, L'y', blu, false));
+        THROW_IF_FAILED(routines.ScrollConsoleScreenBufferWImpl(*screenInfo, { -1, 0, 4, 3 }, { 3, 1 }, til::inclusive_rect{ 4, -1, 7, 9 }, L'y', blu, false));
         expected =
             decsc() //
-            cup(1, 4) sgr_blu("yy") //
-            cup(2, 4) sgr_blu("yy") //
-            cup(3, 4) sgr_blu("yy") //
-            cup(4, 4) sgr_blu("yy") //
-            cup(2, 4) sgr_blu("y") sgr_red("AZZ") sgr_blu("b") //
-            cup(3, 4) sgr_blu("y") sgr_red("E") sgr_blu("zzf") //
-            cup(4, 4) sgr_blu("yizz") sgr_red("J") //
+            cup(1, 5) sgr_blu("y") //
+            cup(2, 5) sgr_blu("y") //
+            cup(3, 5) sgr_blu("y") //
+            cup(4, 5) sgr_blu("y") //
+            cup(2, 5) sgr_red("AZZ") sgr_blu("b") //
+            cup(3, 5) sgr_red("E") sgr_blu("zzf") //
+            cup(4, 5) sgr_blu("izz") sgr_red("J") //
             decrc();
         actual = readOutput();
         VERIFY_ARE_EQUAL(expected, actual);
 
         static constexpr std::array<CHAR_INFO, 8 * 4> expectedContents{ {
             // clang-format off
-            ci_red('A'), ci_red('Z'), ci_red('Z'), ci_blu('y'), ci_blu('y'), ci_red('D'), ci_blu('c'), ci_red('Y'),
-            ci_red('E'), ci_blu('z'), ci_blu('z'), ci_blu('y'), ci_red('A'), ci_red('Z'), ci_red('Z'), ci_blu('b'),
-            ci_blu('i'), ci_blu('z'), ci_blu('z'), ci_blu('y'), ci_red('E'), ci_blu('z'), ci_blu('z'), ci_blu('f'),
-            ci_blu('m'), ci_blu('n'), ci_red('M'), ci_blu('y'), ci_blu('i'), ci_blu('z'), ci_blu('z'), ci_red('J'),
+            ci_red('A'), ci_red('Z'), ci_red('Z'), ci_blu('b'), ci_blu('y'), ci_red('D'), ci_blu('c'), ci_red('Y'),
+            ci_red('E'), ci_blu('z'), ci_blu('z'), ci_blu('f'), ci_red('A'), ci_red('Z'), ci_red('Z'), ci_blu('b'),
+            ci_blu('i'), ci_blu('z'), ci_blu('z'), ci_red('J'), ci_red('E'), ci_blu('z'), ci_blu('z'), ci_blu('f'),
+            ci_blu('m'), ci_blu('n'), ci_red('M'), ci_red('N'), ci_blu('i'), ci_blu('z'), ci_blu('z'), ci_red('J'),
             // clang-format on
         } };
         std::array<CHAR_INFO, 8 * 4> actualContents{};
@@ -669,6 +952,23 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
             decsc() //
             sgr_red() //
             decfra(32, 1, 1, 2, 2) // ' ' = 32
+            decrc();
+        actual = readOutput();
+        VERIFY_ARE_EQUAL(expected, actual);
+
+        // DL/IL scrolling should be preferred over DECCRA when applicable, because it's cheaper.
+        THROW_IF_FAILED(routines.ScrollConsoleScreenBufferWImpl(*screenInfo, { 0, 0, 7, 3 }, { 0, -1 }, std::nullopt, L' ', red, false));
+        expected = decsc() sgr_red("\x1b[H\x1b[1M") decrc();
+        actual = readOutput();
+        VERIFY_ARE_EQUAL(expected, actual);
+
+        // ...but it doesn't apply with non-space fill characters of course.
+        THROW_IF_FAILED(routines.ScrollConsoleScreenBufferWImpl(*screenInfo, { 0, 0, 7, 3 }, { 0, -1 }, std::nullopt, L'Z', red, false));
+        expected =
+            decsc() //
+            sgr_red() //
+            deccra(2, 1, 4, 8, 1, 1) //
+            decfra(90, 4, 1, 4, 8) //
             decrc();
         actual = readOutput();
         VERIFY_ARE_EQUAL(expected, actual);
@@ -759,50 +1059,49 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         // while source and target overlap and there's a partially out-of-bounds clip rect.
         //
         // Before:
-        //                       clip rect
-        //                +~~~~~~~~~~~~~~~~~~~~~+
-        // +--------------$--------+            $
-        // |     A   Z   Z$  b   C | D   c   Y  $
-        // |              $+-------+------------$--+
-        // |     E   z   z$| f   G | H   g   Y  $  |
-        // |          src $|       |            $  |
-        // |     i   z   z$| J   d | B   E   L  $  |
-        // |              $|       |  dst       $  |
-        // |     m   n   M$| N   h | F   i   P  $  |
-        // +--------------$+-------+            $  |
-        //                +~e~~~~~~~~~~~~~~~~~~~+  |
+        //                         clip rect
+        //                     +~~~~~~~~~~~~~~~~+
+        // +-------------------$---+            $
+        // |     A   Z   Z   b $ C | D   c   Y  $
+        // |               +---$---+------------$--+
+        // |     E   z   z | f $ G | H   g   Y  $  |
+        // |          src  |   $   |            $  |
+        // |     i   z   z | J $ d | B   E   L  $  |
+        // |               |   $   |  dst       $  |
+        // |     m   n   M | N $ h | F   i   P  $  |
+        // +---------------|---$---+            $  |
+        //                 |   +~~~~~~~~~~~~~~~~+  |
         //                 +-----------------------+
         //
         // After:
         //
         // +-----------------------+
-        // |     A   Z   Z   y   y | D   c   Y
+        // |     A   Z   Z   b   y | D   c   Y
         // |               +-------+---------------+
-        // |     E   z   z | y   A | Z   Z   b     |
+        // |     E   z   z | f   A | Z   Z   b     |
         // |               |       |               |
-        // |     i   z   z | y   E | z   z   f     |
+        // |     i   z   z | J   E | z   z   f     |
         // |               |       |               |
-        // |     m   n   M | y   i | z   z   J     |
+        // |     m   n   M | N   i | z   z   J     |
         // +---------------+-------+               |
         //                 |                       |
         //                 +-----------------------+
-        THROW_IF_FAILED(routines.ScrollConsoleScreenBufferWImpl(*screenInfo, { -1, 0, 4, 3 }, { 3, 1 }, til::inclusive_rect{ 3, -1, 7, 9 }, L'y', blu, false));
+        THROW_IF_FAILED(routines.ScrollConsoleScreenBufferWImpl(*screenInfo, { -1, 0, 4, 3 }, { 3, 1 }, til::inclusive_rect{ 4, -1, 7, 9 }, L'y', blu, false));
         expected =
             decsc() //
             sgr_blu() //
             deccra(1, 1, 3, 4, 2, 5) //
-            decfra(121, 1, 4, 1, 5) // 'y' = 121
-            decfra(121, 2, 4, 4, 4) //
+            decfra(121, 1, 5, 1, 5) // 'y' = 121
             decrc();
         actual = readOutput();
         VERIFY_ARE_EQUAL(expected, actual);
 
         static constexpr std::array<CHAR_INFO, 8 * 4> expectedContents{ {
             // clang-format off
-            ci_red('A'), ci_red('Z'), ci_red('Z'), ci_blu('y'), ci_blu('y'), ci_red('D'), ci_blu('c'), ci_red('Y'),
-            ci_red('E'), ci_blu('z'), ci_blu('z'), ci_blu('y'), ci_red('A'), ci_red('Z'), ci_red('Z'), ci_blu('b'),
-            ci_blu('i'), ci_blu('z'), ci_blu('z'), ci_blu('y'), ci_red('E'), ci_blu('z'), ci_blu('z'), ci_blu('f'),
-            ci_blu('m'), ci_blu('n'), ci_red('M'), ci_blu('y'), ci_blu('i'), ci_blu('z'), ci_blu('z'), ci_red('J'),
+            ci_red('A'), ci_red('Z'), ci_red('Z'), ci_blu('b'), ci_blu('y'), ci_red('D'), ci_blu('c'), ci_red('Y'),
+            ci_red('E'), ci_blu('z'), ci_blu('z'), ci_blu('f'), ci_red('A'), ci_red('Z'), ci_red('Z'), ci_blu('b'),
+            ci_blu('i'), ci_blu('z'), ci_blu('z'), ci_red('J'), ci_red('E'), ci_blu('z'), ci_blu('z'), ci_blu('f'),
+            ci_blu('m'), ci_blu('n'), ci_red('M'), ci_red('N'), ci_blu('i'), ci_blu('z'), ci_blu('z'), ci_red('J'),
             // clang-format on
         } };
         std::array<CHAR_INFO, 8 * 4> actualContents{};
@@ -811,12 +1110,33 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         VERIFY_IS_TRUE(memcmp(expectedContents.data(), actualContents.data(), sizeof(actualContents)) == 0);
     }
 
+    // This a litmus test whether Read/WriteConsoleOutputWImplHelper properly recognize
+    // and reject too small buffers (and inversely permit sufficiently large ones).
+    TEST_METHOD(ReadWriteConsoleOutputWithClippedBounds)
+    {
+        setupInitialContents(false);
+
+        std::array<CHAR_INFO, 6> cells{};
+        Viewport result;
+
+        const auto topClipped = Viewport::FromInclusive({ 0, -1, 1, 1 });
+        VERIFY_ARE_EQUAL(E_INVALIDARG, ReadConsoleOutputWImplHelper(*screenInfo, std::span{ cells }.first(4), topClipped, result));
+        VERIFY_ARE_EQUAL(E_INVALIDARG, WriteConsoleOutputWImplHelper(*screenInfo, std::span{ cells }.first(4), 2, topClipped, result));
+        VERIFY_ARE_EQUAL("", readOutput());
+
+        const auto rightClipped = Viewport::FromInclusive({ 7, 0, 8, 2 });
+        THROW_IF_FAILED(ReadConsoleOutputWImplHelper(*screenInfo, std::span{ cells }.first(5), rightClipped, result));
+        THROW_IF_FAILED(WriteConsoleOutputWImplHelper(*screenInfo, std::span{ cells }.first(5), 2, rightClipped, result));
+        readOutput();
+    }
+
     TEST_METHOD(SetConsoleActiveScreenBuffer)
     {
         SCREEN_INFORMATION* screenInfoAlt;
 
         VERIFY_NT_SUCCESS(SCREEN_INFORMATION::CreateInstance(
             screenInfo->GetViewport().Dimensions(),
+            screenInfo->GetDesiredFont(),
             screenInfo->GetCurrentFont(),
             screenInfo->GetBufferSize().Dimensions(),
             screenInfo->GetAttributes(),

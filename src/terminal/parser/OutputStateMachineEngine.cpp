@@ -533,6 +533,12 @@ bool OutputStateMachineEngine::ActionCsiDispatch(const VTID id, const VTParamete
             _dispatch->TertiaryDeviceAttributes();
         }
         break;
+    case CsiActionCodes::XT_RequestVersion:
+        if (parameters.at(0).value_or(0) == 0)
+        {
+            _dispatch->RequestTerminalNameVersion();
+        }
+        break;
     case CsiActionCodes::DECREQTPARM_RequestTerminalParameters:
         _dispatch->RequestTerminalParameters(parameters.at(0));
         break;
@@ -750,6 +756,25 @@ IStateMachineEngine::StringHandler OutputStateMachineEngine::ActionDcsDispatch(c
     _ClearLastChar();
 
     return handler;
+}
+
+// Routine Description:
+// - Triggers the ApcDispatch action to indicate that the listener should handle
+//      an application program command. Returns the handler function that is to
+//      be used to process the subsequent data string characters in the sequence.
+// Arguments:
+// - id - Identifier of the application the string is addressed to.
+// Return Value:
+// - the data string handler function or nullptr if the application is not supported
+IStateMachineEngine::StringHandler OutputStateMachineEngine::ActionApcDispatch(const VTID id)
+{
+    switch (id)
+    {
+    case VTID("G"):
+        return _dispatch->KittyGraphics();
+    default:
+        return nullptr;
+    }
 }
 
 // Routine Description:

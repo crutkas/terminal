@@ -150,10 +150,6 @@
   <data name="SettingsValidateErrorTitle" xml:space="preserve">
     <value>ユーザー設定の読み込み中にエラーが発生しました</value>
   </data>
-  <data name="KeyboardServiceWarningText" xml:space="preserve">
-    <value>"{0}" がお使いのマシンで実行されていません。 これにより、ターミナルがキーボード入力を受信できなくなる可能性があります。</value>
-    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
-  </data>
   <data name="Ok" xml:space="preserve">
     <value>OK</value>
   </data>
@@ -434,10 +430,10 @@
   <data name="CmdSizeDesc" xml:space="preserve">
     <value>ターミナルの列数と行数を "c,r" 形式で指定します。</value>
   </data>
-  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+  <data name="NewTabSplitButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>ボタンを押して、既定のプロファイルで新しいターミナルタブを開きます。ポップアップを開いて、開くプロファイルを選択します。</value>
   </data>
-  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="NewTabSplitButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>新しいタブ</value>
   </data>
   <data name="NewTabRun.Text" xml:space="preserve">
@@ -452,13 +448,13 @@
   <data name="ElevatedRun.Text" xml:space="preserve">
     <value>Ctrl + クリックして管理者として開く</value>
   </data>
-  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="WindowCloseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>閉じる</value>
   </data>
   <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
     <value>閉じる</value>
   </data>
-  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="WindowMinimizeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>最小化</value>
   </data>
   <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
@@ -633,59 +629,59 @@
   <data name="SuggestionsControlName" xml:space="preserve">
     <value>提案メニュー</value>
   </data>
-  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+  <data name="SuggestionsControl_MoreOptions.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>その他のオプション</value>
   </data>
   <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
     <value>候補が見つかりました: {0} 件</value>
     <comment>{0} will be replaced with a number.</comment>
   </data>
-  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="CrimsonColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>クリムゾン</value>
   </data>
-  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="SteelBlueColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>スチール ブルー</value>
   </data>
-  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="MediumSeaGreenColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>淡いシー グリーン</value>
   </data>
-  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="DarkOrangeColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>濃いオレンジ</value>
   </data>
-  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="MediumVioletRedColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>淡いバイオレット レッド</value>
   </data>
-  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="DodgerBlueColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>ドジャー ブルー</value>
   </data>
-  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="LimeGreenColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>ライム グリーン</value>
   </data>
-  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="YellowColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>黄</value>
   </data>
-  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="BlueVioletColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>青紫</value>
   </data>
-  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="SlateBlueColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>スレート ブルー</value>
   </data>
-  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="LimeColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>ライム</value>
   </data>
-  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="TanColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>ベージュ</value>
   </data>
-  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="MagentaColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>マゼンタ</value>
   </data>
-  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="CyanColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>シアン</value>
   </data>
-  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="SkyBlueColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>スカイ ブルー</value>
   </data>
-  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="DarkGrayColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>濃い灰色</value>
   </data>
   <data name="InvalidUriText" xml:space="preserve">
@@ -709,10 +705,10 @@
   <data name="FailedToWriteToSettings" xml:space="preserve">
     <value>設定ファイルに書き込むことができませんでした。そのファイルのアクセス許可をチェックして、読み取り専用フラグが設定されておらず、書き込みアクセスが許可されていることを確認してください。</value>
   </data>
-  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="ParentCommandBackButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>戻る</value>
   </data>
-  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="ParentCommandBackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>戻る</value>
   </data>
   <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
@@ -733,7 +729,7 @@
   <data name="ClipboardTextHeader.Text" xml:space="preserve">
     <value>クリップボードのコンテンツ (プレビュー):</value>
   </data>
-  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+  <data name="CommandPalette_MoreOptions.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>その他のオプション</value>
   </data>
   <data name="WindowIdLabel" xml:space="preserve">
@@ -743,6 +739,10 @@
   <data name="UnnamedWindowName" xml:space="preserve">
     <value>名前のないウィンドウ</value>
     <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NewWindowMenuItem" xml:space="preserve">
+    <value>新しいウィンドウ</value>
+    <comment>Menu item to open a new terminal window.</comment>
   </data>
   <data name="NameThisWindowMenuItem" xml:space="preserve">
     <value>このウィンドウに名前を付ける...</value>
@@ -835,10 +835,10 @@
   <data name="InfoBarDismissButton.Content" xml:space="preserve">
     <value>今後表示しない</value>
   </data>
-  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="ElevationShield.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>このターミナル ウィンドウは管理者として実行されています</value>
   </data>
-  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="WorkspaceDropdown.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>ワークスペース</value>
   </data>
   <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
@@ -907,7 +907,7 @@
   <data name="ClosePaneToolTip" xml:space="preserve">
     <value>複数のペインが存在する場合は、アクティブなペインを閉じます</value>
   </data>
-  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+  <data name="TabColorClearButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
     <value>タブの色をリセット</value>
     <comment>Text used to identify the reset button</comment>
   </data>
@@ -966,10 +966,10 @@
     <value>スニペットをフィルター処理...</value>
     <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
   </data>
-  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="SnippetPlayButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>このコマンドを入力する</value>
   </data>
-  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SnippetPlayButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>このコマンドを入力する</value>
   </data>
   <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
@@ -986,10 +986,10 @@
   <data name="ActionSaveFailedToast.Title" xml:space="preserve">
     <value>操作の保存に失敗しました</value>
   </data>
-  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="CloseSnippetsPaneButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ペインを閉じる</value>
   </data>
-  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="CloseSnippetsPaneButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>ペインを閉じる</value>
   </data>
   <data name="TabMoveLeft" xml:space="preserve">

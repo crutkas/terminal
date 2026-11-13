@@ -5,7 +5,7 @@
 
 #include "App.g.h"
 #include "App.base.h"
-#include <winrt/Windows.UI.Xaml.Hosting.h>
+#include <winrt/Microsoft.UI.Xaml.Hosting.h>
 
 namespace winrt::TerminalApp::implementation
 {
@@ -13,7 +13,7 @@ namespace winrt::TerminalApp::implementation
     {
     public:
         App();
-        void OnLaunched(const Windows::ApplicationModel::Activation::LaunchActivatedEventArgs&);
+        void OnLaunched(const winrt::Microsoft::UI::Xaml::LaunchActivatedEventArgs&);
         void Initialize();
 
         TerminalApp::AppLogic Logic();
@@ -26,7 +26,7 @@ namespace winrt::TerminalApp::implementation
         }
 
     private:
-        winrt::Windows::UI::Xaml::Hosting::WindowsXamlManager _windowsXamlManager = nullptr;
+        winrt::Microsoft::UI::Xaml::Hosting::WindowsXamlManager _windowsXamlManager = nullptr;
         bool _bIsClosed = false;
         bool _preparedForSettingsUI{ false };
     };

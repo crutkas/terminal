@@ -17,6 +17,31 @@ static constexpr unsigned int maxRetriesForRenderEngine = 5;
 // The renderer will wait this number of milliseconds * 2^tries before trying again.
 static constexpr DWORD renderBackoffBaseTimeMilliseconds = 100;
 
+void ImageFrameInfo::BuildSurfaceSnapshot(const std::span<const ImagePlacement> placements, std::vector<Surface>& surfaces)
+{
+    surfaces.clear();
+    surfaces.reserve(placements.size());
+    for (const auto& placement : placements)
+    {
+        surfaces.emplace_back(Surface{ .image = placement.SurfacePointer() });
+    }
+
+    const auto imageIdentity = [](const Surface& surface) noexcept {
+        return surface.image.get();
+    };
+    std::ranges::sort(surfaces, std::less<>{}, imageIdentity);
+    const auto duplicates = std::ranges::unique(surfaces, std::ranges::equal_to{}, imageIdentity);
+    surfaces.erase(duplicates.begin(), duplicates.end());
+
+    for (auto& surface : surfaces)
+    {
+        const auto& image = surface.image;
+        surface.pixels = image->Storage();
+        surface.size = image->PixelSize();
+        surface.revision = image->Revision();
+    }
+}
+
 // Routine Description:
 // - Creates a new renderer controller for a console.
 // Arguments:
@@ -27,6 +52,7 @@ Renderer::Renderer(RenderSettings& renderSettings, IRenderData* pData) :
     _renderSettings(renderSettings),
     _pData(pData)
 {
+    _shutdownEvent.create(wil::EventOptions::ManualReset);
     _cursorBlinker = RegisterTimer("cursor blink", [](Renderer& renderer, TimerHandle) {
         renderer._cursorBlinkerOn = !renderer._cursorBlinkerOn;
     });
@@ -69,10 +95,16 @@ void Renderer::EnablePainting()
     // match before the next cursor move is painted.
     _forceUpdateViewport = true;
 
+    // TriggerTeardown may have cancelled a frame late in a render cycle (e.g. Present)
+    // after its invalidations were already consumed (e.g. in BeginPaint/EndPaint).
+    // This ensures that any missed invalidations are redrawn.
+    TriggerRedrawAll();
+
     _enable.SetEvent();
 
     if (const auto guard = _threadMutex.lock_exclusive(); !_thread)
     {
+        _shutdownEvent.ResetEvent();
         _threadKeepRunning.store(true, std::memory_order_relaxed);
 
         _thread.reset(CreateThread(nullptr, 0, s_renderThread, this, 0, nullptr));
@@ -107,6 +139,7 @@ void Renderer::TriggerTeardown() noexcept
         // The render thread first waits for the event and then checks _threadKeepRunning. By doing it
         // in reverse order here, we ensure that it's impossible for the render thread to miss this.
         _threadKeepRunning.store(false, std::memory_order_relaxed);
+        _shutdownEvent.SetEvent();
         NotifyPaintFrame();
         _enable.SetEvent();
 
@@ -119,8 +152,13 @@ void Renderer::TriggerTeardown() noexcept
 
 void Renderer::NotifyPaintFrame() noexcept
 {
-    _redraw.store(true, std::memory_order_relaxed);
-    til::atomic_notify_one(_redraw);
+    // Only the false->true transition can have a sleeping waiter: the render thread is the
+    // only waiter, it only blocks while _redraw is false, and it is the only one resetting it.
+    // Output calls this several times per cursor move and write, so skip the redundant wakes.
+    if (!_redraw.exchange(true, std::memory_order_relaxed))
+    {
+        til::atomic_notify_one(_redraw);
+    }
 }
 
 DWORD WINAPI Renderer::s_renderThread(void* param) noexcept
@@ -130,10 +168,18 @@ DWORD WINAPI Renderer::s_renderThread(void* param) noexcept
 
 DWORD Renderer::_renderThread() noexcept
 {
+    _renderThreadId.store(GetCurrentThreadId(), std::memory_order_relaxed);
+    const auto clearThreadId = wil::scope_exit([&]() noexcept {
+        _renderThreadId.store(0, std::memory_order_relaxed);
+    });
+
     while (_threadKeepRunning.load(std::memory_order_relaxed))
     {
         _enable.wait();
-        _waitUntilCanRender();
+        if (!_waitUntilCanRender())
+        {
+            break;
+        }
         _waitUntilTimerOrRedraw();
 
         // We just completed what could have been a long wait;
@@ -150,39 +196,66 @@ DWORD Renderer::_renderThread() noexcept
     return S_OK;
 }
 
-void Renderer::_waitUntilCanRender() noexcept
+bool Renderer::_waitUntilCanRender() noexcept
 {
     for (const auto pEngine : _engines)
     {
-        pEngine->WaitUntilCanRender();
+        if (!pEngine->WaitUntilCanRender(_shutdownEvent.get()))
+        {
+            return false;
+        }
     }
+    return true;
 }
 
-TimerHandle Renderer::RegisterTimer(const char* description, TimerCallback routine)
+TimerHandle Renderer::RegisterTimer(const char* description, TimerCallback routine, std::weak_ptr<void> lifetime)
 {
     // If it doesn't crash now, it would crash later.
     WI_ASSERT(routine != nullptr);
 
-    const auto id = _nextTimerId++;
+    auto storedRoutine = std::make_shared<TimerCallback>(std::move(routine));
+    // An already-expired lifetime is indistinguishable from an empty one, so
+    // the intent is captured now rather than inferred later.
+    const auto lifetimeBound = !lifetime.expired();
 
-    _timers.push_back(TimerRoutine{
+    const auto guard = _timerMutex.lock_exclusive();
+
+    // Retired slots are reused, so a caller that registers and drops timers
+    // repeatedly doesn't grow the list without bound.
+    const auto reusable = std::find_if(_timers.begin(), _timers.end(), [](const TimerRoutine& timer) {
+        return !timer.routine || (timer.lifetimeBound && timer.lifetime.expired());
+    });
+
+    auto timer = TimerRoutine{
         .description = description,
         .interval = TimerReprMax,
         .next = TimerReprMax,
-        .routine = std::move(routine),
-    });
+        .routine = std::move(storedRoutine),
+        .lifetime = std::move(lifetime),
+        .lifetimeBound = lifetimeBound,
+    };
 
-    return TimerHandle{ id };
+    if (reusable != _timers.end())
+    {
+        const auto id = gsl::narrow_cast<size_t>(std::distance(_timers.begin(), reusable));
+        *reusable = std::move(timer);
+        return TimerHandle{ id };
+    }
+
+    _timers.push_back(std::move(timer));
+    return TimerHandle{ _timers.size() - 1 };
 }
 
 bool Renderer::IsTimerRunning(TimerHandle handle) const
 {
+    const auto guard = _timerMutex.lock_shared();
     const auto& timer = _timers.at(handle.id);
-    return timer.next != TimerReprMax;
+    return timer.routine && timer.next != TimerReprMax;
 }
 
 TimerDuration Renderer::GetTimerInterval(TimerHandle handle) const
 {
+    const auto guard = _timerMutex.lock_shared();
     const auto& timer = _timers.at(handle.id);
     return TimerDuration{ timer.interval };
 }
@@ -190,6 +263,20 @@ TimerDuration Renderer::GetTimerInterval(TimerHandle handle) const
 void Renderer::StartTimer(TimerHandle handle, TimerDuration delay)
 {
     _startTimer(handle, delay.count(), TimerReprMax);
+}
+
+// Starts a timer that fires at an absolute deadline rather than after a delay.
+// Callers that track *when* they next have work shouldn't have to know how long
+// a delay this renderer is willing to accept, so the bounds _startTimer asserts
+// on are applied here: a deadline already past becomes the shortest legal delay,
+// and one far in the future is capped so we re-check instead of sleeping through it.
+void Renderer::StartTimerAt(TimerHandle handle, std::chrono::steady_clock::time_point deadline)
+{
+    static constexpr auto shortest = std::chrono::milliseconds{ 1 };
+    static constexpr auto longest = std::chrono::seconds{ 30 };
+    const auto remaining = deadline - std::chrono::steady_clock::now();
+    const auto delay = std::clamp(std::chrono::duration_cast<std::chrono::milliseconds>(remaining), shortest, std::chrono::duration_cast<std::chrono::milliseconds>(longest));
+    StartTimer(handle, std::chrono::duration_cast<TimerDuration>(delay));
 }
 
 void Renderer::StartRepeatingTimer(TimerHandle handle, TimerDuration interval)
@@ -209,17 +296,31 @@ void Renderer::_startTimer(TimerHandle handle, TimerRepr delay, TimerRepr interv
     assert(interval > 0 && (interval < one_min_in_100ns || interval == TimerReprMax));
 #endif
 
-    auto& timer = _timers.at(handle.id);
-    timer.interval = interval;
-    timer.next = _timerSaturatingAdd(_timerInstant(), delay);
+    {
+        const auto guard = _timerMutex.lock_exclusive();
+        auto& timer = _timers.at(handle.id);
+        timer.interval = interval;
+        timer.next = _timerSaturatingAdd(_timerInstant(), delay);
+    }
 
-    // Tickle _waitUntilCanRender() into calling _calculateTimerMaxWait() again.
-    // WaitOnAddress() will return with TRUE, even if the atomic didn't change.
-    til::atomic_notify_one(_redraw);
+    // The render thread recomputes its wait from the timer list before it sleeps
+    // again, so a start on that thread needs no wake-up. Forcing a redraw there
+    // would make every frame that restarts the cursor blinker schedule another.
+    // A start from any other thread can race the render thread's wait and lose
+    // a plain wake-up, so it sets the predicate as well.
+    if (GetCurrentThreadId() != _renderThreadId.load(std::memory_order_relaxed))
+    {
+        NotifyPaintFrame();
+    }
 }
 
 void Renderer::StopTimer(TimerHandle handle)
 {
+    // Stopping can only lengthen the render thread's wait. If it wakes at the
+    // old deadline it finds nothing due, so no notification is needed. Notifying
+    // here would make PaintFrame, which stops the cursor blinker on every frame
+    // while the cursor is hidden, schedule a frame after every frame.
+    const auto guard = _timerMutex.lock_exclusive();
     auto& timer = _timers.at(handle.id);
     timer.interval = TimerReprMax;
     timer.next = TimerReprMax;
@@ -227,6 +328,8 @@ void Renderer::StopTimer(TimerHandle handle)
 
 DWORD Renderer::_calculateTimerMaxWait() noexcept
 {
+    const auto guard = _timerMutex.lock_exclusive();
+
     if (_timers.empty())
     {
         return INFINITE;
@@ -235,8 +338,15 @@ DWORD Renderer::_calculateTimerMaxWait() noexcept
     const auto now = _timerInstant();
     auto wait = TimerReprMax;
 
-    for (const auto& timer : _timers)
+    for (auto& timer : _timers)
     {
+        // Retiring here as well as in _tickTimers means an expired timer stops
+        // holding the wait down even if it never comes due again.
+        if (!timer.routine || (timer.lifetimeBound && timer.lifetime.expired()))
+        {
+            timer = {};
+            continue;
+        }
         wait = std::min(wait, _timerSaturatingSub(timer.next, now));
     }
 
@@ -275,12 +385,44 @@ void Renderer::_waitUntilTimerOrRedraw() noexcept
 void Renderer::_tickTimers() noexcept
 {
     const auto now = _timerInstant();
-    size_t id = 0;
 
-    for (auto& timer : _timers)
+    // Indexed rather than iterated: a callback may register a timer, which can
+    // reallocate the list out from under an iterator. The lock is also dropped
+    // across the callback, so a callback is free to start or stop timers.
+    for (size_t id = 0;; ++id)
     {
-        if (now >= timer.next)
+        std::shared_ptr<TimerCallback> routine;
+        std::shared_ptr<void> lifetime;
+
         {
+            const auto guard = _timerMutex.lock_exclusive();
+            if (id >= _timers.size())
+            {
+                break;
+            }
+
+            auto& timer = _timers.at(id);
+            if (!timer.routine || (timer.lifetimeBound && timer.lifetime.expired()))
+            {
+                timer = {};
+                continue;
+            }
+            if (timer.lifetimeBound)
+            {
+                // Pinning the owner for the duration of the call is what makes
+                // a lifetime-bound callback safe to run without the lock.
+                lifetime = timer.lifetime.lock();
+                if (!lifetime)
+                {
+                    timer = {};
+                    continue;
+                }
+            }
+            if (now < timer.next)
+            {
+                continue;
+            }
+
             // Prevent clock drift by incrementing the originally scheduled time.
             timer.next = _timerSaturatingAdd(timer.next, timer.interval);
             // ...but still take care to not schedule in the past.
@@ -289,14 +431,14 @@ void Renderer::_tickTimers() noexcept
                 timer.next = now + timer.interval;
             }
 
-            try
-            {
-                timer.routine(*this, TimerHandle{ id });
-            }
-            CATCH_LOG();
+            routine = timer.routine;
         }
 
-        id++;
+        try
+        {
+            (*routine)(*this, TimerHandle{ id });
+        }
+        CATCH_LOG();
     }
 }
 
@@ -349,19 +491,37 @@ DWORD Renderer::_timerToMillis(TimerRepr t) noexcept
         {
             // Add a bit of backoff.
             // Sleep 100, 200, 400, 600, 800ms, 1600ms before failing out and disabling the renderer.
-            Sleep(renderBackoffBaseTimeMilliseconds * (1 << (attempt - 1)));
+            if (_shutdownEvent.wait(renderBackoffBaseTimeMilliseconds * (1 << (attempt - 1))))
+            {
+                return S_FALSE;
+            }
         }
 
         // BODGY: Optimally we would want to retry per engine, but that causes different
         // problems (intermittent inconsistent states between text renderer and UIA output,
         // not being able to lock the cursor location, etc.).
-        hr = _PaintFrame();
+        hr = _PaintFrame(attempt);
         if (SUCCEEDED(hr))
         {
             break;
         }
 
         LOG_HR_IF(hr, hr != E_PENDING);
+        if (attempt < maxRetriesForRenderEngine)
+        {
+            // EndPaint finalizes an attempted frame and consumes each engine's dirty
+            // state. Re-invalidate under the console lock, which also serializes normal
+            // dirty-state updates, so the replacement frame repaints everything the
+            // failed attempt may have cleared or partially updated.
+            _pData->LockConsole();
+            auto unlock = wil::scope_exit([&]() {
+                _pData->UnlockConsole();
+            });
+            for (const auto pEngine : _engines)
+            {
+                LOG_IF_FAILED(pEngine->InvalidateAll());
+            }
+        }
     }
 
     if (FAILED(hr))
@@ -381,8 +541,11 @@ DWORD Renderer::_timerToMillis(TimerRepr t) noexcept
     return hr;
 }
 
-[[nodiscard]] HRESULT Renderer::_PaintFrame() noexcept
+[[nodiscard]] HRESULT Renderer::_PaintFrame(unsigned int attempt) noexcept
+try
 {
+    til::small_vector<IRenderEngine*, 2> enginesToPresent;
+
     {
         _pData->LockConsole();
         auto unlock = wil::scope_exit([&]() {
@@ -392,6 +555,14 @@ DWORD Renderer::_timerToMillis(TimerRepr t) noexcept
         if (_isSynchronizingOutput)
         {
             _synchronizeWithOutput();
+        }
+
+        if (attempt > 0) [[unlikely]]
+        {
+            // The previous attempt may have consumed invalidations
+            // (e.g. in BeginPaint/EndPaint) before failing (e.g. in Present).
+            // This ensures we get a full screen of content no matter what.
+            TriggerRedrawAll();
         }
 
         _tickTimers();
@@ -416,20 +587,28 @@ DWORD Renderer::_timerToMillis(TimerRepr t) noexcept
         _updateCursorInfo();
         _invalidateCurrentCursor(); // NOTE: This now refers to the updated cursor position.
         _prepareNewComposition();
+        _prepareImageFrame();
 
+        enginesToPresent.reserve(_engines.size());
         for (const auto pEngine : _engines)
         {
-            RETURN_IF_FAILED(_PaintFrameForEngine(pEngine));
+            const auto hr = _PaintFrameForEngine(pEngine);
+            RETURN_IF_FAILED(hr);
+            if (hr != S_FALSE)
+            {
+                enginesToPresent.push_back(pEngine);
+            }
         }
     }
 
-    for (const auto pEngine : _engines)
+    for (const auto pEngine : enginesToPresent)
     {
-        RETURN_IF_FAILED(pEngine->Present());
+        RETURN_IF_FAILED(pEngine->Present(_shutdownEvent.get()));
     }
 
     return S_OK;
 }
+CATCH_RETURN()
 
 [[nodiscard]] HRESULT Renderer::_PaintFrameForEngine(_In_ IRenderEngine* const pEngine) noexcept
 try
@@ -441,11 +620,9 @@ try
     RETURN_IF_FAILED(hr);
 
     // Return early if there's nothing to paint.
-    // The renderer itself tracks if there's something to do with the title, the
-    //      engine won't know that.
     if (S_FALSE == hr)
     {
-        return S_OK;
+        return S_FALSE;
     }
 
     auto endPaint = wil::scope_exit([&]() {
@@ -468,12 +645,20 @@ try
 
     // C. Prepare the engine with additional information before we start drawing.
     RETURN_IF_FAILED(_PrepareRenderInfo(pEngine));
+    const auto imageFrameResult = pEngine->PrepareImageFrame({
+        .placements = _imagePlacements,
+        .surfaces = _imageSurfaces,
+        .viewportOrigin = _viewport.Origin(),
+    });
+    // S_FALSE is the supported text-only fallback. Actual preparation failures must
+    // propagate so the renderer can retry or recover the graphics device.
+    RETURN_IF_FAILED(imageFrameResult);
 
     // 1. Paint Background
     RETURN_IF_FAILED(_PaintBackground(pEngine));
 
     // 2. Paint Rows of Text
-    _PaintBufferOutput(pEngine);
+    _PaintBufferOutput(pEngine, imageFrameResult == S_OK);
 
     // 4. Paint Selection
     _PaintSelection(pEngine);
@@ -490,7 +675,19 @@ try
     // As we leave the scope, EndPaint will be called (declared above)
     return S_OK;
 }
-CATCH_RETURN()
+catch (...)
+{
+    // I found it useful during renderer development when exceptions aren't always silently caught and retried.
+    // Sometimes, the error goes away on the retry, but not for good reason. Catching such errors may be useful.
+#ifndef NDEBUG
+    if (IsDebuggerPresent())
+    {
+        __debugbreak();
+    }
+#endif
+
+    RETURN_CAUGHT_EXCEPTION();
+}
 
 // NOTE: You must be holding the console lock when calling this function.
 void Renderer::SynchronizedOutputChanged() noexcept
@@ -1020,13 +1217,15 @@ bool Renderer::IsGlyphWideByFont(const std::wstring_view glyph)
 // - <none>
 // Return Value:
 // - <none>
-void Renderer::_PaintBufferOutput(_In_ IRenderEngine* const pEngine)
+void Renderer::_PaintBufferOutput(_In_ IRenderEngine* const pEngine, const bool directImagesSupported)
 {
     // This is the subsection of the entire screen buffer that is currently being presented.
     // It can move left/right or top/bottom depending on how the viewport is scrolled
     // relative to the entire buffer.
     const auto compositionRow = _compositionCache ? _compositionCache->absoluteOrigin.y : -1;
     const auto& activeComposition = _pData->GetActiveComposition();
+    auto& buffer = _pData->GetTextBuffer();
+    auto& scratchRow = buffer.GetScratchpadRow();
 
     // This is effectively the number of cells on the visible screen that need to be redrawn.
     // The origin is always 0, 0 because it represents the screen itself, not the underlying buffer.
@@ -1056,8 +1255,6 @@ void Renderer::_PaintBufferOutput(_In_ IRenderEngine* const pEngine)
         // we need to walk through line-by-line and repaint onto the screen.
         const auto redraw = Viewport::Intersect(dirty, _viewport);
 
-        // Retrieve the text buffer so we can read information out of it.
-        auto& buffer = _pData->GetTextBuffer();
         // Now walk through each row of text that we need to redraw.
         for (auto row = redraw.Top(); row < redraw.BottomExclusive(); row++)
         {
@@ -1069,17 +1266,16 @@ void Renderer::_PaintBufferOutput(_In_ IRenderEngine* const pEngine)
             // Draw the active composition.
             // We have to use some tricks here with const_cast, because the code after it relies on TextBufferCellIterator,
             // which isn't compatible with the scratchpad row. This forces us to back up and modify the actual row `r`.
-            ROW* rowBackup = nullptr;
-            if (row == compositionRow)
-            {
-                rowBackup = _PaintBufferOutputComposition(buffer, r, activeComposition);
-            }
             const auto restore = wil::scope_exit([&] {
-                if (rowBackup)
+                if (row == compositionRow)
                 {
-                    const_cast<ROW&>(r).CopyFrom(*rowBackup);
+                    const_cast<ROW&>(r).CopyFrom(scratchRow);
                 }
             });
+            if (row == compositionRow)
+            {
+                _PaintBufferOutputComposition(r, scratchRow, activeComposition);
+            }
 
             // Convert the screen coordinates of the line to an equivalent
             // range of buffer cells, taking line rendition into account.
@@ -1099,22 +1295,110 @@ void Renderer::_PaintBufferOutput(_In_ IRenderEngine* const pEngine)
             // Prepare the appropriate line transform for the current row and viewport offset.
             LOG_IF_FAILED(pEngine->PrepareLineTransform(lineRendition, screenPosition.y, _viewport.Left()));
 
+            // Image content is painted around the text so that it can sit below
+            // it. The engine decides how; all we do is bracket the text.
+            ImagePlacement::RenderPosition directUnderlay{};
+            const auto hasDirectImages = directImagesSupported && _rowHasDirectImages(row, &directUnderlay);
+            const auto hasImages = hasDirectImages;
+            if (hasImages) [[unlikely]]
+            {
+                if (directUnderlay != ImagePlacement::RenderPosition::AboveText)
+                {
+                    _buildImageRowBackgrounds(r);
+                }
+                else
+                {
+                    _backgroundMask.clear();
+                    _backgroundColors.clear();
+                }
+                LOG_IF_FAILED(pEngine->BeginRowImages(screenPosition.y, _viewport.Left(), _backgroundMask, _backgroundColors));
+            }
+
+            // Painting text can throw, and an engine left mid-row would keep
+            // suppressing cell backgrounds on every row after it.
+            const auto endRowImages = wil::scope_exit([&]() noexcept {
+                if (hasImages)
+                {
+                    LOG_IF_FAILED(pEngine->EndRowImages());
+                }
+            });
+
             // Ask the helper to paint through this specific line.
             _PaintBufferOutputHelper(pEngine, it, screenPosition);
-
-            // Paint any image content on top of the text.
-            const auto imageSlice = buffer.GetRowByOffset(row).GetImageSlice();
-            if (imageSlice) [[unlikely]]
-            {
-                LOG_IF_FAILED(pEngine->PaintImageSlice(*imageSlice, screenPosition.y, _viewport.Left()));
-            }
         }
     }
 }
 
-ROW* Renderer::_PaintBufferOutputComposition(TextBuffer& buffer, const ROW& r, const Composition& activeComposition)
+void Renderer::_prepareImageFrame()
 {
-    auto& scratch = buffer.GetScratchpadRow();
+    _imagePlacements.clear();
+    _imageSurfaces.clear();
+    const auto bounds = _viewport.ToExclusive();
+    const auto placements = _pData->GetTextBuffer().GetImages().IntersectingRows(bounds.top, bounds.bottom);
+    _imagePlacements.reserve(placements.size());
+    for (const auto placement : placements)
+    {
+        if (auto cropped = placement->Crop(bounds))
+        {
+            _imagePlacements.emplace_back(std::move(*cropped));
+        }
+    }
+    std::stable_sort(_imagePlacements.begin(), _imagePlacements.end(), [](const auto& lhs, const auto& rhs) {
+        const auto lhsKey = lhs.Identity();
+        const auto rhsKey = rhs.Identity();
+        return std::tuple{ lhs.ZIndex(), lhsKey.protocol, lhsKey.imageId, lhsKey.layerId } <
+               std::tuple{ rhs.ZIndex(), rhsKey.protocol, rhsKey.imageId, rhsKey.layerId };
+    });
+    ImageFrameInfo::BuildSurfaceSnapshot(_imagePlacements, _imageSurfaces);
+}
+
+bool Renderer::_rowHasDirectImages(const til::CoordType row, ImagePlacement::RenderPosition* const underlay) const noexcept
+{
+    auto found = false;
+    auto firstPosition = ImagePlacement::RenderPosition::AboveText;
+    for (const auto& placement : _imagePlacements)
+    {
+        const auto bounds = placement.CellBounds();
+        if (row >= bounds.top && row < bounds.bottom)
+        {
+            found = true;
+            firstPosition = std::min(firstPosition, placement.Position());
+        }
+    }
+    if (underlay)
+    {
+        *underlay = firstPosition;
+    }
+    return found;
+}
+
+void Renderer::_buildImageRowBackgrounds(const ROW& r)
+{
+    _backgroundMask.clear();
+    _backgroundColors.clear();
+
+    const auto columnCount = gsl::narrow_cast<size_t>(_viewport.Width());
+    const auto defaultBackground = _renderSettings.GetAttributeColors({}).second;
+    _backgroundMask.assign(columnCount, uint8_t{ 0 });
+    _backgroundColors.assign(columnCount, defaultBackground);
+
+    const auto scale = r.GetLineRendition() != LineRendition::SingleWidth ? 1 : 0;
+    const auto readableColumns = r.GetReadableColumnCount();
+    for (size_t column = 0; column < columnCount; column++)
+    {
+        const auto screenColumn = _viewport.Left() + gsl::narrow_cast<til::CoordType>(column);
+        const auto bufferColumn = screenColumn >> scale;
+        if (bufferColumn >= 0 && bufferColumn < readableColumns)
+        {
+            const auto attributes = r.GetAttrByColumn(bufferColumn);
+            til::at(_backgroundMask, column) = attributes.GetBackground().IsDefault() ? 1 : 0;
+            til::at(_backgroundColors, column) = _renderSettings.GetAttributeColors(attributes).second;
+        }
+    }
+}
+
+void Renderer::_PaintBufferOutputComposition(const ROW& r, ROW& scratch, const Composition& activeComposition) const
+{
     scratch.CopyFrom(r);
 
     // *Overwrite* the original text with the active composition...
@@ -1142,7 +1426,7 @@ ROW* Renderer::_PaintBufferOutputComposition(TextBuffer& buffer, const ROW& r, c
                 attr.SetForeground(_compositionCache->baseAttribute.GetForeground());
             }
 
-            state.text = text.substr(off, len);
+            state.text = til::safe_slice_len(text, off, len);
             state.columnBegin = state.columnEnd;
             const_cast<ROW&>(r).ReplaceText(state);
             const_cast<ROW&>(r).ReplaceAttributes(state.columnBegin, state.columnEnd, attr);
@@ -1209,8 +1493,6 @@ ROW* Renderer::_PaintBufferOutputComposition(TextBuffer& buffer, const ROW& r, c
             i = spanEnd;
         }
     }
-
-    return &scratch;
 }
 
 static bool _IsAllSpaces(const std::wstring_view v)
@@ -1219,6 +1501,13 @@ static bool _IsAllSpaces(const std::wstring_view v)
     return v.find_first_not_of(L' ') == decltype(v)::npos;
 }
 
+// A cell that stands in for part of an image carries its grid coordinates in
+// its grapheme and its colors. Those must survive in the buffer, but the glyph
+// renderer must never draw them, so it is shown a blank instead.
+static std::wstring_view _GetForegroundRenderText(const TextBufferCellIterator& it) noexcept
+{
+    return it.HasImageCellRef() ? std::wstring_view{ L" " } : it->Chars();
+}
 void Renderer::_PaintBufferOutputHelper(_In_ IRenderEngine* const pEngine,
                                         TextBufferCellIterator it,
                                         const til::point target)
@@ -1239,7 +1528,7 @@ void Renderer::_PaintBufferOutputHelper(_In_ IRenderEngine* const pEngine,
         // Retrieve the first pattern id
         auto patternIds = _pData->GetPatternId(target);
         // Determine whether we're using a soft font.
-        auto usingSoftFont = s_IsSoftFontChar(it->Chars(), _firstSoftFontChar, _lastSoftFontChar);
+        auto usingSoftFont = s_IsSoftFontChar(_GetForegroundRenderText(it), _firstSoftFontChar, _lastSoftFontChar);
 
         // And hold the point where we should start drawing.
         auto screenPoint = target;
@@ -1286,14 +1575,15 @@ void Renderer::_PaintBufferOutputHelper(_In_ IRenderEngine* const pEngine,
             {
                 til::point thisPoint{ screenPoint.x + cols, screenPoint.y };
                 const auto thisPointPatterns = _pData->GetPatternId(thisPoint);
-                const auto thisUsingSoftFont = s_IsSoftFontChar(it->Chars(), _firstSoftFontChar, _lastSoftFontChar);
+                const auto renderText = _GetForegroundRenderText(it);
+                const auto thisUsingSoftFont = s_IsSoftFontChar(renderText, _firstSoftFontChar, _lastSoftFontChar);
                 const auto changedPatternOrFont = patternIds != thisPointPatterns || usingSoftFont != thisUsingSoftFont;
                 if (color != it->TextAttr() || changedPatternOrFont)
                 {
                     auto newAttr{ it->TextAttr() };
                     // foreground doesn't matter for runs of spaces (!)
                     // if we trick it . . . we call Paint far fewer times for cmatrix
-                    if (!_IsAllSpaces(it->Chars()) || !newAttr.HasIdenticalVisualRepresentationForBlankSpace(color, globalInvert) || changedPatternOrFont)
+                    if (!_IsAllSpaces(renderText) || !newAttr.HasIdenticalVisualRepresentationForBlankSpace(color, globalInvert) || changedPatternOrFont)
                     {
                         color = newAttr;
                         patternIds = thisPointPatterns;
@@ -1324,7 +1614,7 @@ void Renderer::_PaintBufferOutputHelper(_In_ IRenderEngine* const pEngine,
                 }
 
                 // Advance the cluster and column counts.
-                _clusterBuffer.emplace_back(it->Chars(), columnCount);
+                _clusterBuffer.emplace_back(renderText, columnCount);
                 it += std::max(it->Columns(), 1); // prevent infinite loop for no visible columns
                 cols += columnCount;
 

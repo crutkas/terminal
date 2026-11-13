@@ -6,7 +6,7 @@
 #include "SearchBoxControl.g.cpp"
 
 using namespace winrt;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Windows::UI::Core;
 
 namespace winrt::Microsoft::Terminal::Control::implementation
@@ -46,7 +46,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         if (rect != _contentClipRect)
         {
             _contentClipRect = rect;
-            PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"ContentClipRect" });
+            PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"ContentClipRect" });
         }
     }
 
@@ -60,7 +60,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         if (y != _openAnimationStartPoint)
         {
             _openAnimationStartPoint = y;
-            PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"OpenAnimationStartPoint" });
+            PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"OpenAnimationStartPoint" });
         }
     }
 
@@ -258,7 +258,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 return;
             }
 
-            const auto state = CoreWindow::GetForCurrentThread().GetKeyState(winrt::Windows::System::VirtualKey::Shift);
+            const auto state = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(winrt::Windows::System::VirtualKey::Shift);
             if (WI_IsFlagSet(state, CoreVirtualKeyStates::Down))
             {
                 Search.raise(Text(), !GoForward(), CaseSensitive(), RegularExpression());
@@ -417,7 +417,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - e: event data
     // Return Value:
     // - <none>
-    void SearchBoxControl::TextBoxTextChanged(winrt::Windows::Foundation::IInspectable const& /*sender*/, winrt::Windows::UI::Xaml::RoutedEventArgs const& /*e*/)
+    void SearchBoxControl::TextBoxTextChanged(winrt::Windows::Foundation::IInspectable const& /*sender*/, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& /*e*/)
     {
         SearchChanged.raise(Text(), GoForward(), CaseSensitive(), RegularExpression());
     }
@@ -429,12 +429,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - e: not used
     // Return Value:
     // - <none>
-    void SearchBoxControl::CaseSensitivityButtonClicked(winrt::Windows::Foundation::IInspectable const& /*sender*/, winrt::Windows::UI::Xaml::RoutedEventArgs const& /*e*/)
+    void SearchBoxControl::CaseSensitivityButtonClicked(winrt::Windows::Foundation::IInspectable const& /*sender*/, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& /*e*/)
     {
         SearchChanged.raise(Text(), GoForward(), CaseSensitive(), RegularExpression());
     }
 
-    void SearchBoxControl::RegexButtonClicked(winrt::Windows::Foundation::IInspectable const& /*sender*/, winrt::Windows::UI::Xaml::RoutedEventArgs const& /*e*/)
+    void SearchBoxControl::RegexButtonClicked(winrt::Windows::Foundation::IInspectable const& /*sender*/, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& /*e*/)
     {
         SearchChanged.raise(Text(), GoForward(), CaseSensitive(), RegularExpression());
     }
@@ -442,7 +442,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // Method Description:
     // - Handler for searchbox pointer-pressed.
     // - Marks pointer events as handled so they don't bubble up to the terminal.
-    void SearchBoxControl::SearchBoxPointerPressedHandler(winrt::Windows::Foundation::IInspectable const& /*sender*/, winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e)
+    void SearchBoxControl::SearchBoxPointerPressedHandler(winrt::Windows::Foundation::IInspectable const& /*sender*/, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e)
     {
         e.Handled(true);
     }
@@ -450,7 +450,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // Method Description:
     // - Handler for searchbox pointer-released.
     // - Marks pointer events as handled so they don't bubble up to the terminal.
-    void SearchBoxControl::SearchBoxPointerReleasedHandler(winrt::Windows::Foundation::IInspectable const& /*sender*/, winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e)
+    void SearchBoxControl::SearchBoxPointerReleasedHandler(winrt::Windows::Foundation::IInspectable const& /*sender*/, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e)
     {
         e.Handled(true);
     }
@@ -519,7 +519,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - the size in pixels
     double SearchBoxControl::_TextWidth(winrt::hstring text, double fontSize)
     {
-        winrt::Windows::UI::Xaml::Controls::TextBlock t;
+        winrt::Microsoft::UI::Xaml::Controls::TextBlock t;
         t.FontSize(fontSize);
         t.Text(text);
         t.Measure({ FLT_MAX, FLT_MAX });

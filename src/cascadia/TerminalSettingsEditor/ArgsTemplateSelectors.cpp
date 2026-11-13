@@ -16,22 +16,22 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // - item - an instance of filtered command to render
     // Return Value:
     // - data template to use for rendering
-    Windows::UI::Xaml::DataTemplate ArgsTemplateSelectors::SelectTemplateCore(const winrt::Windows::Foundation::IInspectable& item, const winrt::Windows::UI::Xaml::DependencyObject& /*container*/)
+    Microsoft::UI::Xaml::DataTemplate ArgsTemplateSelectors::SelectTemplateCore(const winrt::Windows::Foundation::IInspectable& item, const winrt::Microsoft::UI::Xaml::DependencyObject& /*container*/)
     {
         static constexpr std::pair<
             std::wstring_view,
-            til::property<Windows::UI::Xaml::DataTemplate> ArgsTemplateSelectors::*>
+            til::property<Microsoft::UI::Xaml::DataTemplate> ArgsTemplateSelectors::*>
             lut[] = {
                 { L"int32_t", &ArgsTemplateSelectors::Int32Template },
                 { L"uint32_t", &ArgsTemplateSelectors::UInt32Template },
                 { L"bool", &ArgsTemplateSelectors::BoolTemplate },
-                { L"Windows::Foundation::IReference<bool>", &ArgsTemplateSelectors::BoolOptionalTemplate },
-                { L"Windows::Foundation::IReference<int32_t>", &ArgsTemplateSelectors::Int32OptionalTemplate },
-                { L"Windows::Foundation::IReference<uint32_t>", &ArgsTemplateSelectors::UInt32OptionalTemplate },
+                { L"winrt::Windows::Foundation::IReference<bool>", &ArgsTemplateSelectors::BoolOptionalTemplate },
+                { L"winrt::Windows::Foundation::IReference<int32_t>", &ArgsTemplateSelectors::Int32OptionalTemplate },
+                { L"winrt::Windows::Foundation::IReference<uint32_t>", &ArgsTemplateSelectors::UInt32OptionalTemplate },
                 { L"SuggestionsSource", &ArgsTemplateSelectors::FlagTemplate },
-                { L"Windows::Foundation::IReference<Control::CopyFormat>", &ArgsTemplateSelectors::FlagTemplate },
-                { L"Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>", &ArgsTemplateSelectors::TerminalCoreColorOptionalTemplate },
-                { L"Windows::Foundation::IReference<Windows::UI::Color>", &ArgsTemplateSelectors::WindowsUIColorOptionalTemplate },
+                { L"winrt::Windows::Foundation::IReference<Control::CopyFormat>", &ArgsTemplateSelectors::FlagTemplate },
+                { L"winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>", &ArgsTemplateSelectors::TerminalCoreColorOptionalTemplate },
+                { L"winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>", &ArgsTemplateSelectors::WindowsUIColorOptionalTemplate },
                 { L"Model::ResizeDirection", &ArgsTemplateSelectors::EnumTemplate },
                 { L"Model::FocusDirection", &ArgsTemplateSelectors::EnumTemplate },
                 { L"SettingsTarget", &ArgsTemplateSelectors::EnumTemplate },
@@ -43,7 +43,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 { L"Model::MonitorBehavior", &ArgsTemplateSelectors::EnumTemplate },
                 { L"winrt::Microsoft::Terminal::Control::ClearBufferType", &ArgsTemplateSelectors::EnumTemplate },
                 { L"SelectOutputDirection", &ArgsTemplateSelectors::EnumTemplate },
-                { L"Windows::Foundation::IReference<TabSwitcherMode>", &ArgsTemplateSelectors::EnumTemplate },
+                { L"winrt::Windows::Foundation::IReference<TabSwitcherMode>", &ArgsTemplateSelectors::EnumTemplate },
                 { L"Model::SplitDirection", &ArgsTemplateSelectors::EnumTemplate },
                 { L"SplitType", &ArgsTemplateSelectors::EnumTemplate },
             };

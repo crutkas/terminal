@@ -11,24 +11,24 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         ArgsTemplateSelectors() = default;
 
-        Windows::UI::Xaml::DataTemplate SelectTemplateCore(const winrt::Windows::Foundation::IInspectable&, const winrt::Windows::UI::Xaml::DependencyObject& = nullptr);
+        Microsoft::UI::Xaml::DataTemplate SelectTemplateCore(const winrt::Windows::Foundation::IInspectable&, const winrt::Microsoft::UI::Xaml::DependencyObject& = nullptr);
 
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> Int32Template;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> Int32OptionalTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> UInt32Template;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> UInt32OptionalTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> FloatTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> SplitSizeTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> StringTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> ColorSchemeTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> FilePickerTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> FolderPickerTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> BoolTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> BoolOptionalTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> EnumTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> FlagTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> TerminalCoreColorOptionalTemplate;
-        til::property<winrt::Windows::UI::Xaml::DataTemplate> WindowsUIColorOptionalTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> Int32Template;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> Int32OptionalTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> UInt32Template;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> UInt32OptionalTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> FloatTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> SplitSizeTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> StringTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> ColorSchemeTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> FilePickerTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> FolderPickerTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> BoolTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> BoolOptionalTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> EnumTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> FlagTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> TerminalCoreColorOptionalTemplate;
+        til::property<winrt::Microsoft::UI::Xaml::DataTemplate> WindowsUIColorOptionalTemplate;
     };
 }
 

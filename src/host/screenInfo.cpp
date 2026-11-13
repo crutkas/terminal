@@ -21,11 +21,11 @@ using namespace Microsoft::Console::VirtualTerminal;
 SCREEN_INFORMATION::SCREEN_INFORMATION(
     _In_ IWindowMetrics* pMetrics,
     const TextAttribute popupAttributes,
-    const FontInfo fontInfo) :
+    FontInfoDesired fontInfoDesired,
+    FontInfo fontInfo) :
     _pConsoleWindowMetrics{ pMetrics },
     _PopupAttributes{ popupAttributes },
-    _currentFont{ fontInfo },
-    _desiredFont{ fontInfo }
+    _currentFont{ std::move(fontInfo) }
 {
     // Check if VT mode should be enabled by default. This can be true if
     // VirtualTerminalLevel is set to !=0 in the registry, or when conhost
@@ -35,7 +35,7 @@ SCREEN_INFORMATION::SCREEN_INFORMATION(
     {
         OutputMode |= ENABLE_VIRTUAL_TERMINAL_PROCESSING;
     }
-    _desiredFont.SetEnableBuiltinGlyphs(gci.GetEnableBuiltinGlyphs());
+    _setDesiredFont(std::move(fontInfoDesired));
 }
 
 // Routine Description:
@@ -59,7 +59,8 @@ SCREEN_INFORMATION::~SCREEN_INFORMATION()
 // - dwScreenBufferSize - the initial size of the screen buffer (in rows/columns).
 // Return Value:
 [[nodiscard]] NTSTATUS SCREEN_INFORMATION::CreateInstance(_In_ til::size coordWindowSize,
-                                                          const FontInfo fontInfo,
+                                                          FontInfoDesired fontInfoDesired,
+                                                          FontInfo fontInfo,
                                                           _In_ til::size coordScreenBufferSize,
                                                           const TextAttribute defaultAttributes,
                                                           const TextAttribute popupAttributes,
@@ -76,7 +77,7 @@ SCREEN_INFORMATION::~SCREEN_INFORMATION()
         // It is possible for pNotifier to be null and that's OK.
         // For instance, the PTY doesn't need to send events. Just pass it along
         // and be sure that `SCREEN_INFORMATION` bypasses all event work if it's not there.
-        const auto pScreen = new SCREEN_INFORMATION(pMetrics, popupAttributes, fontInfo);
+        const auto pScreen = new SCREEN_INFORMATION(pMetrics, popupAttributes, std::move(fontInfoDesired), std::move(fontInfo));
 
         // Set up viewport
         pScreen->_viewport = Viewport::FromDimensions({ 0, 0 },
@@ -465,7 +466,7 @@ til::size SCREEN_INFORMATION::GetScrollBarSizesInCharacters() const
 
 void SCREEN_INFORMATION::GetRequiredConsoleSizeInPixels(_Out_ til::size* const pRequiredSize) const
 {
-    const auto coordFontSize = GetCurrentFont().GetSize();
+    const auto coordFontSize = GetCurrentFont().GetCellSizeInPhysicalPx();
 
     // TODO: Assert valid size boundaries
     pRequiredSize->width = GetViewport().Width() * coordFontSize.width;
@@ -480,7 +481,7 @@ til::size SCREEN_INFORMATION::GetScreenFontSize() const
     til::size coordRet = { 1, 1 };
     if (ServiceLocator::LocateGlobals().pRender != nullptr)
     {
-        coordRet = GetCurrentFont().GetSize();
+        coordRet = GetCurrentFont().GetCellSizeInPhysicalPx();
     }
 
     // For sanity's sake, make sure not to leak 0 out as a possible value. These values are used in division operations.
@@ -525,14 +526,32 @@ void SCREEN_INFORMATION::RefreshFontWithRenderer()
     }
 }
 
-void SCREEN_INFORMATION::UpdateFont(const FontInfo* const pfiNewFont)
+void SCREEN_INFORMATION::_setDesiredFont(FontInfoDesired newFont)
 {
-    auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+    auto& globals = ServiceLocator::LocateGlobals();
+    auto& gci = globals.getConsoleInformation();
 
-    FontInfoDesired fiDesiredFont(*pfiNewFont);
-    fiDesiredFont.SetEnableBuiltinGlyphs(gci.GetEnableBuiltinGlyphs());
+    newFont.SetEnableBuiltinGlyphs(gci.GetEnableBuiltinGlyphs());
 
-    GetDesiredFont() = fiDesiredFont;
+    if (newFont.GetFaceName() == DEFAULT_TT_FONT_FACENAME)
+    {
+        // GH#3123: Propagate font length changes up through Settings and propsheet
+        wchar_t faceName[LF_FACESIZE];
+        if (SUCCEEDED(TrueTypeFontList::s_SearchByCodePage(newFont.GetCodePage(), faceName, ARRAYSIZE(faceName))))
+        {
+            newFont.SetFaceName(faceName);
+            // If we're assigning a default true type font name, make sure the family is also set to TrueType
+            // to help GDI select the appropriate font when we actually create it.
+            newFont.SetFamily(TMPF_TRUETYPE);
+        }
+    }
+
+    _desiredFont = std::move(newFont);
+}
+
+void SCREEN_INFORMATION::UpdateFont(FontInfoDesired newFont)
+{
+    _setDesiredFont(std::move(newFont));
 
     RefreshFontWithRenderer();
 
@@ -551,7 +570,7 @@ void SCREEN_INFORMATION::UpdateFont(const FontInfo* const pfiNewFont)
     // If we're an alt buffer, also update our main buffer.
     if (_psiMainBuffer)
     {
-        _psiMainBuffer->UpdateFont(pfiNewFont);
+        _psiMainBuffer->UpdateFont(_desiredFont);
     }
 }
 
@@ -584,13 +603,23 @@ SCREEN_INFORMATION::ScrollBarState SCREEN_INFORMATION::FetchScrollBarState()
     // Fire off an event to let accessibility apps know the layout has changed.
     ServiceLocator::LocateGlobals().accessibilityNotifier.Layout();
 
-    const auto buffer = GetBufferSize();
+    // The scrollbar state always tracks the main buffer, even when an
+    // alt buffer is active. This ensures that switching the alt buffer
+    // on/off doesn't shift the window or its contents around.
+    //
+    // Since we don't handle the deferred main buffer resize (`_fAltWindowChanged`)
+    // this results in some odd behavior when resizing a horizontally scrolling window.
+    // This can be fixed by running the _AdjustScreenBuffer arithmetic here.
+    // However, this complicates the design for a feature that is rarely used nowadays.
+    const auto& mainBuffer = GetMainBuffer();
+    const auto buffer = mainBuffer.GetBufferSize();
     const auto isAltBuffer = _IsAltBuffer();
-    const auto maxSizeVer = gci.IsTerminalScrolling() ? _virtualBottom : buffer.BottomInclusive();
+    const auto maxSizeVer = gci.IsTerminalScrolling() ? mainBuffer._virtualBottom : buffer.BottomInclusive();
     const auto maxSizeHor = buffer.RightInclusive();
+    const auto viewport = mainBuffer._viewport.ToExclusive();
     return ScrollBarState{
         .maxSize = { maxSizeHor, maxSizeVer },
-        .viewport = _viewport.ToExclusive(),
+        .viewport = viewport,
         .isAltBuffer = isAltBuffer,
     };
 }
@@ -702,8 +731,7 @@ void SCREEN_INFORMATION::SetViewportSize(const til::size* const pcoordSize)
     else
     {
         // Otherwise, just store the new position and go on.
-        _viewport = Viewport::FromInclusive(NewWindow);
-        Tracing::s_TraceWindowViewport(_viewport);
+        _CommitViewport(Viewport::FromInclusive(NewWindow));
     }
 
     // Update our internal virtual bottom tracker if requested. This helps keep
@@ -718,6 +746,51 @@ void SCREEN_INFORMATION::SetViewportSize(const til::size* const pcoordSize)
     }
 
     return STATUS_SUCCESS;
+}
+
+SCREEN_INFORMATION::ViewportState SCREEN_INFORMATION::CaptureViewportState() const noexcept
+{
+    return {
+        .viewport = _viewport,
+        .virtualBottom = _virtualBottom,
+    };
+}
+
+void SCREEN_INFORMATION::SetViewportOriginInternal(til::point position) noexcept
+{
+    if (!_speculativeViewportState)
+    {
+        _speculativeViewportState = CaptureViewportState();
+    }
+    const auto viewSize = _viewport.Dimensions();
+    const auto bufferSize = GetBufferSize().Dimensions();
+    position.x = std::clamp(position.x, 0, bufferSize.width - viewSize.width);
+    position.y = std::clamp(position.y, 0, bufferSize.height - viewSize.height);
+    _viewport = Viewport::FromDimensions(position, viewSize);
+    if (_virtualBottom < _viewport.BottomInclusive())
+    {
+        _virtualBottom = _viewport.BottomInclusive();
+    }
+}
+
+bool SCREEN_INFORMATION::HasSpeculativeViewportOrigin() const noexcept
+{
+    return _speculativeViewportState.has_value();
+}
+
+void SCREEN_INFORMATION::RestoreViewportOriginInternal() noexcept
+{
+    if (_speculativeViewportState)
+    {
+        _viewport = _speculativeViewportState->viewport;
+        _virtualBottom = _speculativeViewportState->virtualBottom;
+        _speculativeViewportState.reset();
+    }
+}
+
+void SCREEN_INFORMATION::PrepareViewportNotificationReplay() noexcept
+{
+    RestoreViewportOriginInternal();
 }
 
 bool SCREEN_INFORMATION::SendNotifyBeep() const
@@ -890,17 +963,8 @@ void SCREEN_INFORMATION::ProcessResizeWindow(const til::rect* const prcClientNew
         }
     }
 
-    auto hr = S_FALSE;
-
-    // Only attempt to modify the buffer if something changed. Expensive operation.
-    if (coordBufferSizeOld != coordBufferSizeNew)
-    {
-        LOG_IF_FAILED(ResizeScreenBuffer(coordBufferSizeNew, FALSE));
-        // Return S_OK, to indicate we succeeded and actually did something.
-        hr = S_OK;
-    }
-
-    return hr;
+    RETURN_IF_NTSTATUS_FAILED(ResizeScreenBuffer(coordBufferSizeNew, FALSE));
+    return S_OK;
 }
 
 // Routine Description:
@@ -1115,8 +1179,7 @@ void SCREEN_INFORMATION::_InternalSetViewportSize(const til::size* const pcoordS
         _virtualBottom = srNewViewport.bottom;
     }
 
-    _viewport = newViewport;
-    Tracing::s_TraceWindowViewport(_viewport);
+    _CommitViewport(newViewport);
 
     auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
     if (gci.HasPendingCookedRead())
@@ -1155,27 +1218,26 @@ void SCREEN_INFORMATION::_AdjustViewportSize(const til::rect* const prcClientNew
     const auto fResizeFromTop = prcClientNew->top != prcClientOld->top &&
                                 prcClientNew->bottom == prcClientOld->bottom;
 
-    const auto oldViewport = Viewport(_viewport);
-
     _InternalSetViewportSize(pcoordSize, fResizeFromTop, fResizeFromLeft);
+}
 
-    // MSFT 13194969, related to 12092729.
-    // If we're in virtual terminal mode, and the viewport dimensions change,
-    //      send a WindowBufferSizeEvent. If the client wants VT mode, then they
-    //      probably want the viewport resizes, not just the screen buffer
-    //      resizes. This does change the behavior of the API for v2 callers,
-    //      but only callers who've requested VT mode. In 12092729, we enabled
-    //      sending notifications from window resizes in cases where the buffer
-    //      didn't resize, so this applies the same expansion to resizes using
-    //      the window, not the API.
-    if (IsInVirtualTerminalInputMode())
+void SCREEN_INFORMATION::_CommitViewport(const Viewport& viewport)
+{
+    // VT TUI applications typically use SIGWINCH on UNIX and Windows has no equivalent
+    // for that. So, we just raise WINDOW_BUFFER_SIZE_EVENT as the closest alternative.
+    // With ASB or in ConPTY, viewport will match buffer size, and in that case we rely
+    // on InputBuffer to deduplicate events for us.
+    //
+    // Technically, this is a hack, and it resulted in regressions. Example: GH#281.
+    // But this was changed so long ago, that it's difficult to improve now.
+    // A more ideal solution may have been the introduction of a "VIEWPORT_EVENT".
+    if (IsActiveScreenBuffer() && IsInVirtualTerminalInputMode() && viewport.Dimensions() != _viewport.Dimensions())
     {
-        if ((_viewport.Width() != oldViewport.Width()) ||
-            (_viewport.Height() != oldViewport.Height()))
-        {
-            ScreenBufferSizeChange(GetBufferSize().Dimensions());
-        }
+        ScreenBufferSizeChange(GetBufferSize().Dimensions());
     }
+
+    _viewport = viewport;
+    Tracing::s_TraceWindowViewport(_viewport);
 }
 
 // Routine Description:
@@ -1285,18 +1347,21 @@ try
     // GH#3848 - We'll initialize the new buffer with the default attributes,
     // but after the resize, we'll want to make sure that the new buffer's current
     // attributes (the ones used for printing new text) match the old buffer's.
+    auto& oldTextBuffer = *_textBuffer;
     auto newTextBuffer = std::make_unique<TextBuffer>(coordNewScreenSize,
                                                       TextAttribute{},
                                                       0, // temporarily set size to 0 so it won't render.
-                                                      _textBuffer->IsActiveBuffer(),
-                                                      _textBuffer->GetRenderer());
+                                                      oldTextBuffer.IsActiveBuffer(),
+                                                      oldTextBuffer.GetRenderer());
+    const auto previousViewport = _viewport;
+    const auto previousVirtualBottom = _virtualBottom;
 
     // Save cursor's relative height versus the viewport
-    const auto sCursorHeightInViewportBefore = _textBuffer->GetCursor().GetPosition().y - _viewport.Top();
+    const auto sCursorHeightInViewportBefore = oldTextBuffer.GetCursor().GetPosition().y - _viewport.Top();
     // Also save the distance to the virtual bottom so it can be restored after the resize
-    const auto cursorDistanceFromBottom = _virtualBottom - _textBuffer->GetCursor().GetPosition().y;
+    const auto cursorDistanceFromBottom = _virtualBottom - oldTextBuffer.GetCursor().GetPosition().y;
 
-    TextBuffer::Reflow(*_textBuffer.get(), *newTextBuffer.get());
+    TextBuffer::Reflow(oldTextBuffer, *newTextBuffer);
 
     // Since the reflow doesn't preserve the virtual bottom, we try and
     // estimate where it ought to be by making it the same distance from
@@ -1317,11 +1382,34 @@ try
     const auto sCursorHeightInViewportAfter = cursorRow - _viewport.Top();
     til::point coordCursorHeightDiff;
     coordCursorHeightDiff.y = sCursorHeightInViewportAfter - sCursorHeightInViewportBefore;
-    LOG_IF_FAILED(SetViewportOrigin(false, coordCursorHeightDiff, false));
+    auto speculativeOrigin = previousViewport.Origin() + coordCursorHeightDiff;
+    auto speculativeViewport = Viewport::FromDimensions(speculativeOrigin, previousViewport.Dimensions());
+    const auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+    if (gci.IsTerminalScrolling() && speculativeViewport.BottomInclusive() > _virtualBottom)
+    {
+        speculativeOrigin.y += _virtualBottom - speculativeViewport.BottomInclusive();
+        speculativeViewport = Viewport::FromDimensions(speculativeOrigin, previousViewport.Dimensions());
+    }
 
-    newTextBuffer->SetCurrentAttributes(_textBuffer->GetCurrentAttributes());
+    newTextBuffer->SetCurrentAttributes(oldTextBuffer.GetCurrentAttributes());
 
+    auto previousTextBuffer = std::move(_textBuffer);
     _textBuffer = std::move(newTextBuffer);
+    _viewport = speculativeViewport;
+    if (_stateMachine)
+    {
+        auto& engine = reinterpret_cast<OutputStateMachineEngine&>(_stateMachine->Engine());
+        if (!static_cast<AdaptDispatch&>(engine.Dispatch()).SynchronizeImagePlacements())
+        {
+            newTextBuffer = std::move(_textBuffer);
+            _textBuffer = std::move(previousTextBuffer);
+            _viewport = previousViewport;
+            _virtualBottom = previousVirtualBottom;
+            return STATUS_UNSUCCESSFUL;
+        }
+    }
+    _viewport = previousViewport;
+    LOG_IF_FAILED(SetViewportOrigin(true, speculativeOrigin, false));
     return STATUS_SUCCESS;
 }
 NT_CATCH_RETURN()
@@ -1799,10 +1887,9 @@ const SCREEN_INFORMATION* SCREEN_INFORMATION::GetAltBuffer() const noexcept
     // Create new screen buffer.
     auto WindowSize = _viewport.Dimensions();
 
-    const auto& existingFont = GetCurrentFont();
-
     auto Status = SCREEN_INFORMATION::CreateInstance(WindowSize,
-                                                     existingFont,
+                                                     _desiredFont,
+                                                     _currentFont,
                                                      WindowSize,
                                                      initAttributes,
                                                      GetPopupAttributes(),
@@ -1926,11 +2013,6 @@ void SCREEN_INFORMATION::_handleDeferredResize(SCREEN_INFORMATION& siMain)
 
         ::SetActiveScreenBuffer(*psiNewAltBuffer);
 
-        // Kind of a hack until we have proper signal channels: If the client app wants window size events, send one for
-        // the new alt buffer's size (this is so WSL can update the TTY size when the MainSB.viewportWidth <
-        // MainSB.bufferWidth (which can happen with wrap text disabled))
-        ScreenBufferSizeChange(psiNewAltBuffer->GetBufferSize().Dimensions());
-
         // Tell the VT MouseInput handler that we're in the Alt buffer now
         gci.GetActiveInputBuffer()->GetTerminalInput().UseAlternateScreenBuffer();
     }
@@ -1954,9 +2036,6 @@ void SCREEN_INFORMATION::UseMainScreenBuffer()
         ::SetActiveScreenBuffer(*psiMain);
         psiMain->UpdateScrollBars(); // The alt had disabled scrollbars, re-enable them
 
-        // send a _coordScreenBufferSizeChangeEvent for the new Sb viewport
-        ScreenBufferSizeChange(psiMain->GetBufferSize().Dimensions());
-
         auto psiAlt = psiMain->_psiAlternateBuffer;
         psiMain->_psiAlternateBuffer = nullptr;
 
@@ -1975,6 +2054,13 @@ void SCREEN_INFORMATION::UseMainScreenBuffer()
 
         // Tell the VT MouseInput handler that we're in the main buffer now
         gci.GetActiveInputBuffer()->GetTerminalInput().UseMainScreenBuffer();
+
+        // The dispatch caches whether the alt buffer is active; `this` is gone by now.
+        if (psiMain->_stateMachine)
+        {
+            auto& engine = reinterpret_cast<OutputStateMachineEngine&>(psiMain->_stateMachine->Engine());
+            static_cast<AdaptDispatch&>(engine.Dispatch()).NotifyMainBufferRestored();
+        }
     }
 }
 
@@ -2151,14 +2237,12 @@ void SCREEN_INFORMATION::SetViewport(const Viewport& newViewport,
     const auto x = gsl::narrow_cast<SHORT>(std::clamp(viewportRect.left, 0, coordScreenBufferSize.width - cx));
     const auto y = gsl::narrow_cast<SHORT>(std::clamp(viewportRect.top, 0, coordScreenBufferSize.height - cy));
 
-    _viewport = Viewport::FromExclusive({ x, y, x + cx, y + cy });
+    _CommitViewport(Viewport::FromExclusive({ x, y, x + cx, y + cy }));
 
     if (updateBottom)
     {
         UpdateBottom();
     }
-
-    Tracing::s_TraceWindowViewport(_viewport);
 }
 
 // Routine Description:
@@ -2444,4 +2528,38 @@ FontInfoDesired& SCREEN_INFORMATION::GetDesiredFont() noexcept
 const FontInfoDesired& SCREEN_INFORMATION::GetDesiredFont() const noexcept
 {
     return _desiredFont;
+}
+
+til::size SCREEN_INFORMATION::GetLegacyConhostFontCellSize() const noexcept
+{
+    // This was previously quite different (in "GdiEngine", src\renderer\gdi\state.cpp).
+    // It set this size (coordSizeUnscaled) to the requested cell size,
+    // unless it was a raster font, in which case it uses the actual cell size.
+    // It also filled back the cell width if it was missing.
+    //
+    // My assumption is that the author wanted the desired cell size to round-trip
+    // for most fonts (TrueType fonts). I do not know why they didn't just use the
+    // desired font without feedback from the renderer. No round-trip logic needed.
+    // My assumption about the logic for raster fonts is that the author wanted the cell size
+    // to round-trip between calls to SetCurrentConsoleFontEx and GetCurrentConsoleFontEx.
+    //
+    // Well, it's mostly fixed now (aside from the necessary float -> int truncation).
+    // _desiredFont is always the source of truth. No backward feedback.
+    // _currentFont is always the true resulting render size. No size hacks.
+
+    // Try to use the given (desired) cell if we have one.
+    auto size = _desiredFont.GetPixelCellSize();
+
+    if (!size) // when either dimension is zero
+    {
+        // Otherwise, fall back to the renderer size.
+        size = _currentFont.GetCellSizeInDIP().AsInteger_DoNotUse();
+    }
+
+    if (!size)
+    {
+        size = { 8, 12 };
+    }
+
+    return size;
 }

@@ -5,6 +5,7 @@
 
 #include "adaptDispatch.hpp"
 #include "SixelParser.hpp"
+#include "KittyParser.hpp"
 #include "../../inc/unicode.hpp"
 #include "../../renderer/base/renderer.hpp"
 #include "../../types/inc/CodepointWidthDetector.hpp"
@@ -17,6 +18,15 @@ using namespace Microsoft::Console::Render;
 using namespace Microsoft::Console::VirtualTerminal;
 
 static constexpr std::wstring_view whitespace{ L" " };
+
+static ImageCellRef getImageCellRef(const TextBuffer& buffer, const til::point position) noexcept
+{
+    if (const auto metadata = buffer.GetRowByOffset(position.y).GetImageCellRef(position.x))
+    {
+        return *metadata;
+    }
+    return {};
+}
 
 struct XtermResourceColorTableEntry
 {
@@ -46,7 +56,291 @@ AdaptDispatch::AdaptDispatch(ITerminalApi& api, Renderer* renderer, RenderSettin
     _termOutput(),
     _pages{ api, renderer }
 {
+    // Animated images have to keep advancing with nothing arriving in the stream to
+    // drive them. Hand the host a routine to run; it decides when to run it.
+    _api.SetTimedContentHandler([this]() {
+        if (_kittyParser)
+        {
+            _kittyParser->AdvanceAnimations(std::chrono::steady_clock::now());
+        }
+    });
 }
+
+AdaptDispatch::~AdaptDispatch()
+{
+    // _api is a reference, so it outlives us; withdraw before the captured pointer
+    // back to this object goes stale.
+    _api.SetTimedContentHandler(nullptr);
+}
+
+void AdaptDispatch::_SetViewportPosition(const til::point position)
+{
+    if (_imageMutationNotificationsActive)
+    {
+        if (!_speculativeViewportOrigin)
+        {
+            _speculativeViewportOrigin = _api.GetBufferAndViewport().viewport.origin();
+        }
+        _api.SetViewportPositionInternal(position);
+        _pendingImageMutationNotifications.push_back({
+            .kind = ImageMutationNotification::Kind::ViewportPosition,
+            .viewportPosition = position,
+        });
+        return;
+    }
+    _api.SetViewportPosition(position);
+}
+
+void AdaptDispatch::_NotifyBufferRotation(const int delta)
+{
+    if (_imageMutationNotificationsActive)
+    {
+        _pendingImageMutationNotifications.push_back({
+            .kind = ImageMutationNotification::Kind::BufferRotation,
+            .rotation = delta,
+        });
+        return;
+    }
+    _api.NotifyBufferRotation(delta);
+}
+
+void AdaptDispatch::_TriggerNewTextNotification(TextBuffer& buffer, const std::wstring_view text)
+{
+    if (_imageMutationNotificationsActive)
+    {
+        _pendingImageMutationNotifications.push_back({
+            .kind = ImageMutationNotification::Kind::NewText,
+            .textBuffer = &buffer,
+            .text = std::wstring{ text },
+        });
+        return;
+    }
+    buffer.TriggerNewTextNotification(text);
+    if (_testOnNewTextNotification)
+    {
+        _testOnNewTextNotification(text);
+    }
+}
+
+void AdaptDispatch::_FlushImageMutationNotifications() noexcept
+{
+    _imageMutationNotificationsActive = false;
+    try
+    {
+        for (const auto& notification : _pendingImageMutationNotifications)
+        {
+            if (notification.kind == ImageMutationNotification::Kind::ViewportPosition)
+            {
+                _api.SetViewportPosition(notification.viewportPosition);
+            }
+            else
+            {
+                if (notification.kind == ImageMutationNotification::Kind::BufferRotation)
+                {
+                    _api.NotifyBufferRotation(notification.rotation);
+                }
+                else if (notification.textBuffer)
+                {
+                    notification.textBuffer->TriggerNewTextNotification(notification.text);
+                    if (_testOnNewTextNotification)
+                    {
+                        _testOnNewTextNotification(notification.text);
+                    }
+                }
+            }
+        }
+    }
+    catch (const wil::ResultException&)
+    {
+        LOG_HR(E_FAIL);
+    }
+    catch (const std::exception&)
+    {
+        LOG_HR(E_FAIL);
+    }
+    _pendingImageMutationNotifications.clear();
+    _speculativeViewportOrigin.reset();
+}
+
+void AdaptDispatch::_DiscardImageMutationNotifications() noexcept
+{
+    if (_speculativeViewportOrigin)
+    {
+        _api.RestoreViewportPositionInternal(*_speculativeViewportOrigin);
+    }
+    _imageMutationNotificationsActive = false;
+    _pendingImageMutationNotifications.clear();
+    _speculativeViewportOrigin.reset();
+}
+
+class AdaptDispatch::ImageMutationGuard final : public TextBuffer::MutationJournal
+{
+public:
+    // Every print and erase creates a guard, and almost every one is in a session without relative
+    // virtual placements, where it must stay an inlined depth counter. The snapshot work lives in
+    // the cold _activate()/_complete() helpers because functions with try/catch aren't inlined.
+    explicit ImageMutationGuard(AdaptDispatch& dispatch) :
+        _dispatch{ dispatch },
+        _root{ dispatch._imageMutationDepth++ == 0 }
+    {
+        if (_root && dispatch._kittyParser && dispatch._kittyParser->HasRelativeVirtualDescendants()) [[unlikely]]
+        {
+            _activate();
+        }
+    }
+
+    ~ImageMutationGuard() noexcept
+    {
+        --_dispatch._imageMutationDepth;
+        if (_active) [[unlikely]]
+        {
+            _complete();
+        }
+    }
+
+    explicit operator bool() const noexcept
+    {
+        return _ready;
+    }
+
+    void Fail() noexcept
+    {
+        _failed = true;
+    }
+
+    void SaveRow(TextBuffer& buffer, ROW& rowBuffer, const til::CoordType row) override
+    {
+        const auto bufferSnapshot = std::ranges::find_if(_buffers, [&](const auto& entry) {
+            return entry->buffer == &buffer;
+        });
+        if (bufferSnapshot == _buffers.end())
+        {
+            return;
+        }
+        auto& rows = (*bufferSnapshot)->rows;
+        if (std::ranges::none_of(rows, [&](const auto& entry) { return entry.rowBuffer == &rowBuffer; }))
+        {
+            rows.push_back({ &rowBuffer, row, rowBuffer.CreateSnapshot() });
+        }
+    }
+
+private:
+    __declspec(noinline) void _activate()
+    {
+        // std::uncaught_exceptions() costs an FLS lookup per call, so only active guards query it.
+        _active = true;
+        _uncaughtExceptions = std::uncaught_exceptions();
+        try
+        {
+            _dispatch._pendingImageMutationNotifications.clear();
+            _dispatch._speculativeViewportOrigin.reset();
+            _dispatch._imageMutationNotificationsActive = true;
+            _dispatch._pages.ForEachPage([&](const Page page) {
+                auto snapshot = std::make_unique<BufferSnapshot>();
+                snapshot->buffer = &page.Buffer();
+                snapshot->state = page.Buffer().CreateMutationState();
+                _buffers.push_back(std::move(snapshot));
+            });
+            _kittySnapshot = _dispatch._kittyParser->CreateMutationSnapshot();
+            for (const auto& buffer : _buffers)
+            {
+                buffer->buffer->SetMutationJournal(this);
+            }
+        }
+        catch (const std::bad_alloc&)
+        {
+            _ready = false;
+        }
+        catch (const wil::ResultException&)
+        {
+            _ready = false;
+        }
+        catch (const std::exception&)
+        {
+            _ready = false;
+        }
+        if (!_ready)
+        {
+            _detach();
+            _dispatch._DiscardImageMutationNotifications();
+        }
+    }
+
+    __declspec(noinline) void _complete() noexcept
+    {
+        _detach();
+        const auto failed = _failed || std::uncaught_exceptions() > _uncaughtExceptions;
+        auto synchronized = !failed;
+        if (synchronized && _ready && _kittySnapshot)
+        {
+            try
+            {
+                synchronized = _dispatch.SynchronizeImagePlacements();
+            }
+            catch (const wil::ResultException&)
+            {
+                synchronized = false;
+            }
+            catch (const std::exception&)
+            {
+                synchronized = false;
+            }
+        }
+        if (_ready && _kittySnapshot && !synchronized)
+        {
+            _dispatch._kittyParser->RestoreMutationSnapshot(*_kittySnapshot);
+            for (auto& buffer : _buffers)
+            {
+                for (auto& row : buffer->rows)
+                {
+                    row.rowBuffer->RestoreSnapshot(*row.snapshot);
+                }
+                buffer->buffer->RestoreMutationState(std::move(buffer->state));
+            }
+            _dispatch._DiscardImageMutationNotifications();
+            LOG_HR(E_FAIL);
+        }
+        else if (_ready && _kittySnapshot)
+        {
+            _dispatch._FlushImageMutationNotifications();
+        }
+        else
+        {
+            _dispatch._DiscardImageMutationNotifications();
+        }
+    }
+
+    struct BufferSnapshot
+    {
+        struct RowSnapshot
+        {
+            ROW* rowBuffer = nullptr;
+            til::CoordType row = 0;
+            std::shared_ptr<ROW::Snapshot> snapshot;
+        };
+
+        TextBuffer* buffer = nullptr;
+        TextBuffer::MutationState state;
+        std::vector<RowSnapshot> rows;
+    };
+
+    void _detach() noexcept
+    {
+        for (const auto& buffer : _buffers)
+        {
+            buffer->buffer->SetMutationJournal(nullptr);
+        }
+    }
+
+    AdaptDispatch& _dispatch;
+    bool _root = false;
+    bool _active = false;
+    bool _ready = true;
+    bool _failed = false;
+    int _uncaughtExceptions = 0;
+    std::vector<std::unique_ptr<BufferSnapshot>> _buffers;
+    std::shared_ptr<KittyParser::MutationSnapshot> _kittySnapshot;
+};
 
 void AdaptDispatch::UnknownSequence() noexcept
 {
@@ -103,8 +397,23 @@ void AdaptDispatch::_WriteToBuffer(const std::wstring_view string)
     auto& textBuffer = page.Buffer();
     auto& cursor = page.Cursor();
     auto cursorPosition = cursor.GetPosition();
+    ImageMutationGuard mutation{ *this };
+    if (!mutation)
+    {
+        LOG_HR(E_OUTOFMEMORY);
+        return;
+    }
     const auto wrapAtEOL = _api.GetSystemMode(ITerminalApi::Mode::AutoWrap);
     const auto& attributes = page.Attributes();
+    // Kitty Unicode placeholders (cells holding U+10EEEE) overlay a sub-rect of a virtually
+    // placed image. They're rendered per written segment inside the loop below, after each
+    // segment's wrap resolves, so a wrapped or scrolled run lands every cell on its real row.
+    // A write may also begin with nothing but a placeholder's row/column diacritics, when the
+    // split fell before them: they carry no U+10EEEE, but they complete - and so re-resolve -
+    // the cell the previous write placed.
+    const auto hasKittyPlaceholders = _kittyParser &&
+                                      (string.find(KittyParser::PlaceholderCodePointHigh) != std::wstring_view::npos ||
+                                       KittyParser::StartsWithPlaceholderDiacritic(string));
 
     auto [topMargin, bottomMargin] = _GetVerticalMargins(page, true);
     const auto [leftMargin, rightMargin] = _GetHorizontalMargins(page.Width());
@@ -149,6 +458,19 @@ void AdaptDispatch::_WriteToBuffer(const std::wstring_view string)
         }
 
         state.columnBegin = cursorPosition.x;
+        std::optional<ImageCellRef> leadingCellMetadataBeforeWrite;
+        if (hasKittyPlaceholders && KittyParser::StartsWithPlaceholderDiacritic(state.text))
+        {
+            const auto& row = textBuffer.GetRowByOffset(cursorPosition.y);
+            const auto previous = row.NavigateToPrevious(state.columnBegin);
+            if (previous < state.columnBegin)
+            {
+                if (const auto metadata = row.GetImageCellRef(previous))
+                {
+                    leadingCellMetadataBeforeWrite = *metadata;
+                }
+            }
+        }
 
         const auto textPositionBefore = state.text.data();
         if (_modes.test(Mode::InsertReplace))
@@ -159,7 +481,36 @@ void AdaptDispatch::_WriteToBuffer(const std::wstring_view string)
         {
             textBuffer.Replace(cursorPosition.y, attributes, state);
         }
+        if (_testThrowAfterRowMutationCountdown)
+        {
+            if (*_testThrowAfterRowMutationCountdown == 0)
+            {
+                _testThrowAfterRowMutationCountdown.reset();
+                throw std::bad_alloc{};
+            }
+            --*_testThrowAfterRowMutationCountdown;
+        }
         const auto textPositionAfter = state.text.data();
+
+        // Overlay any placeholders in the segment just written, on its real (post-wrap) row
+        // and from its true start column, so wrapping and bottom-of-buffer scrolls place each
+        // cell correctly rather than replaying the whole run from one pre-wrap origin.
+        if (hasKittyPlaceholders && textPositionAfter > textPositionBefore)
+        {
+            const std::wstring_view segment{ textPositionBefore, static_cast<size_t>(textPositionAfter - textPositionBefore) };
+            if (segment.find(KittyParser::PlaceholderCodePointHigh) != std::wstring_view::npos ||
+                KittyParser::StartsWithPlaceholderDiacritic(segment))
+            {
+                if (!_kittyParser->RenderPlaceholders(segment,
+                                                      cursorPosition.y,
+                                                      state.columnBegin,
+                                                      leadingCellMetadataBeforeWrite ? &*leadingCellMetadataBeforeWrite : nullptr))
+                {
+                    mutation.Fail();
+                    return;
+                }
+            }
+        }
 
         // If we're past the end of the line, we need to clamp the cursor
         // back into range, and if wrapping is enabled, set the delayed wrap
@@ -197,7 +548,7 @@ void AdaptDispatch::_WriteToBuffer(const std::wstring_view string)
     // It's important to do this here instead of in TextBuffer, because here you
     // have access to the entire line of text, whereas TextBuffer writes it one
     // character at a time via the OutputCellIterator.
-    textBuffer.TriggerNewTextNotification(string);
+    _TriggerNewTextNotification(textBuffer, string);
 }
 
 // Routine Description:
@@ -548,6 +899,12 @@ TextAttribute AdaptDispatch::_GetEraseAttributes(const Page& page) const noexcep
 // - <none>
 void AdaptDispatch::_ScrollRectVertically(const Page& page, const til::rect& scrollRect, const VTInt delta)
 {
+    ImageMutationGuard mutation{ *this };
+    if (!mutation)
+    {
+        LOG_HR(E_OUTOFMEMORY);
+        return;
+    }
     auto& textBuffer = page.Buffer();
     const auto absoluteDelta = std::min(std::abs(delta), scrollRect.height());
     if (absoluteDelta < scrollRect.height())
@@ -571,17 +928,22 @@ void AdaptDispatch::_ScrollRectVertically(const Page& page, const til::rect& scr
             const auto dstOrigin = til::point{ scrollRect.left, top + actualDelta };
             const auto srcView = Viewport::FromDimensions(srcOrigin, { width, height });
             const auto dstView = Viewport::FromDimensions(dstOrigin, { width, height });
+            const auto sourceImages = textBuffer.GetImages().Snapshot();
             const auto walkDirection = Viewport::DetermineWalkDirection(srcView, dstView);
             auto srcPos = srcView.GetWalkOrigin(walkDirection);
             auto dstPos = dstView.GetWalkOrigin(walkDirection);
             do
             {
                 const auto current = OutputCell(*textBuffer.GetCellDataAt(srcPos));
+                const auto metadata = getImageCellRef(textBuffer, srcPos);
                 textBuffer.WriteLine(OutputCellIterator({ &current, 1 }), dstPos);
+                if (metadata.valid)
+                {
+                    textBuffer.GetMutableRowByOffset(dstPos.y).SetImageCellRef(dstPos.x, metadata);
+                }
                 srcView.WalkInBounds(srcPos, walkDirection);
             } while (dstView.WalkInBounds(dstPos, walkDirection));
-            // Copy any image content in the affected area.
-            ImageSlice::CopyBlock(textBuffer, srcView.ToExclusive(), textBuffer, dstView.ToExclusive());
+            sourceImages.CopyArea(srcView.ToExclusive(), dstOrigin, textBuffer.GetMutableImages());
         }
     }
 
@@ -606,6 +968,12 @@ void AdaptDispatch::_ScrollRectVertically(const Page& page, const til::rect& scr
 // - <none>
 void AdaptDispatch::_ScrollRectHorizontally(const Page& page, const til::rect& scrollRect, const VTInt delta)
 {
+    ImageMutationGuard mutation{ *this };
+    if (!mutation)
+    {
+        LOG_HR(E_OUTOFMEMORY);
+        return;
+    }
     auto& textBuffer = page.Buffer();
     const auto absoluteDelta = std::min(std::abs(delta), scrollRect.width());
     if (absoluteDelta < scrollRect.width())
@@ -618,6 +986,7 @@ void AdaptDispatch::_ScrollRectHorizontally(const Page& page, const til::rect& s
 
         const auto source = Viewport::FromDimensions({ left, top }, { width, height });
         const auto target = Viewport::Offset(source, { actualDelta, 0 });
+        const auto sourceImages = textBuffer.GetImages().Snapshot();
         const auto walkDirection = Viewport::DetermineWalkDirection(source, target);
         auto sourcePos = source.GetWalkOrigin(walkDirection);
         auto targetPos = target.GetWalkOrigin(walkDirection);
@@ -625,15 +994,21 @@ void AdaptDispatch::_ScrollRectHorizontally(const Page& page, const til::rect& s
         // to the target, so a two-cell DBCS character can't accidentally delete
         // itself when moving one cell horizontally.
         auto next = OutputCell(*textBuffer.GetCellDataAt(sourcePos));
+        auto nextMetadata = getImageCellRef(textBuffer, sourcePos);
         do
         {
             const auto current = next;
+            const auto currentMetadata = nextMetadata;
             source.WalkInBounds(sourcePos, walkDirection);
             next = OutputCell(*textBuffer.GetCellDataAt(sourcePos));
+            nextMetadata = getImageCellRef(textBuffer, sourcePos);
             textBuffer.WriteLine(OutputCellIterator({ &current, 1 }), targetPos);
+            if (currentMetadata.valid)
+            {
+                textBuffer.GetMutableRowByOffset(targetPos.y).SetImageCellRef(targetPos.x, currentMetadata);
+            }
         } while (target.WalkInBounds(targetPos, walkDirection));
-        // Copy any image content in the affected area.
-        ImageSlice::CopyBlock(textBuffer, source.ToExclusive(), textBuffer, target.ToExclusive());
+        sourceImages.CopyArea(source.ToExclusive(), { left + actualDelta, top }, textBuffer.GetMutableImages());
     }
 
     // Columns revealed by the scroll are filled with standard erase attributes.
@@ -698,8 +1073,14 @@ void AdaptDispatch::DeleteCharacter(const VTInt count)
 // - fillAttrs - Attributes to be written to the buffer.
 // Return Value:
 // - <none>
-void AdaptDispatch::_FillRect(const Page& page, const til::rect& fillRect, const std::wstring_view& fillChar, const TextAttribute& fillAttrs) const
+void AdaptDispatch::_FillRect(const Page& page, const til::rect& fillRect, const std::wstring_view& fillChar, const TextAttribute& fillAttrs)
 {
+    ImageMutationGuard mutation{ *this };
+    if (!mutation)
+    {
+        LOG_HR(E_OUTOFMEMORY);
+        return;
+    }
     page.Buffer().FillRect(fillRect, fillChar, fillAttrs);
 }
 
@@ -818,6 +1199,47 @@ void AdaptDispatch::EraseInLine(const DispatchTypes::EraseType eraseType)
 }
 
 // Routine Description:
+// - Collects the unprotected cells of an area as contiguous per-row spans.
+// - Selective erases are almost always a handful of long runs interrupted by a few protected
+//   fields, so emitting one rect per cell hands the image collection and the renderer hundreds
+//   of single-cell requests where a few spans say the same thing. A span never crosses a row,
+//   because a protected cell in one row must not erase the cell below it.
+// Arguments:
+// - page - Target page to be inspected.
+// - eraseRect - Area of the page that will be affected.
+// Return Value:
+// - the unprotected spans, in row order, left to right
+std::vector<til::rect> AdaptDispatch::_UnprotectedSpans(const Page& page, const til::rect& eraseRect)
+{
+    std::vector<til::rect> spans;
+    for (auto row = eraseRect.top; row < eraseRect.bottom; row++)
+    {
+        const auto& rowBuffer = page.Buffer().GetRowByOffset(row);
+        auto spanBegin = eraseRect.left;
+        auto inSpan = false;
+        for (auto col = eraseRect.left; col < eraseRect.right; col++)
+        {
+            const auto unprotected = !rowBuffer.GetAttrByColumn(col).IsProtected();
+            if (unprotected && !inSpan)
+            {
+                spanBegin = col;
+                inSpan = true;
+            }
+            else if (!unprotected && inSpan)
+            {
+                spans.emplace_back(spanBegin, row, col, row + 1);
+                inSpan = false;
+            }
+        }
+        if (inSpan)
+        {
+            spans.emplace_back(spanBegin, row, eraseRect.right, row + 1);
+        }
+    }
+    return spans;
+}
+
+// Routine Description:
 // - Selectively erases unprotected cells in an area of the buffer.
 // Arguments:
 // - page - Target page to be erased.
@@ -826,23 +1248,24 @@ void AdaptDispatch::EraseInLine(const DispatchTypes::EraseType eraseType)
 // - <none>
 void AdaptDispatch::_SelectiveEraseRect(const Page& page, const til::rect& eraseRect)
 {
+    ImageMutationGuard mutation{ *this };
+    if (!mutation)
+    {
+        LOG_HR(E_OUTOFMEMORY);
+        return;
+    }
     if (eraseRect)
     {
-        for (auto row = eraseRect.top; row < eraseRect.bottom; row++)
+        const auto areas = _UnprotectedSpans(page, eraseRect);
+        page.Buffer().GetMutableImages().EraseAreas(areas);
+        for (const auto area : areas)
         {
-            auto& rowBuffer = page.Buffer().GetMutableRowByOffset(row);
-            for (auto col = eraseRect.left; col < eraseRect.right; col++)
+            auto& rowBuffer = page.Buffer().GetMutableRowByOffset(area.top);
+            for (auto col = area.left; col < area.right; col++)
             {
-                // Only unprotected cells are affected.
-                if (!rowBuffer.GetAttrByColumn(col).IsProtected())
-                {
-                    // The text is cleared but the attributes are left as is.
-                    rowBuffer.ClearCell(col);
-                    // Any image content also needs to be erased.
-                    ImageSlice::EraseCells(rowBuffer, col, col + 1);
-                    page.Buffer().TriggerRedraw(Viewport::FromDimensions({ col, row }, { 1, 1 }));
-                }
+                rowBuffer.ClearCell(col);
             }
+            page.Buffer().TriggerRedraw(Viewport::FromExclusive(area));
         }
     }
 }
@@ -1155,6 +1578,12 @@ void AdaptDispatch::CopyRectangularArea(const VTInt top, const VTInt left, const
     const auto dstBottom = dstTop + srcRect.height() - 1;
     const auto dstRight = dstLeft + srcRect.width() - 1;
     const auto dstRect = _CalculateRectArea(dst, dstTop, dstLeft, dstBottom, dstRight);
+    ImageMutationGuard mutation{ *this };
+    if (!mutation)
+    {
+        LOG_HR(E_OUTOFMEMORY);
+        return;
+    }
 
     if (dstRect && (dstRect.origin() != srcRect.origin() || src.Number() != dst.Number()))
     {
@@ -1162,6 +1591,7 @@ void AdaptDispatch::CopyRectangularArea(const VTInt top, const VTInt left, const
         // it needs to be clipped, so we only care about the destination size.
         const auto srcView = Viewport::FromDimensions(srcRect.origin(), dstRect.size());
         const auto dstView = Viewport::FromDimensions(dstRect.origin(), dstRect.size());
+        const auto sourceImages = src.Buffer().GetImages().Snapshot();
         const auto walkDirection = Viewport::DetermineWalkDirection(srcView, dstView);
         auto srcPos = srcView.GetWalkOrigin(walkDirection);
         auto dstPos = dstView.GetWalkOrigin(walkDirection);
@@ -1169,21 +1599,27 @@ void AdaptDispatch::CopyRectangularArea(const VTInt top, const VTInt left, const
         // to the target, so a two-cell DBCS character can't accidentally delete
         // itself when moving one cell horizontally.
         auto next = OutputCell(*src.Buffer().GetCellDataAt(srcPos));
+        auto nextMetadata = getImageCellRef(src.Buffer(), srcPos);
         do
         {
             const auto current = next;
+            const auto currentMetadata = nextMetadata;
             const auto currentSrcPos = srcPos;
             srcView.WalkInBounds(srcPos, walkDirection);
             next = OutputCell(*src.Buffer().GetCellDataAt(srcPos));
+            nextMetadata = getImageCellRef(src.Buffer(), srcPos);
             // If the source position is offscreen (which can occur on double
             // width lines), then we shouldn't copy anything to the destination.
             if (currentSrcPos.x < src.Buffer().GetLineWidth(currentSrcPos.y))
             {
                 dst.Buffer().WriteLine(OutputCellIterator({ &current, 1 }), dstPos);
+                if (currentMetadata.valid)
+                {
+                    dst.Buffer().GetMutableRowByOffset(dstPos.y).SetImageCellRef(dstPos.x, currentMetadata);
+                }
             }
         } while (dstView.WalkInBounds(dstPos, walkDirection));
-        // Copy any image content in the affected area.
-        ImageSlice::CopyBlock(src.Buffer(), srcView.ToExclusive(), dst.Buffer(), dstView.ToExclusive());
+        sourceImages.CopyArea(srcView.ToExclusive(), dstRect.origin(), dst.Buffer().GetMutableImages());
     }
 }
 
@@ -1422,9 +1858,23 @@ void AdaptDispatch::DeviceStatusReport(const DispatchTypes::StatusType statusTyp
     case DispatchTypes::StatusType::MultipleSessionStatus:
         _DeviceStatusReport(MultipleSessionsNotSupported);
         break;
+    case DispatchTypes::StatusType::ColorSchemeReport:
+        _ReturnCsiResponse(_IsDarkColorScheme() ? L"?997;1n" : L"?997;2n");
+        break;
     default:
         break;
     }
+}
+
+// Routine Description:
+// - Determines whether the current color scheme is dark, based on the
+//   perceived luminance of the effective default background color.
+bool AdaptDispatch::_IsDarkColorScheme() const noexcept
+{
+    const auto reversed = _renderSettings.GetRenderMode(RenderSettings::Mode::ScreenReversed);
+    const auto bg = _renderSettings.GetColorAlias(reversed ? ColorAlias::DefaultForeground : ColorAlias::DefaultBackground);
+    const auto luma = 0.2126f * GetRValue(bg) + 0.7152f * GetGValue(bg) + 0.0722f * GetBValue(bg);
+    return luma < 128.0f;
 }
 
 // Routine Description:
@@ -1481,6 +1931,15 @@ void AdaptDispatch::SecondaryDeviceAttributes()
 void AdaptDispatch::TertiaryDeviceAttributes()
 {
     _ReturnDcsResponse(L"!|00000000");
+}
+
+// Routine Description:
+// - XTVERSION - Reports the terminal name and version.
+// Arguments:
+// - <none>
+void AdaptDispatch::RequestTerminalNameVersion()
+{
+    _ReturnDcsResponse(fmt::format(FMT_COMPILE(L">|{}"), _api.GetHostIdentity()));
 }
 
 // Routine Description:
@@ -1662,6 +2121,17 @@ void AdaptDispatch::PrecedingPage(const VTInt pageCount)
 }
 
 // Routine Description:
+// - Lets the host tell us its font changed. Anything the dispatch has laid out in
+//   pixels was measured against the old cell size and has to be measured again.
+void AdaptDispatch::NotifyFontChanged()
+{
+    if (_kittyParser)
+    {
+        _kittyParser->RefreshImageSurfaces();
+    }
+}
+
+// Routine Description:
 // - PPA - Moves the active position to the specified page number, without
 //   altering the cursor coordinates.
 // Arguments:
@@ -1669,6 +2139,10 @@ void AdaptDispatch::PrecedingPage(const VTInt pageCount)
 void AdaptDispatch::PagePositionAbsolute(const VTInt page)
 {
     _pages.MoveTo(page, _modes.test(Mode::PageCursorCoupling));
+    if (_kittyParser)
+    {
+        _kittyParser->RefreshImageSurfaces();
+    }
 }
 
 // Routine Description:
@@ -1679,6 +2153,10 @@ void AdaptDispatch::PagePositionAbsolute(const VTInt page)
 void AdaptDispatch::PagePositionRelative(const VTInt pageCount)
 {
     _pages.MoveRelative(pageCount, _modes.test(Mode::PageCursorCoupling));
+    if (_kittyParser)
+    {
+        _kittyParser->RefreshImageSurfaces();
+    }
 }
 
 // Routine Description:
@@ -1689,6 +2167,10 @@ void AdaptDispatch::PagePositionRelative(const VTInt pageCount)
 void AdaptDispatch::PagePositionBack(const VTInt pageCount)
 {
     _pages.MoveRelative(-pageCount, _modes.test(Mode::PageCursorCoupling));
+    if (_kittyParser)
+    {
+        _kittyParser->RefreshImageSurfaces();
+    }
 }
 
 // Routine Description:
@@ -1738,21 +2220,69 @@ void AdaptDispatch::_SetColumnMode(const bool enable)
 // - enable - true selects the alternate buffer, false returns to the main buffer.
 // Return Value:
 // - <none>
-void AdaptDispatch::_SetAlternateScreenBufferMode(const bool enable)
+void AdaptDispatch::_SetAlternateScreenBufferMode(const bool enable, const bool saveCursor)
 {
+    // Re-entering the active buffer is a no-op: it must not re-save the cursor
+    // or reset image state (this also covers the legacy ?47 and ?1047 modes).
+    if (enable == _usingAltBuffer)
+    {
+        return;
+    }
+
     if (enable)
     {
-        CursorSaveState();
+        if (saveCursor)
+        {
+            CursorSaveState();
+        }
+        if (_kittyParser)
+        {
+            _kittyParser->SaveMainBufferState();
+        }
         const auto page = _pages.ActivePage();
         _api.UseAlternateScreenBuffer(_GetEraseAttributes(page));
         _usingAltBuffer = true;
     }
     else
     {
+        if (_kittyParser)
+        {
+            _kittyParser->DiscardBufferState();
+        }
         _api.UseMainScreenBuffer();
         _usingAltBuffer = false;
-        CursorRestoreState();
+        const auto restoreCursor = wil::scope_exit([&] {
+            if (saveCursor)
+            {
+                CursorRestoreState();
+            }
+        });
+        if (_kittyParser)
+        {
+            _kittyParser->RestoreMainBufferState();
+            if (!SynchronizeImagePlacements())
+            {
+                // A deterministic failure seam is one-shot, so retry before
+                // failing closed. Never retain a restored parent with stale
+                // descendants if memory remains unavailable.
+                if (!SynchronizeImagePlacements())
+                {
+                    _kittyParser->HardReset();
+                    THROW_HR(E_FAIL);
+                }
+            }
+        }
     }
+}
+
+// Routine Description:
+// - Reports the text area size in characters and (virtual) pixels, as
+//   used by the in-band resize notification mode (?2048).
+void AdaptDispatch::_ReportInBandResize()
+{
+    const auto size = _pages.VisiblePage().Size();
+    const auto pixels = size * SixelParser::CellSizeForLevel();
+    _ReturnCsiResponse(fmt::format(FMT_COMPILE(L"48;{};{};{};{}t"), size.height, size.width, pixels.height, pixels.width));
 }
 
 // Routine Description:
@@ -1864,6 +2394,12 @@ void AdaptDispatch::_ModeParamsHelper(const DispatchTypes::ModeParams param, con
     case DispatchTypes::ModeParams::SGR_EXTENDED_MODE:
         _terminalInput.SetInputMode(TerminalInput::Mode::SgrMouseEncoding, enable);
         break;
+    case DispatchTypes::ModeParams::URXVT_EXTENDED_MODE:
+        _terminalInput.SetInputMode(TerminalInput::Mode::UrxvtMouseEncoding, enable);
+        break;
+    case DispatchTypes::ModeParams::SGR_PIXEL_EXTENDED_MODE:
+        _terminalInput.SetInputMode(TerminalInput::Mode::SgrPixelMouseEncoding, enable);
+        break;
     case DispatchTypes::ModeParams::FOCUS_EVENT_MODE:
         _terminalInput.SetInputMode(TerminalInput::Mode::FocusEvent, enable);
         // ConPTY always wants to know about focus events, so let it know that it needs to re-enable this mode.
@@ -1877,6 +2413,31 @@ void AdaptDispatch::_ModeParamsHelper(const DispatchTypes::ModeParams param, con
         break;
     case DispatchTypes::ModeParams::ASB_AlternateScreenBuffer:
         _SetAlternateScreenBufferMode(enable);
+        break;
+    case DispatchTypes::ModeParams::ATT_AlternateScreenBuffer:
+    case DispatchTypes::ModeParams::XTERM_AlternateScreenBuffer:
+        _SetAlternateScreenBufferMode(enable, false);
+        break;
+    case DispatchTypes::ModeParams::XTERM_SaveCursor:
+        _modes.set(Mode::SaveCursor1048, enable);
+        if (enable)
+        {
+            CursorSaveState();
+        }
+        else
+        {
+            CursorRestoreState();
+        }
+        break;
+    case DispatchTypes::ModeParams::CSU_ColorSchemeUpdates:
+        _terminalInput.SetInputMode(TerminalInput::Mode::ColorSchemeUpdates, enable);
+        break;
+    case DispatchTypes::ModeParams::IBR_InBandResize:
+        _terminalInput.SetInputMode(TerminalInput::Mode::InBandResize, enable);
+        if (enable)
+        {
+            _ReportInBandResize();
+        }
         break;
     case DispatchTypes::ModeParams::XTERM_BracketedPasteMode:
         _api.SetSystemMode(ITerminalApi::Mode::BracketedPaste, enable);
@@ -2014,6 +2575,12 @@ void AdaptDispatch::RequestMode(const DispatchTypes::ModeParams param)
     case DispatchTypes::ModeParams::SGR_EXTENDED_MODE:
         state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::SgrMouseEncoding));
         break;
+    case DispatchTypes::ModeParams::URXVT_EXTENDED_MODE:
+        state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::UrxvtMouseEncoding));
+        break;
+    case DispatchTypes::ModeParams::SGR_PIXEL_EXTENDED_MODE:
+        state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::SgrPixelMouseEncoding));
+        break;
     case DispatchTypes::ModeParams::FOCUS_EVENT_MODE:
         state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::FocusEvent));
         break;
@@ -2021,7 +2588,18 @@ void AdaptDispatch::RequestMode(const DispatchTypes::ModeParams param)
         state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::AlternateScroll));
         break;
     case DispatchTypes::ModeParams::ASB_AlternateScreenBuffer:
+    case DispatchTypes::ModeParams::ATT_AlternateScreenBuffer:
+    case DispatchTypes::ModeParams::XTERM_AlternateScreenBuffer:
         state = mapTemp(_usingAltBuffer);
+        break;
+    case DispatchTypes::ModeParams::XTERM_SaveCursor:
+        state = mapTemp(_modes.test(Mode::SaveCursor1048));
+        break;
+    case DispatchTypes::ModeParams::CSU_ColorSchemeUpdates:
+        state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::ColorSchemeUpdates));
+        break;
+    case DispatchTypes::ModeParams::IBR_InBandResize:
+        state = mapTemp(_terminalInput.GetInputMode(TerminalInput::Mode::InBandResize));
         break;
     case DispatchTypes::ModeParams::XTERM_BracketedPasteMode:
         state = mapTemp(_api.GetSystemMode(ITerminalApi::Mode::BracketedPaste));
@@ -2103,7 +2681,7 @@ void AdaptDispatch::QueryKittyKeyboardProtocol()
 }
 
 // CSI > flags u - Pushes current kitty keyboard flags onto the stack and sets new flags
-void AdaptDispatch::PushKittyKeyboardProtocol(const VTParameter flags)
+void AdaptDispatch::PushKittyKeyboardProtocol(const VTParameter flags) noexcept
 {
     if (_api.IsConPTY())
     {
@@ -2115,7 +2693,7 @@ void AdaptDispatch::PushKittyKeyboardProtocol(const VTParameter flags)
 }
 
 // CSI < count u - Pops one or more entries from the kitty keyboard stack
-void AdaptDispatch::PopKittyKeyboardProtocol(const VTParameter count)
+void AdaptDispatch::PopKittyKeyboardProtocol(const VTParameter count) noexcept
 {
     if (_api.IsConPTY())
     {
@@ -2405,6 +2983,23 @@ void AdaptDispatch::WarningBell()
 // - None
 void AdaptDispatch::CarriageReturn()
 {
+    // Fast path for the common case of no left margin with the cursor inside the page.
+    // There the general path below always lands on column 0 of the current row, in or
+    // out of origin mode, and column 0 never needs clamping on double-width lines
+    // (as long as the page is at least 2 columns wide).
+    const auto page = _pages.ActivePage();
+    auto& cursor = page.Cursor();
+    const auto cursorPosition = cursor.GetPosition();
+    const auto pageWidth = page.Width();
+    // These also normalize out-of-range margins, which the general path does as well.
+    _GetVerticalMargins(page, true);
+    const auto leftMargin = _GetHorizontalMargins(pageWidth).first;
+    if (leftMargin == 0 && pageWidth > 1 && cursorPosition.y >= page.Top() && cursorPosition.y < page.Bottom())
+    {
+        cursor.SetPosition({ 0, cursorPosition.y });
+        return;
+    }
+
     _CursorMovePosition(Offset::Unchanged(), Offset::Absolute(1), true);
 }
 
@@ -2464,7 +3059,7 @@ bool AdaptDispatch::_DoLineFeed(const Page& page, const bool withReturn, const b
         // the content up by panning the viewport down, and also move the cursor
         // down a row. But we only do this if the viewport hasn't yet reached
         // the end of the buffer.
-        _api.SetViewportPosition({ page.XPanOffset(), page.Top() + 1 });
+        _SetViewportPosition({ page.XPanOffset(), page.Top() + 1 });
         newPosition.y++;
         viewportMoved = true;
 
@@ -2478,7 +3073,7 @@ bool AdaptDispatch::_DoLineFeed(const Page& page, const bool withReturn, const b
         else
         {
             const auto eraseAttributes = _GetEraseAttributes(page);
-            textBuffer.GetMutableRowByOffset(newPosition.y).Reset(eraseAttributes);
+            textBuffer.ResetRow(newPosition.y, eraseAttributes);
         }
     }
     else
@@ -2488,7 +3083,7 @@ bool AdaptDispatch::_DoLineFeed(const Page& page, const bool withReturn, const b
         // content up. In this case we don't need to move the cursor down.
         const auto eraseAttributes = _GetEraseAttributes(page);
         textBuffer.IncrementCircularBuffer(eraseAttributes);
-        _api.NotifyBufferRotation(1);
+        _NotifyBufferRotation(1);
 
         // We trigger a scroll rather than a redraw, since that's more efficient.
         textBuffer.TriggerScroll({ 0, -1 });
@@ -2513,6 +3108,12 @@ bool AdaptDispatch::_DoLineFeed(const Page& page, const bool withReturn, const b
 void AdaptDispatch::LineFeed(const DispatchTypes::LineFeedType lineFeedType)
 {
     const auto page = _pages.ActivePage();
+    ImageMutationGuard mutation{ *this };
+    if (!mutation)
+    {
+        LOG_HR(E_OUTOFMEMORY);
+        return;
+    }
     switch (lineFeedType)
     {
     case DispatchTypes::LineFeedType::DependsOnMode:
@@ -2612,6 +3213,13 @@ void AdaptDispatch::ForwardIndex()
 // - title - The string to set the title to.
 void AdaptDispatch::SetWindowTitle(std::wstring_view title)
 {
+    if (title.size() > 1000)
+    {
+        // Xterm imposes a limit of 1000 characters on titles
+        // set by an OSC.
+        return;
+    }
+    _windowTitle = title;
     _api.SetWindowTitle(title);
 }
 
@@ -2620,16 +3228,7 @@ void AdaptDispatch::SetWindowTitle(std::wstring_view title)
 // OSC 7 uses file URIs, which may not always work.
 void AdaptDispatch::SetCurrentWorkingDirectory(std::wstring_view uri)
 {
-    // Ensure that the URI has a null terminator.
-    std::wstring path{ uri };
-
-    // PathCreateFromUrlW supports writing to the input pointer,
-    // and the resulting path can never be longer than the URI.
-    const auto ptr = path.data();
-    auto len = gsl::narrow<DWORD>(path.size());
-    THROW_IF_FAILED(PathCreateFromUrlW(ptr, ptr, &len, 0));
-    path.resize(len);
-
+    const auto path = Utils::FileUriToPath(uri);
     if (til::is_legal_path(path))
     {
         _api.SetWorkingDirectory(path);
@@ -3054,6 +3653,16 @@ void AdaptDispatch::HardReset(bool erase)
     // Reset the Sixel parser.
     _sixelParser = nullptr;
 
+    // Clear the title stack and the ?1048 save cursor mode.
+    _titleStack.clear();
+    _modes.reset(Mode::SaveCursor1048);
+
+    // Reset the Kitty graphics parser.
+    if (_kittyParser)
+    {
+        _kittyParser->HardReset();
+    }
+
     // Completely reset the TerminalOutput state.
     _termOutput = {};
     // Reset the code page to the default value.
@@ -3179,7 +3788,7 @@ void AdaptDispatch::_EraseScrollback()
 
     page.Buffer().ClearScrollback(page.Top(), page.Height());
     // Move the viewport
-    _api.SetViewportPosition({ page.XPanOffset(), 0 });
+    _SetViewportPosition({ page.XPanOffset(), 0 });
     // Move the cursor to the same relative location.
     cursor.SetYPosition(row - page.Top());
 }
@@ -3221,7 +3830,7 @@ void AdaptDispatch::_EraseAll()
         {
             textBuffer.IncrementCircularBuffer();
         }
-        _api.NotifyBufferRotation(delta);
+        _NotifyBufferRotation(delta);
         newPageTop -= delta;
         newPageBottom -= delta;
         textBuffer.TriggerScroll({ 0, -delta });
@@ -3229,7 +3838,7 @@ void AdaptDispatch::_EraseAll()
     // Move the viewport if necessary.
     if (newPageTop != page.Top())
     {
-        _api.SetViewportPosition({ page.XPanOffset(), newPageTop });
+        _SetViewportPosition({ page.XPanOffset(), newPageTop });
     }
     // Restore the relative cursor position
     cursor.SetYPosition(row + newPageTop);
@@ -3240,6 +3849,13 @@ void AdaptDispatch::_EraseAll()
 
     // Also reset the line rendition for the erased rows.
     textBuffer.ResetLineRenditionRange(newPageTop, newPageBottom);
+
+    // The kitty protocol requires that clearing the screen also clears images.
+    // The image data itself is kept, matching the protocol's d=a semantics.
+    if (_kittyParser)
+    {
+        _kittyParser->ErasePlacements();
+    }
 }
 
 //Routine Description:
@@ -3519,6 +4135,25 @@ void AdaptDispatch::WindowManipulation(const DispatchTypes::WindowManipulationTy
         break;
     case DispatchTypes::WindowManipulationType::ReportCharacterCellSize:
         reportSize(SixelParser::CellSizeForLevel());
+        break;
+    case DispatchTypes::WindowManipulationType::PushTitle:
+        // Ps2 = 1 refers to the icon label only, which we don't support.
+        if (parameter1.value_or(0) != 1)
+        {
+            if (_titleStack.size() >= TitleStackMaxSize)
+            {
+                _titleStack.erase(_titleStack.begin());
+            }
+            _titleStack.emplace_back(_windowTitle);
+        }
+        break;
+    case DispatchTypes::WindowManipulationType::PopTitle:
+        if (parameter1.value_or(0) != 1 && !_titleStack.empty())
+        {
+            auto title = std::move(_titleStack.back());
+            _titleStack.pop_back();
+            SetWindowTitle(title);
+        }
         break;
     default:
         break;
@@ -4867,6 +5502,40 @@ void AdaptDispatch::_ReturnDcsResponse(const std::wstring_view response) const
     const auto dcs = _terminalInput.GetInputMode(TerminalInput::Mode::SendC1) ? L"\x90" : L"\x1BP";
     const auto st = _terminalInput.GetInputMode(TerminalInput::Mode::SendC1) ? L"\x9C" : L"\x1B\\";
     _api.ReturnResponse(fmt::format(FMT_COMPILE(L"{}{}{}"), dcs, response, st));
+}
+
+void AdaptDispatch::_ReturnApcResponse(const std::wstring_view response) const
+{
+    const auto c1 = _terminalInput.GetInputMode(TerminalInput::Mode::SendC1);
+    const auto apc = c1 ? L"\x9F" : L"\x1B_";
+    const auto st = c1 ? L"\x9C" : L"\x1B\\";
+    _api.ReturnResponse(fmt::format(FMT_COMPILE(L"{}{}{}"), apc, response, st));
+}
+
+ITermDispatch::StringHandler AdaptDispatch::KittyGraphics()
+{
+    if (_api.IsConPTY())
+    {
+        return [](const wchar_t) noexcept { return true; };
+    }
+    if (!_kittyParser)
+    {
+        _kittyParser = std::make_unique<KittyParser>(*this);
+    }
+    return _kittyParser->DefineImage();
+}
+
+bool AdaptDispatch::SynchronizeImagePlacements() const
+{
+    return !_kittyParser || _kittyParser->SynchronizeVirtualPlacementChildren();
+}
+
+// Called by the host when the alt buffer is torn down by something other than
+// ?1049l/?1047l/?47l, so the early-return guard in _SetAlternateScreenBufferMode
+// doesn't swallow the next switch to the alt buffer.
+void AdaptDispatch::NotifyMainBufferRestored() noexcept
+{
+    _usingAltBuffer = false;
 }
 
 void AdaptDispatch::_ReturnOscResponse(const std::wstring_view response) const

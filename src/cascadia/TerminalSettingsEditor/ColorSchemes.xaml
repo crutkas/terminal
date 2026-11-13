@@ -39,184 +39,128 @@
 
     <Grid MaxWidth="{StaticResource StandardControlMaxWidth}"
           Margin="0,0,0,8"
-          RowSpacing="8">
+          RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0"
-                    Spacing="8">
+                    Spacing="12">
             <TextBlock x:Uid="ColorSchemesDisclaimer"
                        Style="{StaticResource DisclaimerStyle}" />
-            <Button x:Name="AddNewButton"
-                    Margin="0"
-                    Click="AddNew_Click"
-                    Style="{StaticResource BrowseButtonStyle}">
-                <StackPanel Orientation="Horizontal">
-                    <FontIcon FontSize="{StaticResource StandardIconSize}"
-                              Glyph="&#xE710;" />
-                    <TextBlock x:Uid="ColorScheme_AddNewButton"
-                               Style="{StaticResource IconButtonTextBlockStyle}" />
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="AddNewButton"
+                        Margin="0"
+                        Click="AddNew_Click"
+                        Style="{StaticResource BrowseButtonStyle}">
+                    <StackPanel Orientation="Horizontal">
+                        <FontIcon FontSize="{StaticResource StandardIconSize}"
+                                  Glyph="&#xE710;" />
+                        <TextBlock x:Uid="ColorScheme_AddNewButton"
+                                   Style="{StaticResource IconButtonTextBlockStyle}" />
+                    </StackPanel>
+                </Button>
+                <!--  Dark / Light filter  -->
+                <StackPanel Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="4">
+                    <ToggleButton x:Name="FilterAll"
+                                  Click="Filter_Click"
+                                  Content="All"
+                                  IsChecked="True" />
+                    <ToggleButton x:Name="FilterDark"
+                                  Click="Filter_Click"
+                                  Content="Dark" />
+                    <ToggleButton x:Name="FilterLight"
+                                  Click="Filter_Click"
+                                  Content="Light" />
                 </StackPanel>
-            </Button>
+            </Grid>
         </StackPanel>
 
-        <ListView x:Name="ColorSchemeListView"
+        <GridView x:Name="ColorSchemeListView"
                   Grid.Row="1"
-                  MaxWidth="{StaticResource StandardControlMaxWidth}"
-                  Margin="-16,0,0,0"
+                  Margin="-4,0,0,0"
                   IsItemClickEnabled="True"
                   ItemClick="{x:Bind ViewModel.SchemeListItemClicked}"
-                  ItemsSource="{x:Bind ViewModel.AllColorSchemes, Mode=OneWay}"
                   PreviewKeyDown="ListView_PreviewKeyDown"
-                  SelectedItem="{x:Bind ViewModel.CurrentScheme, Mode=TwoWay}"
+                  SelectionChanged="SchemeGallery_SelectionChanged"
                   SelectionMode="Single">
-            <ListView.Resources>
-                <!--  We need this here because otherwise the background is blue in Windows 10  -->
-                <SolidColorBrush x:Key="ListViewItemBackgroundSelected"
-                                 Color="{ThemeResource SystemListLowColor}" />
-            </ListView.Resources>
-            <ListView.ItemTemplate>
+            <GridView.ItemTemplate>
                 <DataTemplate x:DataType="local:ColorSchemeViewModel">
-                    <Grid MaxWidth="1000"
-                          Margin="0,2,0,2"
-                          Style="{StaticResource SchemeGridStyle}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <!--  Set the height of the inner grid as 48 to be 3/4 of the ListViewItem height  -->
-                        <Grid Grid.Column="0"
-                              Height="48"
-                              Padding="12,12,8,8"
-                              VerticalAlignment="Center"
+                    <StackPanel Width="236"
+                                Margin="4"
+                                Spacing="6">
+                        <!--  Live preview: the scheme's own colors, as a prompt would look  -->
+                        <Grid Height="104"
+                              Padding="12,10"
                               Background="{x:Bind mtu:Converters.ColorToBrush(BackgroundColor.Color), Mode=OneWay}"
-                              ColumnSpacing="2"
-                              CornerRadius="{StaticResource ControlCornerRadius}"
-                              RowSpacing="2">
+                              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                              BorderThickness="1"
+                              CornerRadius="6">
+                            <StackPanel Spacing="2">
+                                <TextBlock FontFamily="Cascadia Mono"
+                                           FontSize="11"
+                                           Foreground="{x:Bind mtu:Converters.ColorToBrush(ForegroundColor.Color), Mode=OneWay}">
+                                    <Run Foreground="{x:Bind BrushAt(2), Mode=OneWay}"
+                                         Text="PS" /><Run Text=" C:\src&gt; " /><Run Foreground="{x:Bind BrushAt(3), Mode=OneWay}"
+                                                                                     Text="git" /><Run Text=" status" />
+                                </TextBlock>
+                                <TextBlock FontFamily="Cascadia Mono"
+                                           FontSize="11"
+                                           Foreground="{x:Bind mtu:Converters.ColorToBrush(ForegroundColor.Color), Mode=OneWay}">
+                                    <Run Foreground="{x:Bind BrushAt(1), Mode=OneWay}"
+                                         Text="modified:" /><Run Text=" app.cpp" />
+                                </TextBlock>
+                                <TextBlock FontFamily="Cascadia Mono"
+                                           FontSize="11"
+                                           Foreground="{x:Bind mtu:Converters.ColorToBrush(ForegroundColor.Color), Mode=OneWay}">
+                                    <Run Foreground="{x:Bind BrushAt(4), Mode=OneWay}"
+                                         Text="main" /><Run Text=" +2 " /><Run Foreground="{x:Bind BrushAt(5), Mode=OneWay}"
+                                                                                Text="ok" />
+                                </TextBlock>
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Bottom"
+                                        Orientation="Horizontal"
+                                        Spacing="4">
+                                <Border Width="18" Height="6" Background="{x:Bind BrushAt(0), Mode=OneWay}" CornerRadius="3" />
+                                <Border Width="18" Height="6" Background="{x:Bind BrushAt(1), Mode=OneWay}" CornerRadius="3" />
+                                <Border Width="18" Height="6" Background="{x:Bind BrushAt(2), Mode=OneWay}" CornerRadius="3" />
+                                <Border Width="18" Height="6" Background="{x:Bind BrushAt(3), Mode=OneWay}" CornerRadius="3" />
+                                <Border Width="18" Height="6" Background="{x:Bind BrushAt(4), Mode=OneWay}" CornerRadius="3" />
+                                <Border Width="18" Height="6" Background="{x:Bind BrushAt(5), Mode=OneWay}" CornerRadius="3" />
+                                <Border Width="18" Height="6" Background="{x:Bind BrushAt(6), Mode=OneWay}" CornerRadius="3" />
+                                <Border Width="18" Height="6" Background="{x:Bind BrushAt(7), Mode=OneWay}" CornerRadius="3" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <ContentControl Grid.Row="0"
-                                            Grid.Column="0"
-                                            Content="{x:Bind ColorEntryAt(0), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="0"
-                                            Grid.Column="1"
-                                            Content="{x:Bind ColorEntryAt(1), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="0"
-                                            Grid.Column="2"
-                                            Content="{x:Bind ColorEntryAt(2), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="0"
-                                            Grid.Column="3"
-                                            Content="{x:Bind ColorEntryAt(3), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="0"
-                                            Grid.Column="4"
-                                            Content="{x:Bind ColorEntryAt(4), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="0"
-                                            Grid.Column="5"
-                                            Content="{x:Bind ColorEntryAt(5), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="0"
-                                            Grid.Column="6"
-                                            Content="{x:Bind ColorEntryAt(6), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="0"
-                                            Grid.Column="7"
-                                            Content="{x:Bind ColorEntryAt(7), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="1"
-                                            Grid.Column="0"
-                                            Content="{x:Bind ColorEntryAt(8), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="1"
-                                            Grid.Column="1"
-                                            Content="{x:Bind ColorEntryAt(9), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="1"
-                                            Grid.Column="2"
-                                            Content="{x:Bind ColorEntryAt(10), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="1"
-                                            Grid.Column="3"
-                                            Content="{x:Bind ColorEntryAt(11), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="1"
-                                            Grid.Column="4"
-                                            Content="{x:Bind ColorEntryAt(12), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="1"
-                                            Grid.Column="5"
-                                            Content="{x:Bind ColorEntryAt(13), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="1"
-                                            Grid.Column="6"
-                                            Content="{x:Bind ColorEntryAt(14), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <ContentControl Grid.Row="1"
-                                            Grid.Column="7"
-                                            Content="{x:Bind ColorEntryAt(15), Mode=OneWay}"
-                                            ContentTemplate="{StaticResource ColorPreviewChipTemplate}"
-                                            IsTabStop="False" />
-                            <TextBlock Grid.RowSpan="2"
-                                       Grid.Column="8"
-                                       Padding="10,0,10,0"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center"
-                                       AutomationProperties.AccessibilityView="Raw"
-                                       FontFamily="Cascadia Code"
-                                       Foreground="{x:Bind mtu:Converters.ColorToBrush(ForegroundColor.Color), Mode=OneWay}"
-                                       Text="{x:Bind Name, Mode=OneWay}" />
+                            <TextBlock VerticalAlignment="Center"
+                                       Text="{x:Bind Name, Mode=OneWay}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="1"
+                                    Padding="6,1"
+                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                    CornerRadius="8"
+                                    Visibility="{x:Bind IsInUse, Mode=OneWay}">
+                                <TextBlock AutomationProperties.AccessibilityView="Raw"
+                                           FontSize="11"
+                                           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                           Text="In use" />
+                            </Border>
                         </Grid>
-                        <Border Grid.Column="1"
-                                Margin="12,0,0,0"
-                                Padding="8,4"
-                                HorizontalAlignment="Left"
-                                VerticalAlignment="Center"
-                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="{StaticResource ControlCornerRadius}"
-                                Visibility="{x:Bind IsDefaultScheme, Mode=OneWay}">
-                            <TextBlock x:Uid="ColorScheme_DefaultTag"
-                                       Grid.Column="1"
-                                       AutomationProperties.AccessibilityView="Raw"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </Border>
-                    </Grid>
+                    </StackPanel>
                 </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
+            </GridView.ItemTemplate>
+        </GridView>
     </Grid>
 </Page>

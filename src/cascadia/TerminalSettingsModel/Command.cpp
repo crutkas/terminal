@@ -17,7 +17,7 @@ using namespace ::Microsoft::Terminal::Settings::Model;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
+    namespace WUX = Microsoft::UI::Xaml;
 }
 
 static constexpr std::string_view ProfileNameToken{ "${profile.name}" };
@@ -128,7 +128,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         return _subcommands ? _subcommands.GetView() : nullptr;
     }
 
-    void Command::NestedCommands(const Windows::Foundation::Collections::IVectorView<Model::Command>& nested)
+    void Command::NestedCommands(const winrt::Windows::Foundation::Collections::IVectorView<Model::Command>& nested)
     {
         _subcommands = winrt::single_threaded_map<winrt::hstring, Model::Command>();
 

@@ -16,7 +16,7 @@ namespace winrt
 }
 
 using namespace winrt::Windows;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 
 using namespace winrt::Windows::Graphics::Imaging;
 using namespace winrt::Windows::Storage::Streams;
@@ -24,7 +24,7 @@ using namespace winrt::Windows::Storage::Streams;
 namespace winrt::Microsoft::Terminal::UI::implementation
 {
 // These are templates that help us figure out which BitmapIconSource/FontIconSource to use for a given IconSource.
-// We have to do this because some of our code still wants to use WUX/MUX IconSources.
+// Under WinUI 3 there is only one XAML IconSource type, but the indirection keeps the callers generic.
 #pragma region BitmapIconSource
     template<typename TIconSource>
     struct BitmapIconSource
@@ -35,12 +35,6 @@ namespace winrt::Microsoft::Terminal::UI::implementation
     struct BitmapIconSource<winrt::Microsoft::UI::Xaml::Controls::IconSource>
     {
         using type = winrt::Microsoft::UI::Xaml::Controls::BitmapIconSource;
-    };
-
-    template<>
-    struct BitmapIconSource<winrt::Windows::UI::Xaml::Controls::IconSource>
-    {
-        using type = winrt::Windows::UI::Xaml::Controls::BitmapIconSource;
     };
 #pragma endregion
 
@@ -54,12 +48,6 @@ namespace winrt::Microsoft::Terminal::UI::implementation
     struct FontIconSource<winrt::Microsoft::UI::Xaml::Controls::IconSource>
     {
         using type = winrt::Microsoft::UI::Xaml::Controls::FontIconSource;
-    };
-
-    template<>
-    struct FontIconSource<winrt::Windows::UI::Xaml::Controls::IconSource>
-    {
-        using type = winrt::Windows::UI::Xaml::Controls::FontIconSource;
     };
 #pragma endregion
 
@@ -147,12 +135,12 @@ namespace winrt::Microsoft::Terminal::UI::implementation
                     const auto isMDL2Icon = ch >= L'\uE700' && ch <= L'\uF8FF';
                     if (isMDL2Icon)
                     {
-                        icon.FontFamily(winrt::Windows::UI::Xaml::Media::FontFamily{ L"Segoe Fluent Icons, Segoe MDL2 Assets" });
+                        icon.FontFamily(winrt::Microsoft::UI::Xaml::Media::FontFamily{ L"Segoe Fluent Icons, Segoe MDL2 Assets" });
                     }
                     else
                     {
                         // Note: you _do_ need to manually set the font here.
-                        icon.FontFamily(winrt::Windows::UI::Xaml::Media::FontFamily{ L"Segoe UI" });
+                        icon.FontFamily(winrt::Microsoft::UI::Xaml::Media::FontFamily{ L"Segoe UI" });
                     }
                     icon.FontSize(12);
                     icon.Glyph(iconPath);
@@ -177,14 +165,14 @@ namespace winrt::Microsoft::Terminal::UI::implementation
         return iconSource;
     }
 
-    Windows::UI::Xaml::Controls::IconSource IconPathConverter::IconSourceWUX(const hstring& path)
+    Microsoft::UI::Xaml::Controls::IconSource IconPathConverter::IconSourceWUX(const hstring& path)
     {
         //    * If the icon is a path to an image, we'll use that.
         //    * If it isn't, then we'll try and use the text as a FontIcon. If the
         //      character is in the range of symbols reserved for the Segoe MDL2
         //      Asserts, well treat it as such. Otherwise, we'll default to a Segoe
         //      UI icon, so things like emoji will work.
-        return _getIconSource<Windows::UI::Xaml::Controls::IconSource>(path, false);
+        return _getIconSource<Microsoft::UI::Xaml::Controls::IconSource>(path, false);
     }
 
     static Microsoft::UI::Xaml::Controls::IconSource _IconSourceMUX(const hstring& path, bool monochrome)
@@ -254,7 +242,7 @@ namespace winrt::Microsoft::Terminal::UI::implementation
         const auto pathView = std::wstring_view{ iconPath };
         // Does iconPath have a comma in it? If so, split the string on the
         // comma and look for the index and extension.
-        const auto commaIndex = pathView.find(L',');
+        const auto commaIndex = pathView.rfind(L',');
 
         // split the path on the comma
         iconPathWithoutIndex = pathView.substr(0, commaIndex);
@@ -277,7 +265,7 @@ namespace winrt::Microsoft::Terminal::UI::implementation
         return 0;
     }
 
-    static winrt::Windows::UI::Xaml::Media::Imaging::SoftwareBitmapSource _getImageIconSourceForBinary(std::wstring_view iconPathWithoutIndex,
+    static winrt::Microsoft::UI::Xaml::Media::Imaging::SoftwareBitmapSource _getImageIconSourceForBinary(std::wstring_view iconPathWithoutIndex,
                                                                                                        int index)
     {
         // Try:
@@ -292,7 +280,7 @@ namespace winrt::Microsoft::Terminal::UI::implementation
             return nullptr;
         }
 
-        winrt::Windows::UI::Xaml::Media::Imaging::SoftwareBitmapSource bitmapSource{};
+        winrt::Microsoft::UI::Xaml::Media::Imaging::SoftwareBitmapSource bitmapSource{};
         bitmapSource.SetBitmapAsync(swBitmap);
         return bitmapSource;
     }
@@ -315,7 +303,7 @@ namespace winrt::Microsoft::Terminal::UI::implementation
         return imageIconSource;
     }
 
-    Windows::UI::Xaml::Controls::IconElement IconPathConverter::IconWUX(const winrt::hstring& iconPath)
+    Microsoft::UI::Xaml::Controls::IconElement IconPathConverter::IconWUX(const winrt::hstring& iconPath)
     {
         std::wstring_view iconPathWithoutIndex;
         const auto indexOpt = _getIconIndex(iconPath, iconPathWithoutIndex);

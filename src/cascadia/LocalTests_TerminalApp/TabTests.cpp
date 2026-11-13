@@ -25,16 +25,16 @@ using namespace WEX::Common;
 using namespace winrt::Windows::ApplicationModel::DataTransfer;
 using namespace winrt::Windows::Foundation::Collections;
 using namespace winrt::Windows::System;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::UI::Text;
 
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
+    namespace WUX = Microsoft::UI::Xaml;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
 }
 
 namespace TerminalAppLocalTests
@@ -147,13 +147,13 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(v, L"Ensure we have a current view");
             // Verify we can create a some XAML objects
             // Just creating all of them is enough to know that everything is working.
-            winrt::Windows::UI::Xaml::Controls::UserControl controlRoot;
+            winrt::Microsoft::UI::Xaml::Controls::UserControl controlRoot;
             VERIFY_IS_NOT_NULL(controlRoot, L"Try making a UserControl");
-            winrt::Windows::UI::Xaml::Controls::Grid root;
+            winrt::Microsoft::UI::Xaml::Controls::Grid root;
             VERIFY_IS_NOT_NULL(root, L"Try making a Grid");
-            winrt::Windows::UI::Xaml::Controls::SwapChainPanel swapChainPanel;
+            winrt::Microsoft::UI::Xaml::Controls::SwapChainPanel swapChainPanel;
             VERIFY_IS_NOT_NULL(swapChainPanel, L"Try making a SwapChainPanel");
-            winrt::Windows::UI::Xaml::Controls::Primitives::ScrollBar scrollBar;
+            winrt::Microsoft::UI::Xaml::Controls::Primitives::ScrollBar scrollBar;
             VERIFY_IS_NOT_NULL(scrollBar, L"Try making a ScrollBar");
         });
 
@@ -245,7 +245,7 @@ namespace TerminalAppLocalTests
         auto result = RunOnUIThread([&projectedPage, &page, initialSettings, props, contentManager]() {
             projectedPage = winrt::TerminalApp::TerminalPage(props, contentManager);
             page.copy_from(winrt::get_self<winrt::TerminalApp::implementation::TerminalPage>(projectedPage));
-            page->_settings = initialSettings;
+            page->SetSettings(initialSettings, false);
         });
         VERIFY_SUCCEEDED(result);
 
@@ -278,11 +278,11 @@ namespace TerminalAppLocalTests
             page->_startupActions.push_back(std::move(newTabAction));
             Log::Comment(L"Added a single newTab action");
 
-            auto app = ::winrt::Windows::UI::Xaml::Application::Current();
+            auto app = ::winrt::Microsoft::UI::Xaml::Application::Current();
 
             winrt::TerminalApp::TerminalPage pp = *page;
-            winrt::Windows::UI::Xaml::Window::Current().Content(pp);
-            winrt::Windows::UI::Xaml::Window::Current().Activate();
+            winrt::Microsoft::UI::Xaml::Window::Current().Content(pp);
+            winrt::Microsoft::UI::Xaml::Window::Current().Activate();
         });
         VERIFY_SUCCEEDED(result);
 
@@ -1133,7 +1133,7 @@ namespace TerminalAppLocalTests
         // The Disabled tab switcher mode uses direct index-based switching
         // without the command palette, so it works in the test environment.
         Log::Comment(L"Change the tab switch order to not use the tab switcher (which is in-order always)");
-        page->_settings.GlobalSettings().TabSwitcherMode(TabSwitcherMode::Disabled);
+        page->_settings.WindowSettingsDefaults().TabSwitcherMode(TabSwitcherMode::Disabled);
 
         Log::Comment(L"Switch to the next in-order tab: Tab[2]");
         TestOnUIThread([&page]() {
@@ -1290,15 +1290,6 @@ namespace TerminalAppLocalTests
         });
     }
 
-    static til::color _getControlBackgroundColor(winrt::TerminalApp::implementation::ContentManager* contentManager,
-                                                 const winrt::Microsoft::Terminal::Control::TermControl& c)
-    {
-        auto interactivity{ contentManager->TryLookupCore(c.ContentId()) };
-        VERIFY_IS_NOT_NULL(interactivity);
-        const auto core{ interactivity.Core() };
-        return til::color{ core.BackgroundColor() };
-    }
-
     void TabTests::TestPreviewCommitScheme()
     {
         Log::Comment(L"Preview a color scheme. Make sure it's applied, then committed accordingly");
@@ -1310,7 +1301,7 @@ namespace TerminalAppLocalTests
             const auto& activeControl{ page->_GetActiveControl() };
             VERIFY_IS_NOT_NULL(activeControl);
 
-            const auto backgroundColor{ _getControlBackgroundColor(_contentManager.get(), activeControl) };
+            const til::color backgroundColor{ activeControl.BackgroundColor() };
             VERIFY_ARE_EQUAL(til::color{ 0xff0c0c0c }, backgroundColor);
         });
 
@@ -1326,7 +1317,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(activeControl);
 
             Log::Comment(L"Color should be changed to the preview");
-            const auto backgroundColor{ _getControlBackgroundColor(_contentManager.get(), activeControl) };
+            const til::color backgroundColor{ activeControl.BackgroundColor() };
             VERIFY_ARE_EQUAL(til::color{ 0xff000000 }, backgroundColor);
 
             // And we should have stored a function to revert the change.
@@ -1346,7 +1337,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(activeControl);
 
             Log::Comment(L"Color should be changed");
-            const auto backgroundColor{ _getControlBackgroundColor(_contentManager.get(), activeControl) };
+            const til::color backgroundColor{ activeControl.BackgroundColor() };
             VERIFY_ARE_EQUAL(til::color{ 0xff000000 }, backgroundColor);
 
             // After preview there should be no more restore functions to execute.
@@ -1372,7 +1363,7 @@ namespace TerminalAppLocalTests
             const auto& activeControl{ page->_GetActiveControl() };
             VERIFY_IS_NOT_NULL(activeControl);
 
-            const auto backgroundColor{ _getControlBackgroundColor(_contentManager.get(), activeControl) };
+            const til::color backgroundColor{ activeControl.BackgroundColor() };
             VERIFY_ARE_EQUAL(til::color{ 0xff0c0c0c }, backgroundColor);
         });
 
@@ -1388,7 +1379,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(activeControl);
 
             Log::Comment(L"Color should be changed to the preview");
-            const auto backgroundColor{ _getControlBackgroundColor(_contentManager.get(), activeControl) };
+            const til::color backgroundColor{ activeControl.BackgroundColor() };
             VERIFY_ARE_EQUAL(til::color{ 0xff000000 }, backgroundColor);
         });
 
@@ -1402,7 +1393,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(activeControl);
 
             Log::Comment(L"Color should be the same as it originally was");
-            const auto backgroundColor{ _getControlBackgroundColor(_contentManager.get(), activeControl) };
+            const til::color backgroundColor{ activeControl.BackgroundColor() };
             VERIFY_ARE_EQUAL(til::color{ 0xff0c0c0c }, backgroundColor);
         });
         Log::Comment(L"Sleep to let events propagate");
@@ -1422,7 +1413,7 @@ namespace TerminalAppLocalTests
             const auto& activeControl{ page->_GetActiveControl() };
             VERIFY_IS_NOT_NULL(activeControl);
 
-            const auto backgroundColor{ _getControlBackgroundColor(_contentManager.get(), activeControl) };
+            const til::color backgroundColor{ activeControl.BackgroundColor() };
             VERIFY_ARE_EQUAL(til::color{ 0xff0c0c0c }, backgroundColor);
         });
 
@@ -1437,7 +1428,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(activeControl);
 
             Log::Comment(L"Color should be changed to the preview");
-            const auto backgroundColor{ _getControlBackgroundColor(_contentManager.get(), activeControl) };
+            const til::color backgroundColor{ activeControl.BackgroundColor() };
             VERIFY_ARE_EQUAL(til::color{ 0xff000000 }, backgroundColor);
         });
 
@@ -1452,7 +1443,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(activeControl);
 
             Log::Comment(L"Color should be changed to the preview");
-            const auto backgroundColor{ _getControlBackgroundColor(_contentManager.get(), activeControl) };
+            const til::color backgroundColor{ activeControl.BackgroundColor() };
             VERIFY_ARE_EQUAL(til::color{ 0xffFAFAFA }, backgroundColor);
         });
 
@@ -1469,7 +1460,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(activeControl);
 
             Log::Comment(L"Color should be changed");
-            const auto backgroundColor{ _getControlBackgroundColor(_contentManager.get(), activeControl) };
+            const til::color backgroundColor{ activeControl.BackgroundColor() };
             VERIFY_ARE_EQUAL(til::color{ 0xffFAFAFA }, backgroundColor);
         });
         Log::Comment(L"Sleep to let events propagate");

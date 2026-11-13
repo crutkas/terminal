@@ -41,7 +41,7 @@ namespace TerminalApp
 
     // See IDialogPresenter and TerminalPage's DialogPresenter for more
     // information.
-    [default_interface] runtimeclass TerminalWindow : Microsoft.Terminal.UI.IDirectKeyListener, IDialogPresenter, Windows.UI.Xaml.Data.INotifyPropertyChanged
+    [default_interface] runtimeclass TerminalWindow : Microsoft.Terminal.UI.IDirectKeyListener, IDialogPresenter, Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         TerminalWindow(SettingsLoadEventArgs result, ContentManager manager);
 
@@ -62,11 +62,15 @@ namespace TerminalApp
 
         Boolean ShouldImmediatelyHandoffToElevated();
         void HandoffToElevated();
+        // Starts the first tab's shell in parallel with XAML startup when the
+        // window will open a single plain terminal tab. Call after
+        // SetStartupCommandline and WindowName.
+        void PrespawnStartupConnection();
 
         Microsoft.Terminal.Settings.Model.WindowLayout GetWindowLayout();
         void PersistState();
 
-        Windows.UI.Xaml.UIElement GetRoot();
+        Microsoft.UI.Xaml.UIElement GetRoot();
         IVector<IPaneContent> Panes { get; };
 
         String Title { get; };
@@ -78,6 +82,7 @@ namespace TerminalApp
         Boolean ShowTabsFullscreen { get; };
 
         void IdentifyWindow();
+        void OpenCommandPalette();
         Boolean FocusTab(TerminalApp.Tab tab);
         void SetPersistedLayoutIdx(UInt32 idx);
         void RequestExitFullscreen();
@@ -86,7 +91,7 @@ namespace TerminalApp
         Boolean CenterOnLaunch { get; };
 
         InitialPosition GetInitialPosition(Int64 defaultInitialX, Int64 defaultInitialY);
-        Windows.UI.Xaml.ElementTheme GetRequestedTheme();
+        Microsoft.UI.Xaml.ElementTheme GetRequestedTheme();
         Microsoft.Terminal.Settings.Model.LaunchMode GetLaunchMode();
         Boolean GetShowTabsInTitlebar();
         Boolean GetInitialAlwaysOnTop();
@@ -97,8 +102,9 @@ namespace TerminalApp
         void WindowVisibilityChanged(Boolean showOrHide);
 
         TaskbarState TaskbarState{ get; };
-        Windows.UI.Xaml.Media.Brush TitlebarBrush { get; };
-        Windows.UI.Xaml.Media.Brush FrameBrush { get; };
+        Microsoft.UI.Xaml.Media.Brush TitlebarBrush { get; };
+        Microsoft.UI.Xaml.Media.Brush FrameBrush { get; };
+        Microsoft.Terminal.Settings.Model.Theme Theme { get; };
         void WindowActivated(Boolean activated);
 
         Boolean GetMinimizeToNotificationArea();
@@ -111,6 +117,8 @@ namespace TerminalApp
         void WindowName(String name);
         void WindowId(UInt64 id);
         Boolean IsQuakeWindow();
+        // A hidden, tab-less window kept ready as a TabView tear-out target.
+        void SetTearOutStandby(Boolean standby);
 
         // See IDialogPresenter and TerminalPage's DialogPresenter for more
         // information.
@@ -118,7 +126,7 @@ namespace TerminalApp
 
         event Windows.Foundation.TypedEventHandler<Object, Object> Initialized;
 
-        event Windows.Foundation.TypedEventHandler<Object, Windows.UI.Xaml.UIElement> SetTitleBarContent;
+        event Windows.Foundation.TypedEventHandler<Object, Microsoft.UI.Xaml.UIElement> SetTitleBarContent;
         event Windows.Foundation.TypedEventHandler<Object, Object> TitleChanged;
         event Windows.Foundation.TypedEventHandler<Object, Object> CloseWindowRequested;
         event Windows.Foundation.TypedEventHandler<Object, Microsoft.Terminal.Settings.Model.Theme> RequestedThemeChanged;
@@ -143,6 +151,7 @@ namespace TerminalApp
 
         event Windows.Foundation.TypedEventHandler<Object, RequestMoveContentArgs> RequestMoveContent;
         event Windows.Foundation.TypedEventHandler<Object, RequestReceiveContentArgs> RequestReceiveContent;
+        event Windows.Foundation.TypedEventHandler<Object, TearOutWindowRequestArgs> RequestTearOutWindow;
         event Windows.Foundation.TypedEventHandler<Object, LaunchPositionRequest> RequestLaunchPosition;
         event Windows.Foundation.TypedEventHandler<Object, WindowListRequest> RequestWindowList;
         event Windows.Foundation.TypedEventHandler<Object, OpenWindowRequestedArgs> RequestOpenWindow;

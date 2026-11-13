@@ -17,10 +17,10 @@ using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
 using namespace winrt::Windows::System;
 using namespace winrt::Windows::UI::Core;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Data;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Data;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 
 // TODO: GH 19056
@@ -39,7 +39,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
     static constexpr std::wstring_view ActionsPageId{ L"page.actions" };
 
-    CommandViewModel::CommandViewModel(const Command& cmd, std::vector<Control::KeyChord> keyChordList, const Editor::ActionsViewModel& actionsPageVM, Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> availableActionsAndNamesMap, Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> nameToActionMap) :
+    CommandViewModel::CommandViewModel(const Command& cmd, std::vector<Control::KeyChord> keyChordList, const Editor::ActionsViewModel& actionsPageVM, winrt::Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> availableActionsAndNamesMap, winrt::Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> nameToActionMap) :
         _command{ cmd },
         _keyChordList{ std::move(keyChordList) },
         _actionsPageVM{ actionsPageVM },
@@ -57,13 +57,22 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             return;
         }
         std::vector<Editor::KeyChordViewModel> keyChordVMs;
+        int32_t idx = 1;
         for (const auto keys : _keyChordList)
         {
-            auto kcVM{ make<KeyChordViewModel>(keys) };
-            _RegisterKeyChordVMEvents(kcVM);
-            keyChordVMs.push_back(kcVM);
+            auto kcVM{ make_self<KeyChordViewModel>(keys) };
+            kcVM->Index(idx++);
+            _RegisterKeyChordVMEvents(*kcVM);
+            keyChordVMs.push_back(*kcVM);
         }
         _KeyChordList = single_threaded_observable_vector(std::move(keyChordVMs));
+        _KeyChordList.VectorChanged([weakThis{ get_weak() }](const auto& /*sender*/, const auto& /*args*/) {
+            if (auto self{ weakThis.get() })
+            {
+                self->_ReindexKeyChordList();
+                self->_NotifyChanges(L"HasNoKeyChords", L"FirstKeyChord", L"FirstKeyChordText", L"NameVerticalAlignment", L"DisplayNameAndKeyChordAutomationPropName");
+            }
+        });
 
         std::vector<hstring> shortcutActions;
         for (const auto [action, name] : _availableActionsAndNamesMap)
@@ -119,7 +128,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return _cachedDisplayName;
     }
 
-    winrt::hstring CommandViewModel::Name()
+    winrt::hstring CommandViewModel::Name() const noexcept
     {
         return _command.HasName() ? _command.Name() : L"";
     }
@@ -136,16 +145,41 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     winrt::hstring CommandViewModel::DisplayNameAndKeyChordAutomationPropName()
     {
-        auto result = DisplayName() + L", " + FirstKeyChordText();
         const auto size = _KeyChordList.Size();
-        if (size > 1)
+        if (size == 0)
         {
-            result = result + L" " + hstring{ RS_fmt(L"Actions_AdditionalKeyChords", winrt::to_hstring(size - 1)) };
+            return DisplayName();
         }
-        return result;
+
+        // Read out every key chord, with each key spoken separately: replace '+' with ' '
+        // ("ctrl+shift+c" -> "ctrl shift c"). This is safe because no key name contains a
+        // literal '+' (VK_OEM_PLUS serializes as "plus").
+        std::wstring joined;
+        for (uint32_t i = 0; i < size; ++i)
+        {
+            std::wstring chord{ _KeyChordList.GetAt(i).KeyChordText() };
+            for (auto& ch : chord)
+            {
+                if (ch == L'+')
+                {
+                    ch = L' ';
+                }
+            }
+
+            if (i == 0)
+            {
+                joined = chord;
+            }
+            else
+            {
+                joined += L", " + chord;
+            }
+        }
+
+        return DisplayName() + L", " + winrt::hstring{ joined };
     }
 
-    winrt::hstring CommandViewModel::FirstKeyChordText()
+    winrt::hstring CommandViewModel::FirstKeyChordText() const
     {
         if (_KeyChordList.Size() != 0)
         {
@@ -154,41 +188,33 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return L"";
     }
 
-    winrt::hstring CommandViewModel::AdditionalKeyChordCountText()
+    Control::KeyChord CommandViewModel::FirstKeyChord() const noexcept
     {
-        const auto size = _KeyChordList.Size();
-        if (size > 1)
+        if (_KeyChordList.Size() != 0)
         {
-            return winrt::hstring{ L"+" + winrt::to_hstring(size - 1) };
+            return _KeyChordList.GetAt(0).CurrentKeys();
         }
-        return L"";
+        return nullptr;
     }
 
-    winrt::hstring CommandViewModel::AdditionalKeyChordTooltipText()
+    bool CommandViewModel::HasNoKeyChords() const noexcept
     {
-        const auto size = _KeyChordList.Size();
-        if (size <= 1)
-        {
-            return L"";
-        }
-        std::wstring result;
-        for (uint32_t i = 1; i < size; ++i)
-        {
-            if (!result.empty())
-            {
-                result += L"\n";
-            }
-            result += std::wstring_view{ _KeyChordList.GetAt(i).KeyChordText() };
-        }
-        return winrt::hstring{ result };
+        return _KeyChordList.Size() == 0;
     }
 
-    winrt::hstring CommandViewModel::ID()
+    // When a command has more than one key chord, the rows stack vertically, so the
+    // command name is top-aligned to line up with the first chord. Otherwise, it's centered.
+    Microsoft::UI::Xaml::VerticalAlignment CommandViewModel::NameVerticalAlignment() const noexcept
+    {
+        return _KeyChordList.Size() > 1 ? Microsoft::UI::Xaml::VerticalAlignment::Top : Microsoft::UI::Xaml::VerticalAlignment::Center;
+    }
+
+    winrt::hstring CommandViewModel::ID() const noexcept
     {
         return _command.ID();
     }
 
-    bool CommandViewModel::IsUserAction()
+    bool CommandViewModel::IsUserAction() const noexcept
     {
         return _command.Origin() == OriginTag::User;
     }
@@ -205,26 +231,86 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void CommandViewModel::AddKeybinding_Click()
     {
+        for (const auto& kcVM : _KeyChordList)
+        {
+            // A keyless row is one still waiting for input; reuse it instead of stacking another.
+            if (!kcVM.CurrentKeys())
+            {
+                FocusContainer.raise(*this, kcVM);
+                return;
+            }
+        }
+
         auto kbdVM{ make_self<KeyChordViewModel>(nullptr) };
-        kbdVM->IsInEditMode(true);
+        kbdVM->Index(gsl::narrow_cast<int32_t>(_KeyChordList.Size()) + 1);
         _RegisterKeyChordVMEvents(*kbdVM);
         KeyChordList().Append(*kbdVM);
-        FocusContainer.raise(*this, *kbdVM);
+
+        kbdVM->IsInEditMode(true);
     }
 
-    winrt::hstring CommandViewModel::ActionNameTextBoxAutomationPropName()
+    void CommandViewModel::CancelPendingKeyChordEdit()
+    {
+        if (const auto actionsPageVM{ _actionsPageVM.get() })
+        {
+            get_self<ActionsViewModel>(actionsPageVM)->CancelPendingKeyChordEdit();
+        }
+    }
+
+    void CommandViewModel::RemoveMatchingKeyChord(const Control::KeyChord& keys, const Editor::KeyChordViewModel& exclude)
+    {
+        if (!keys)
+        {
+            return;
+        }
+
+        const auto matches = [&](const Control::KeyChord& kc) {
+            return kc && kc.Modifiers() == keys.Modifiers() && kc.Vkey() == keys.Vkey();
+        };
+
+        std::erase_if(_keyChordList, matches);
+
+        for (uint32_t i = 0; i < _KeyChordList.Size(); ++i)
+        {
+            const auto kcVM{ _KeyChordList.GetAt(i) };
+            if (kcVM == exclude)
+            {
+                continue;
+            }
+            if (matches(kcVM.CurrentKeys()))
+            {
+                // VectorChanged handler re-indexes the remaining rows and refreshes the
+                // command's first-key-chord/automation text.
+                _KeyChordList.RemoveAt(i);
+                break;
+            }
+        }
+    }
+
+    // Reassigns 1-based Index values for every KeyChordViewModel in the list. Called
+    // whenever the list changes shape so the per-row "Key Binding #N" label stays in sync.
+    void CommandViewModel::_ReindexKeyChordList()
+    {
+        const auto size = _KeyChordList.Size();
+        for (uint32_t i = 0; i < size; ++i)
+        {
+            auto kcVM{ _KeyChordList.GetAt(i) };
+            const auto newIdx = gsl::narrow_cast<int32_t>(i) + 1;
+            if (kcVM.Index() != newIdx)
+            {
+                kcVM.Index(newIdx);
+            }
+        }
+    }
+
+    winrt::hstring CommandViewModel::ActionNameTextBoxAutomationPropName() const
     {
         return RS_(L"Actions_Name/Text");
     }
 
-    winrt::hstring CommandViewModel::ShortcutActionComboBoxAutomationPropName()
+    winrt::hstring CommandViewModel::ShortcutActionComboBoxAutomationPropName() const
     {
         return RS_(L"Actions_ShortcutAction/Text");
-    }
-
-    winrt::hstring CommandViewModel::AdditionalArgumentsControlAutomationPropName()
-    {
-        return RS_(L"Actions_Arguments/Text");
     }
 
     void CommandViewModel::_RegisterKeyChordVMEvents(Editor::KeyChordViewModel kcVM)
@@ -261,16 +347,45 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 }
             }
         });
-        kcVM.PropertyChanged([weakThis{ get_weak() }](const IInspectable& sender, const Windows::UI::Xaml::Data::PropertyChangedEventArgs& args) {
+        kcVM.PropertyChanged([weakThis{ get_weak() }](const IInspectable& sender, const Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args) {
             if (const auto self{ weakThis.get() })
             {
                 const auto senderVM{ sender.as<Editor::KeyChordViewModel>() };
                 const auto propertyName{ args.PropertyName() };
                 if (propertyName == L"IsInEditMode")
                 {
-                    if (!senderVM.IsInEditMode())
+                    const auto actionsPageVM{ self->_actionsPageVM.get() };
+                    const auto pageVM{ actionsPageVM ? get_self<ActionsViewModel>(actionsPageVM) : nullptr };
+                    const auto otherEdit{ pageVM ? pageVM->FindKeyChordEditInProgress(senderVM) : nullptr };
+                    if (senderVM.IsInEditMode())
                     {
-                        self->FocusContainer.raise(*self, senderVM);
+                        // Only one row may be in edit mode at a time, page-wide.
+                        if (otherEdit)
+                        {
+                            otherEdit.CancelChanges();
+                        }
+                    }
+                    else if (otherEdit)
+                    {
+                        // We were cancelled to make way for otherEdit; focus belongs there.
+                        return;
+                    }
+                    // Raise FocusContainer on both enter (so the hosting page can
+                    // focus the editable KeyChordListener) and leave (so it can
+                    // return focus to the pencil).
+                    self->FocusContainer.raise(*self, senderVM);
+                }
+                else if (propertyName == L"KeyChordText")
+                {
+                    // The row's automation name reads out every chord, so any chord change
+                    // should refresh it. The first chord also feeds the inline FirstKeyChord visual.
+                    if (self->_KeyChordList.Size() > 0 && self->_KeyChordList.GetAt(0) == senderVM)
+                    {
+                        self->_NotifyChanges(L"FirstKeyChord", L"FirstKeyChordText", L"DisplayNameAndKeyChordAutomationPropName");
+                    }
+                    else
+                    {
+                        self->_NotifyChanges(L"DisplayNameAndKeyChordAutomationPropName");
                     }
                 }
             }
@@ -369,7 +484,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    ArgWrapper::ArgWrapper(const Model::ArgDescriptor& descriptor, const Windows::Foundation::IInspectable& value) :
+    ArgWrapper::ArgWrapper(const Model::ArgDescriptor& descriptor, const winrt::Windows::Foundation::IInspectable& value) :
         _descriptor{ descriptor }
     {
         Value(value);
@@ -489,7 +604,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 L"Content",
                 false);
         }
-        else if (_descriptor.Type == L"Windows::Foundation::IReference<TabSwitcherMode>")
+        else if (_descriptor.Type == L"winrt::Windows::Foundation::IReference<TabSwitcherMode>")
         {
             _InitializeEnumListAndValue<Model::TabSwitcherMode>(
                 winrt::Microsoft::Terminal::Settings::Model::EnumMappings::TabSwitcherMode().GetView(),
@@ -497,7 +612,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 L"Content",
                 true);
         }
-        else if (_descriptor.Type == L"Windows::Foundation::IReference<Control::CopyFormat>")
+        else if (_descriptor.Type == L"winrt::Windows::Foundation::IReference<Control::CopyFormat>")
         {
             _InitializeFlagListAndValue<Control::CopyFormat>(
                 winrt::Microsoft::Terminal::Settings::Model::EnumMappings::CopyFormat().GetView(),
@@ -505,8 +620,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 L"Content",
                 true);
         }
-        else if (_descriptor.Type == L"Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>" ||
-                 _descriptor.Type == L"Windows::Foundation::IReference<Windows::UI::Color>")
+        else if (_descriptor.Type == L"winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>" ||
+                 _descriptor.Type == L"winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>")
         {
             ColorSchemeRequested.raise(*this, *this);
         }
@@ -601,7 +716,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void ArgWrapper::EnumValue(const Windows::Foundation::IInspectable& enumValue)
+    void ArgWrapper::EnumValue(const winrt::Windows::Foundation::IInspectable& enumValue)
     {
         if (_EnumValue != enumValue)
         {
@@ -610,17 +725,17 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    winrt::hstring ArgWrapper::UnboxString(const Windows::Foundation::IInspectable& value)
+    winrt::hstring ArgWrapper::UnboxString(const winrt::Windows::Foundation::IInspectable& value)
     {
         return winrt::unbox_value<winrt::hstring>(value);
     }
 
-    int32_t ArgWrapper::UnboxInt32(const Windows::Foundation::IInspectable& value)
+    int32_t ArgWrapper::UnboxInt32(const winrt::Windows::Foundation::IInspectable& value)
     {
         return winrt::unbox_value<int32_t>(value);
     }
 
-    float ArgWrapper::UnboxInt32Optional(const Windows::Foundation::IInspectable& value)
+    float ArgWrapper::UnboxInt32Optional(const winrt::Windows::Foundation::IInspectable& value)
     {
         const auto unboxed = winrt::unbox_value<winrt::Windows::Foundation::IReference<int32_t>>(value);
         if (unboxed)
@@ -633,12 +748,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    uint32_t ArgWrapper::UnboxUInt32(const Windows::Foundation::IInspectable& value)
+    uint32_t ArgWrapper::UnboxUInt32(const winrt::Windows::Foundation::IInspectable& value)
     {
         return winrt::unbox_value<uint32_t>(value);
     }
 
-    float ArgWrapper::UnboxUInt32Optional(const Windows::Foundation::IInspectable& value)
+    float ArgWrapper::UnboxUInt32Optional(const winrt::Windows::Foundation::IInspectable& value)
     {
         const auto unboxed = winrt::unbox_value<winrt::Windows::Foundation::IReference<uint32_t>>(value);
         if (unboxed)
@@ -651,17 +766,17 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    float ArgWrapper::UnboxFloat(const Windows::Foundation::IInspectable& value)
+    float ArgWrapper::UnboxFloat(const winrt::Windows::Foundation::IInspectable& value)
     {
         return winrt::unbox_value<float>(value);
     }
 
-    bool ArgWrapper::UnboxBool(const Windows::Foundation::IInspectable& value)
+    bool ArgWrapper::UnboxBool(const winrt::Windows::Foundation::IInspectable& value)
     {
         return winrt::unbox_value<bool>(value);
     }
 
-    winrt::Windows::Foundation::IReference<bool> ArgWrapper::UnboxBoolOptional(const Windows::Foundation::IInspectable& value)
+    winrt::Windows::Foundation::IReference<bool> ArgWrapper::UnboxBoolOptional(const winrt::Windows::Foundation::IInspectable& value)
     {
         if (!value)
         {
@@ -670,11 +785,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return winrt::unbox_value<winrt::Windows::Foundation::IReference<bool>>(value);
     }
 
-    winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color> ArgWrapper::UnboxTerminalCoreColorOptional(const Windows::Foundation::IInspectable& value)
+    winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color> ArgWrapper::UnboxTerminalCoreColorOptional(const winrt::Windows::Foundation::IInspectable& value)
     {
         if (value)
         {
-            return unbox_value<Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>>(value);
+            return unbox_value<winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>>(value);
         }
         else
         {
@@ -682,13 +797,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color> ArgWrapper::UnboxWindowsUIColorOptional(const Windows::Foundation::IInspectable& value)
+    winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color> ArgWrapper::UnboxWindowsUIColorOptional(const winrt::Windows::Foundation::IInspectable& value)
     {
         if (value)
         {
-            const auto winUIColor = unbox_value<Windows::Foundation::IReference<Windows::UI::Color>>(value).Value();
+            const auto winUIColor = unbox_value<winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>>(value).Value();
             const Microsoft::Terminal::Core::Color terminalColor{ winUIColor.R, winUIColor.G, winUIColor.B, winUIColor.A };
-            return Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>{ terminalColor };
+            return winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>{ terminalColor };
         }
         else
         {
@@ -760,7 +875,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void ArgWrapper::BoolOptionalBindBack(const Windows::Foundation::IReference<bool> newValue)
+    void ArgWrapper::BoolBindBack(bool newValue)
+    {
+        const auto currentValue = UnboxBool(_Value);
+        if (currentValue != newValue)
+        {
+            Value(box_value(newValue));
+        }
+    }
+
+    void ArgWrapper::BoolOptionalBindBack(const winrt::Windows::Foundation::IReference<bool> newValue)
     {
         if (newValue)
         {
@@ -796,8 +920,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         if (newValue)
         {
-            const auto terminalCoreColor = unbox_value<Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>>(newValue).Value();
-            const Windows::UI::Color winuiColor{
+            const auto terminalCoreColor = unbox_value<winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>>(newValue).Value();
+            const winrt::Windows::UI::Color winuiColor{
                 .A = terminalCoreColor.A,
                 .R = terminalCoreColor.R,
                 .G = terminalCoreColor.G,
@@ -808,13 +932,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             // we create a whole new IReference even for the same underlying color
             if (_Value)
             {
-                const auto currentValue = unbox_value<Windows::Foundation::IReference<Windows::UI::Color>>(_Value).Value();
+                const auto currentValue = unbox_value<winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>>(_Value).Value();
                 if (currentValue == winuiColor)
                 {
                     return;
                 }
             }
-            Value(box_value(Windows::Foundation::IReference<Windows::UI::Color>{ winuiColor }));
+            Value(box_value(winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>{ winuiColor }));
         }
         else if (_Value)
         {
@@ -917,7 +1041,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 {
                     // The event handler when the flag is nullable is different because we have to update nullEntry
                     // i.e. if another flag gets turned on, nullEntry needs to be turned off and vice-versa
-                    entry.PropertyChanged([this, flagValue, nullEntry](const winrt::Windows::Foundation::IInspectable& sender, const winrt::Windows::UI::Xaml::Data::PropertyChangedEventArgs& args) {
+                    entry.PropertyChanged([this, flagValue, nullEntry](const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args) {
                         if (args.PropertyName() == L"IsSet")
                         {
                             EnumType local{ 0 };
@@ -945,7 +1069,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 {
                     // Non-nullable version
                     entry.PropertyChanged([this, flagValue](const winrt::Windows::Foundation::IInspectable& sender,
-                                                            const winrt::Windows::UI::Xaml::Data::PropertyChangedEventArgs& args) {
+                                                            const winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args) {
                         if (args.PropertyName() == L"IsSet")
                         {
                             auto flagWrapper = sender.as<winrt::Microsoft::Terminal::Settings::Editor::FlagEntry>();
@@ -973,7 +1097,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (nullable)
         {
             nullEntry.PropertyChanged([this](const winrt::Windows::Foundation::IInspectable& sender,
-                                             const winrt::Windows::UI::Xaml::Data::PropertyChangedEventArgs& args) {
+                                             const winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args) {
                 if (args.PropertyName() == L"IsSet")
                 {
                     auto wrapper = sender.as<winrt::Microsoft::Terminal::Settings::Editor::FlagEntry>();
@@ -1067,12 +1191,21 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     KeyChordViewModel::KeyChordViewModel(Control::KeyChord currentKeys)
     {
         CurrentKeys(currentKeys);
+
+        // DisplayLabel is derived from Index, so re-fire the change for it whenever Index changes.
+        PropertyChanged([this](const auto& /*sender*/, const Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args) {
+            if (args.PropertyName() == L"Index")
+            {
+                _NotifyChanges(L"DisplayLabel");
+            }
+        });
     }
 
     void KeyChordViewModel::CurrentKeys(const Control::KeyChord& newKeys)
     {
         _currentKeys = newKeys;
         KeyChordText(Model::KeyChordSerialization::ToString(_currentKeys));
+        _NotifyChanges(L"CurrentKeys", L"EditButtonName");
     }
 
     Control::KeyChord KeyChordViewModel::CurrentKeys() const noexcept
@@ -1125,9 +1258,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         DeleteKeyChordRequested.raise(*this, _currentKeys);
     }
 
-    hstring KeyChordViewModel::CancelButtonName() const noexcept { return RS_(L"Actions_CancelButton/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"); }
-    hstring KeyChordViewModel::AcceptButtonName() const noexcept { return RS_(L"Actions_AcceptButton/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"); }
-    hstring KeyChordViewModel::DeleteButtonName() const noexcept { return RS_(L"Actions_DeleteButton/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip"); }
+    hstring KeyChordViewModel::CancelButtonName() const noexcept { return RS_(L"Actions_CancelButton/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"); }
+    hstring KeyChordViewModel::AcceptButtonName() const noexcept { return RS_(L"Actions_AcceptButton/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"); }
+    hstring KeyChordViewModel::DeleteButtonName() const noexcept { return RS_(L"Actions_DeleteButton/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"); }
+    hstring KeyChordViewModel::EditButtonName() const { return hstring{ RS_fmt(L"Actions_EditButtonNameFormat", _KeyChordText) }; }
+
+    winrt::hstring KeyChordViewModel::DisplayLabel() const
+    {
+        return hstring{ RS_fmt(L"EditAction_KeyBindingNumberFormat", _Index) };
+    }
 
     ActionsViewModel::ActionsViewModel(Model::CascadiaSettings settings) :
         _Settings{ settings }
@@ -1148,12 +1287,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _MakeCommandVMsHelper();
     }
 
-    Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> ActionsViewModel::AvailableShortcutActionsAndNames()
+    winrt::Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> ActionsViewModel::AvailableShortcutActionsAndNames()
     {
         return _AvailableActionsAndNamesMap;
     }
 
-    Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> ActionsViewModel::NameToActionMap()
+    winrt::Windows::Foundation::Collections::IMap<winrt::hstring, Model::ShortcutAction> ActionsViewModel::NameToActionMap()
     {
         return _NameToActionMap;
     }
@@ -1277,7 +1416,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return _CurrentCommand;
     }
 
-    void ActionsViewModel::CmdListItemClicked(const IInspectable& /*sender*/, const winrt::Windows::UI::Xaml::Controls::ItemClickEventArgs& e)
+    void ActionsViewModel::CmdListItemClicked(const IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Controls::ItemClickEventArgs& e)
     {
         if (const auto item = e.ClickedItem())
         {
@@ -1293,6 +1432,43 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (keys)
         {
             _Settings.ActionMap().DeleteKeyBinding(keys);
+        }
+    }
+
+    // Returns the key chord row currently in edit mode, if any, ignoring "exclude".
+    Editor::KeyChordViewModel ActionsViewModel::FindKeyChordEditInProgress(const Editor::KeyChordViewModel& exclude) const
+    {
+        for (const auto& cmdVM : _CommandList)
+        {
+            if (const auto& chords{ cmdVM.KeyChordList() })
+            {
+                for (const auto& kcVM : chords)
+                {
+                    if (kcVM != exclude && kcVM.IsInEditMode())
+                    {
+                        return kcVM;
+                    }
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    // Discards an edit the user never accepted. Nothing reached the settings model, so this only
+    // affects the view models: an empty row is deleted, an existing chord just leaves edit mode.
+    void ActionsViewModel::CancelPendingKeyChordEdit()
+    {
+        if (const auto kcVM{ FindKeyChordEditInProgress(nullptr) })
+        {
+            kcVM.CancelChanges();
+        }
+    }
+
+    void ActionsViewModel::_RemoveStaleKeyChordVMs(const Control::KeyChord& keys, const Editor::KeyChordViewModel& exclude)
+    {
+        for (const auto& cmdVM : _CommandList)
+        {
+            get_self<CommandViewModel>(cmdVM)->RemoveMatchingKeyChord(keys, exclude);
         }
     }
 
@@ -1313,6 +1489,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 // update view model
                 auto senderVMImpl{ get_self<KeyChordViewModel>(senderVM) };
                 senderVMImpl->CurrentKeys(newKeys);
+
+                // AddKeyBinding reassigns newKeys to this command, removing it from the
+                // command that previously held it in the settings model.
+                // Mirror that in the view models so the stale row stops showing the chord.
+                // senderVM is excluded so the row the user just edited is preserved.
+                _RemoveStaleKeyChordVMs(newKeys, senderVM);
             }
 
             // reset the flyout if it's there
@@ -1336,7 +1518,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             const auto conflictingCmdName{ conflictingCmd.Name() };
             TextBlock conflictingCommandNameTB{};
             conflictingCommandNameTB.Text(fmt::format(L"\"{}\"", conflictingCmdName.empty() ? RS_(L"Actions_UnnamedCommandName") : conflictingCmdName));
-            conflictingCommandNameTB.FontStyle(Windows::UI::Text::FontStyle::Italic);
 
             TextBlock confirmationQuestionTB{};
             confirmationQuestionTB.Text(RS_(L"Actions_RenameConflictConfirmationQuestion"));
@@ -1437,7 +1618,20 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         cmdVM->DeleteRequested({ this, &ActionsViewModel::_CmdVMDeleteRequestedHandler });
         cmdVM->PropagateColorSchemeRequested({ this, &ActionsViewModel::_CmdVMPropagateColorSchemeRequestedHandler });
         cmdVM->PropagateColorSchemeNamesRequested({ this, &ActionsViewModel::_CmdVMPropagateColorSchemeNamesRequestedHandler });
-        cmdVM->PropertyChanged([weakThis{ get_weak() }](const IInspectable& sender, const Windows::UI::Xaml::Data::PropertyChangedEventArgs& args) {
+        cmdVM->FocusContainer([weakThis{ get_weak() }](const IInspectable& sender, const IInspectable& args) {
+            if (const auto self{ weakThis.get() })
+            {
+                // Aggregate each command's per-key-chord FocusContainer event into a
+                // single page-level event so the Actions page only subscribes once.
+                const auto cmdVM{ sender.try_as<Editor::CommandViewModel>() };
+                const auto kcVM{ args.try_as<Editor::KeyChordViewModel>() };
+                if (cmdVM && kcVM)
+                {
+                    self->FocusKeyChordContainerRequested.raise(cmdVM, kcVM);
+                }
+            }
+        });
+        cmdVM->PropertyChanged([weakThis{ get_weak() }](const IInspectable& sender, const Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args) {
             if (const auto self{ weakThis.get() })
             {
                 const auto senderVM{ sender.as<Editor::CommandViewModel>() };

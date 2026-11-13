@@ -14,12 +14,13 @@ namespace winrt::TerminalApp::implementation
     {
         SnippetsPaneContent();
 
-        winrt::Windows::UI::Xaml::FrameworkElement GetRoot();
+        winrt::Microsoft::UI::Xaml::FrameworkElement GetRoot();
 
-        safe_void_coroutine UpdateSettings(const winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings& settings);
+        safe_void_coroutine UpdateSettings(const winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings& settings,
+                                           const winrt::Microsoft::Terminal::Settings::Model::WindowSettings& windowSettings);
 
         winrt::Windows::Foundation::Size MinimumSize();
-        void Focus(winrt::Windows::UI::Xaml::FocusState reason = winrt::Windows::UI::Xaml::FocusState::Programmatic);
+        void Focus(winrt::Microsoft::UI::Xaml::FocusState reason = winrt::Microsoft::UI::Xaml::FocusState::Programmatic);
         void Close();
         winrt::Microsoft::Terminal::Settings::Model::INewContentArgs GetNewTerminalArgs(BuildStartupKind kind) const;
 
@@ -28,8 +29,8 @@ namespace winrt::TerminalApp::implementation
         uint64_t TaskbarProgress() { return 0; }
         bool ReadOnly() { return false; }
         winrt::hstring Icon() const;
-        Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() const noexcept { return nullptr; }
-        winrt::Windows::UI::Xaml::Media::Brush BackgroundBrush();
+        winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() const noexcept { return nullptr; }
+        winrt::Microsoft::UI::Xaml::Media::Brush BackgroundBrush();
 
         void SetLastActiveControl(const Microsoft::Terminal::Control::TermControl& control);
         bool HasSnippets() const;
@@ -43,15 +44,16 @@ namespace winrt::TerminalApp::implementation
 
         winrt::weak_ref<Microsoft::Terminal::Control::TermControl> _control{ nullptr };
         winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings _settings{ nullptr };
+        winrt::Microsoft::Terminal::Settings::Model::WindowSettings _windowSettings{ nullptr };
         winrt::Windows::Foundation::Collections::IObservableVector<TerminalApp::FilteredTask> _allTasks{ nullptr };
 
-        void _runCommandButtonClicked(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs&);
-        void _closePaneClick(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs&);
-        void _filterTextChanged(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& args);
+        void _runCommandButtonClicked(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs&);
+        void _closePaneClick(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs&);
+        void _filterTextChanged(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
 
         void _updateFilteredCommands();
-        void _treeItemInvokedHandler(const Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Controls::TreeViewItemInvokedEventArgs& e);
-        void _treeItemKeyUpHandler(const IInspectable& sender, const Windows::UI::Xaml::Input::KeyRoutedEventArgs& e);
+        void _treeItemInvokedHandler(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Controls::TreeViewItemInvokedEventArgs& e);
+        void _treeItemKeyUpHandler(const IInspectable& sender, const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e);
         void _runCommand(const Microsoft::Terminal::Settings::Model::Command& command);
     };
 
@@ -86,7 +88,7 @@ namespace winrt::TerminalApp::implementation
                 impl->UpdateFilter(_pattern);
             }
 
-            PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"Visibility" });
+            PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"Visibility" });
         }
 
         winrt::hstring Input()
@@ -114,12 +116,12 @@ namespace winrt::TerminalApp::implementation
         // Used to control if this item is visible in the TreeView. Turns out,
         // TreeView is in fact sane enough to remove items entirely if they're
         // Collapsed.
-        winrt::Windows::UI::Xaml::Visibility Visibility()
+        winrt::Microsoft::UI::Xaml::Visibility Visibility()
         {
             // Is there no filter, or do we match it?
             if ((!_pattern || _pattern->terms.empty() || _filteredCommand->Weight() > 0))
             {
-                return winrt::Windows::UI::Xaml::Visibility::Visible;
+                return winrt::Microsoft::UI::Xaml::Visibility::Visible;
             }
             // If we don't match, maybe one of our children does
             auto totalWeight = _filteredCommand->Weight();
@@ -129,7 +131,7 @@ namespace winrt::TerminalApp::implementation
                 totalWeight += impl->_filteredCommand->Weight();
             }
 
-            return totalWeight > 0 ? winrt::Windows::UI::Xaml::Visibility::Visible : winrt::Windows::UI::Xaml::Visibility::Collapsed;
+            return totalWeight > 0 ? winrt::Microsoft::UI::Xaml::Visibility::Visible : winrt::Microsoft::UI::Xaml::Visibility::Collapsed;
         };
 
         til::property_changed_event PropertyChanged;

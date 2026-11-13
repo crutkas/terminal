@@ -44,6 +44,8 @@ namespace Microsoft::Console::VirtualTerminal
 
         StringHandler ActionDcsDispatch(const VTID id, const VTParameters parameters) override;
 
+        StringHandler ActionApcDispatch(const VTID id) override;
+
         bool ActionOscDispatch(const size_t parameter, const std::wstring_view string) override;
 
         bool ActionSs3Dispatch(const wchar_t wch, const VTParameters parameters) noexcept override;
@@ -171,7 +173,8 @@ namespace Microsoft::Console::VirtualTerminal
             KKP_KittyKeyboardSet = VTID("=u"),
             KKP_KittyKeyboardQuery = VTID("?u"),
             KKP_KittyKeyboardPush = VTID(">u"),
-            KKP_KittyKeyboardPop = VTID("<u")
+            KKP_KittyKeyboardPop = VTID("<u"),
+            XT_RequestVersion = VTID(">q")
         };
 
         enum DcsActionCodes : uint64_t

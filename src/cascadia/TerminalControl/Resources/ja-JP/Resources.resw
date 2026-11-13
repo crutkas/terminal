@@ -145,19 +145,19 @@
     <value>テキストの貼り付け</value>
     <comment>The displayed caption for dragging text onto a terminal.</comment>
   </data>
-  <data name="SearchBox_CaseSensitivity.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_CaseSensitivity.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>大文字と小文字の区別</value>
     <comment>The name of the case sensitivity button on the search box control for accessibility.</comment>
   </data>
-  <data name="SearchBox_SearchForwards.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_SearchForwards.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>前方検索</value>
     <comment>The name of the search forward button for accessibility.</comment>
   </data>
-  <data name="SearchBox_SearchBackwards.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_SearchBackwards.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>後方検索</value>
     <comment>The name of the search backward button for accessibility.</comment>
   </data>
-  <data name="SearchBox_TextBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_TextBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>見つける</value>
     <comment>The name of the text box on the search box control for accessibility. This should match "SearchBox_TextBox.PlaceholderText"</comment>
   </data>
@@ -165,7 +165,7 @@
     <value>ターミナル</value>
     <comment>The type of control that the terminal adheres to. Used to identify how a user can interact with this kind of control.</comment>
   </data>
-  <data name="SearchBox_Close.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_Close.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>検索ボックスを閉じる</value>
     <comment>The explanation of the search box close button used by Narrator and other screen readers.</comment>
   </data>
@@ -292,7 +292,7 @@
   <data name="QuickFixButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>クイック修正</value>
   </data>
-  <data name="QuickFixButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="QuickFixButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>クイック修正</value>
   </data>
   <data name="SessionRestoreMessage" xml:space="preserve">
@@ -303,7 +303,7 @@
     <value>正規表現</value>
     <comment>The tooltip text for the button on the search box control governing the use of "regular expressions" ("regex").</comment>
   </data>
-  <data name="SearchBox_RegularExpression.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_RegularExpression.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>正規表現検索</value>
     <comment>The accessibility description text for the button on the search box control governing the use of "regular expressions" ("regex").</comment>
   </data>
@@ -315,7 +315,7 @@
     <value>クイック修正が利用可能です</value>
     <comment>"Quick fix" is referencing the same feature as "QuickFixButton.ToolTipService.ToolTip".</comment>
   </data>
-  <data name="QuickFixMenu.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="QuickFixMenu.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>クイック修正</value>
   </data>
   <data name="PreviewTextAnnouncement" xml:space="preserve">

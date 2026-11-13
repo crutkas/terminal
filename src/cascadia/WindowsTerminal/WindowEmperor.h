@@ -49,6 +49,10 @@ public:
     void FocusTabInAnyWindow(const winrt::TerminalApp::Tab& tab) const;
     // OpenWindow is used for opening a new window or summoning an existing window by name.
     void OpenWindow(const winrt::hstring& name);
+    // Live tab tear-out: a hidden standby window handed to TabView up front,
+    // adopted as a real window only once a tab is actually torn out.
+    HWND PrepareTearOutWindow();
+    uint64_t AdoptTearOutWindow(HWND hwnd);
 
 private:
     struct SummonWindowSelectionArgs
@@ -86,8 +90,14 @@ private:
     void _setupAumid(const std::wstring& aumid);
 
     wil::unique_hwnd _window;
+    // WinUI 3 needs a WinAppSDK DispatcherQueue before the Application is
+    // created; XAML-free code (ControlCore, ThrottledFunc, ...) still uses the
+    // system one. Both coexist on this thread and share this message loop.
+    winrt::Microsoft::UI::Dispatching::DispatcherQueueController _winAppSdkDispatcherQueueController{ nullptr };
+    winrt::Windows::System::DispatcherQueueController _systemDispatcherQueueController{ nullptr };
     winrt::TerminalApp::App _app{ nullptr };
     std::vector<std::shared_ptr<::AppHost>> _windows;
+    std::shared_ptr<::AppHost> _tearOutStandby;
     std::vector<winrt::Microsoft::Terminal::Settings::Model::GlobalSummonArgs> _hotkeys;
     NOTIFYICONDATA _notificationIcon{};
     UINT WM_TASKBARCREATED = 0;

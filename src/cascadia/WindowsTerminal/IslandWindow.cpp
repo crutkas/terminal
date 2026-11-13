@@ -8,14 +8,14 @@
 #include "icon.h"
 #include <dwmapi.h>
 #include <TerminalThemeHelpers.h>
-#include <CoreWindow.h>
+#include <TearOutLog.h>
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
 using namespace winrt::Windows::UI;
-using namespace winrt::Windows::UI::Composition;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Hosting;
+using namespace winrt::Microsoft::UI::Composition;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Hosting;
 using namespace winrt::Windows::Foundation::Numerics;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 using namespace winrt::Microsoft::Terminal::Control;
@@ -373,19 +373,18 @@ LRESULT IslandWindow::_OnMoving(const WPARAM /*wParam*/, const LPARAM lParam)
 void IslandWindow::Initialize()
 {
     _source = DesktopWindowXamlSource{};
+    _source.Initialize(winrt::Microsoft::UI::GetWindowIdFromWindow(_window.get()));
 
-    auto interop = _source.as<IDesktopWindowXamlSourceNative>();
-    winrt::check_hresult(interop->AttachToWindow(_window.get()));
-
-    // stash the child interop handle so we can resize it when the main hwnd is resized
-    interop->get_WindowHandle(&_interopWindowHandle);
+    // stash the child interop handle (the DesktopChildSiteBridge HWND) so we can
+    // resize it when the main hwnd is resized
+    _interopWindowHandle = winrt::Microsoft::UI::GetWindowFromWindowId(_source.SiteBridge().WindowId());
 
     // Immediately hide our XAML island hwnd. On earlier versions of Windows,
     // this HWND could sometimes appear as an actual window in the taskbar
     // without this!
     ShowWindow(_interopWindowHandle, SW_HIDE);
 
-    _rootGrid = winrt::Windows::UI::Xaml::Controls::Grid();
+    _rootGrid = winrt::Microsoft::UI::Xaml::Controls::Grid();
     _source.Content(_rootGrid);
 
     // initialize the taskbar object
@@ -399,9 +398,9 @@ void IslandWindow::Initialize()
 
     _systemMenuNextItemId = IDM_SYSTEM_MENU_BEGIN;
 
-    // Enable vintage opacity by removing the XAML emergency backstop, GH#603.
-    // We don't really care if this failed or not.
-    TerminalTrySetTransparentBackground(true);
+    // WinUI 3 islands have no emergency backstop, so the system-XAML
+    // TerminalTrySetTransparentBackground hook (GH#603) is unnecessary. Calling it
+    // would also load the system Windows.UI.Xaml.dll into the process.
 }
 
 void IslandWindow::OnSize(const UINT width, const UINT height)
@@ -641,6 +640,16 @@ void IslandWindow::_OnGetMinMaxInfo(const WPARAM /*wParam*/, const LPARAM lParam
         return 0;
     case WM_WINDOWPOSCHANGING:
     {
+        // A torn-out window that holds a dragged tab must stay visible for the
+        // whole drag; TabView's tear-out loop may still try to hide it. Log who
+        // asked, and keep it shown. (TerminalPage sets the property.)
+        if (const auto pos = reinterpret_cast<LPWINDOWPOS>(lparam);
+            pos && WI_IsFlagSet(pos->flags, SWP_HIDEWINDOW) && GetPropW(_window.get(), L"WT.TornOutHoldsTabs"))
+        {
+            TearOutLog::LogWithStack("island blocked hide of torn-out window holding a tab");
+            WI_ClearFlag(pos->flags, SWP_HIDEWINDOW);
+        }
+
         // GH#10274 - if the quake window gets moved to another monitor via aero
         // snap (win+shift+arrows), then re-adjust the size for the new monitor.
         if (IsQuakeWindow())
@@ -753,7 +762,7 @@ void IslandWindow::OnRestore()
     // TODO GH#1989 Stop rendering island content when the app is minimized.
 }
 
-void IslandWindow::SetContent(winrt::Windows::UI::Xaml::UIElement content)
+void IslandWindow::SetContent(winrt::Microsoft::UI::Xaml::UIElement content)
 {
     _rootGrid.Children().Clear();
     _rootGrid.Children().Append(content);
@@ -815,7 +824,7 @@ void IslandWindow::OnAppInitialized()
 // - arg: the ElementTheme to use as the new theme for the UI
 // Return Value:
 // - <none>
-void IslandWindow::OnApplicationThemeChanged(const winrt::Windows::UI::Xaml::ElementTheme& requestedTheme)
+void IslandWindow::OnApplicationThemeChanged(const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme)
 {
     _rootGrid.RequestedTheme(requestedTheme);
     // Invalidate the window rect, so that we'll repaint any elements we're

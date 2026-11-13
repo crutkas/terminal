@@ -398,16 +398,73 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         return _startupInfo.showWindow;
     }
 
+    // Launches the pseudoconsole and client early so that it can start up in
+    // parallel with the UI. Output stays buffered in the pipe until Start()
+    // spins up the output thread. Failures are only logged; Start() will then
+    // retry the launch and report the error to the user as usual.
+    void ConptyConnection::Prestart()
+    {
+        const std::lock_guard guard{ _startMutex };
+        if (_pipe || _prestarted || _closeRequested || _isStateAtOrBeyond(ConnectionState::Connecting))
+        {
+            return;
+        }
+
+        try
+        {
+            WT_STARTUP_MARK("prespawnStart");
+            const til::size dimensions{ _cols, _rows };
+            auto pipe = Utils::CreateOverlappedPipe(PIPE_ACCESS_DUPLEX, 128 * 1024);
+            THROW_IF_FAILED(ConptyCreatePseudoConsole(til::unwrap_coord_size(dimensions), pipe.client.get(), pipe.client.get(), _flags, &_hPC));
+            _pipe = std::move(pipe.server);
+
+            _LaunchAttachedClient();
+            _prestartRows = _rows;
+            _prestartCols = _cols;
+            _prestarted = true;
+            WT_STARTUP_MARK("prespawnLaunched");
+        }
+        catch (...)
+        {
+            LOG_CAUGHT_EXCEPTION();
+            _piClient.reset();
+            _hPC.reset();
+            _pipe.reset();
+        }
+    }
+
     void ConptyConnection::Start()
     try
     {
+        const std::lock_guard guard{ _startMutex };
         _transitionToState(ConnectionState::Connecting);
+        WT_STARTUP_MARK("connectionStart");
 
         const til::size dimensions{ gsl::narrow<til::CoordType>(_cols), gsl::narrow<til::CoordType>(_rows) };
 
         // If we do not have pipes already, then this is a fresh connection... not an inbound one that is a received
         // handoff from an already-started PTY process.
-        if (!_pipe)
+        if (_prestarted)
+        {
+            // Prestart() already launched the client; finish the setup it deferred.
+            _prestarted = false;
+            if (_rows != _prestartRows || _cols != _prestartCols)
+            {
+                THROW_IF_FAILED(ConptyResizePseudoConsole(_hPC.get(), til::unwrap_coord_size(dimensions)));
+            }
+
+            if (_initialParentHwnd != 0)
+            {
+                THROW_IF_FAILED(ConptyReparentPseudoConsole(_hPC.get(), reinterpret_cast<HWND>(_initialParentHwnd)));
+            }
+
+            if (_initialVisibility)
+            {
+                THROW_IF_FAILED(ConptyShowHidePseudoConsole(_hPC.get(), _initialVisibility));
+            }
+            WT_STARTUP_MARK("prespawnAdopted");
+        }
+        else if (!_pipe)
         {
             auto pipe = Utils::CreateOverlappedPipe(PIPE_ACCESS_DUPLEX, 128 * 1024);
             if (!_StartInprocPseudoConsole(dimensions, pipe.client.get()))
@@ -432,6 +489,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             }
 
             _LaunchAttachedClient();
+            WT_STARTUP_MARK("clientLaunched");
         }
         // But if it was an inbound handoff... attempt to synchronize the size of it with what our connection
         // window is expecting it to be on the first layout.
@@ -609,6 +667,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
     void ConptyConnection::Resize(uint32_t rows, uint32_t columns)
     {
+        const std::lock_guard guard{ _startMutex };
         // Always keep these in case we ever want to disconnect/restart
         _rows = rows;
         _cols = columns;
@@ -621,6 +680,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
     void ConptyConnection::ResetSize()
     {
+        const std::lock_guard guard{ _startMutex };
         if (_isConnected())
         {
             THROW_IF_FAILED(ConptyResizePseudoConsole(_hPC.get(), { Utils::ClampToShortMax(_cols, 1), Utils::ClampToShortMax(_rows, 1) }));
@@ -629,6 +689,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
     void ConptyConnection::ClearBuffer(bool keepCursorRow)
     {
+        const std::lock_guard guard{ _startMutex };
         // If we haven't connected yet, then we really don't need to do
         // anything. The connection should already start clear!
         if (_isConnected())
@@ -639,6 +700,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
     void ConptyConnection::ShowHide(const bool show)
     {
+        const std::lock_guard guard{ _startMutex };
         // If we haven't connected yet, then stash for when we do connect.
         if (_isConnected())
         {
@@ -652,6 +714,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
     void ConptyConnection::ReparentWindow(const uint64_t newParent)
     {
+        const std::lock_guard guard{ _startMutex };
         // If we haven't started connecting at all, stash this HWND to use once we have started.
         if (!_isStateAtOrBeyond(ConnectionState::Connecting))
         {
@@ -675,6 +738,11 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
     void ConptyConnection::Close() noexcept
     try
     {
+        // Wait for a concurrent Start() to finish, but don't hold the lock while joining the output thread.
+        {
+            const std::lock_guard guard{ _startMutex };
+            _closeRequested = true;
+        }
         _transitionToState(ConnectionState::Closing);
 
         // This will signal ConPTY to send out a CTRL_CLOSE_EVENT to all attached clients.
@@ -799,6 +867,13 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
                                       TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
                                       TelemetryPrivacyDataTag(PDT_ProductAndServicePerformance));
                     _receivedFirstByte = true;
+                    WT_STARTUP_MARK("firstOutput");
+                }
+
+                if (_traceOutputs < 12)
+                {
+                    ++_traceOutputs;
+                    WT_STARTUP_MARK("connOutput");
                 }
 
                 try

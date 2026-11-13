@@ -7,15 +7,15 @@
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Graphics::Display;
 using namespace winrt::Windows::UI;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Windows::UI::Core;
-using namespace winrt::Windows::UI::Xaml::Media;
+using namespace winrt::Microsoft::UI::Xaml::Media;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 using namespace winrt::Microsoft::Terminal::Control;
 using namespace winrt::Microsoft::Terminal::TerminalConnection;
 using namespace winrt::TerminalApp;
 
-static const int PaneBorderSize = 2;
+static const int PaneBorderSize = 1;
 static const int CombinedPaneBorderSize = 2 * PaneBorderSize;
 
 // WARNING: Don't do this! This won't work
@@ -25,7 +25,9 @@ static const int CombinedPaneBorderSize = 2 * PaneBorderSize;
 // 200ms was chosen because it's quick enough that it doesn't break your
 // flow, but not too quick to see
 static const int AnimationDurationInMilliseconds = 200;
-static const Duration AnimationDuration = DurationHelper::FromTimeSpan(winrt::Windows::Foundation::TimeSpan(std::chrono::milliseconds(AnimationDurationInMilliseconds)));
+// Built directly rather than via DurationHelper so that loading TerminalApp.dll
+// doesn't activate a XAML factory from a static initializer (~12% of App ctor time).
+static const Duration AnimationDuration{ std::chrono::milliseconds(AnimationDurationInMilliseconds), DurationType::TimeSpan };
 
 Pane::Pane(IPaneContent content, const bool lastFocused) :
     _lastActive{ lastFocused }
@@ -976,7 +978,7 @@ void Pane::_ContentGotFocusHandler(const winrt::Windows::Foundation::IInspectabl
                                    const RoutedEventArgs& /* args */)
 {
     auto f = FocusState::Programmatic;
-    if (const auto o = sender.try_as<winrt::Windows::UI::Xaml::Controls::Control>())
+    if (const auto o = sender.try_as<winrt::Microsoft::UI::Xaml::Controls::Control>())
     {
         f = o.FocusState();
     }
@@ -1232,6 +1234,16 @@ void Pane::UpdateVisuals()
     const auto& brush{ _ComputeBorderColor() };
     _borderFirst.BorderBrush(brush);
     _borderSecond.BorderBrush(brush);
+
+    // Unfocused panes recede, so the focused one reads as the place you type.
+    // A lone pane (no neighbors) is never dimmed.
+    if (_IsLeaf())
+    {
+        if (const auto child{ _borderFirst.Child() })
+        {
+            child.Opacity((_lastActive || _borders == Borders::None) ? 1.0 : 0.62);
+        }
+    }
 }
 
 // Method Description:
@@ -1295,11 +1307,12 @@ void Pane::_FocusFirstChild()
     }
 }
 
-void Pane::UpdateSettings(const CascadiaSettings& settings)
+void Pane::UpdateSettings(const CascadiaSettings& settings,
+                          const winrt::Microsoft::Terminal::Settings::Model::WindowSettings& windowSettings)
 {
     if (_content)
     {
-        _content.UpdateSettings(settings);
+        _content.UpdateSettings(settings, windowSettings);
     }
 }
 
@@ -2848,13 +2861,12 @@ void Pane::_AdvanceSnappedDimension(const bool widthOrHeight, LayoutSizeNode& si
 
 // Method Description:
 // - Get the absolute minimum size that this pane can be resized to and still
-//   have 1x1 character visible, in each of its children. If we're a leaf, we'll
-//   include the space needed for borders _within_ us.
+//   satisfy each child's MinimumSize. If we're a leaf, we'll include the
+//   space needed for borders _within_ us.
 // Arguments:
 // - <none>
 // Return Value:
-// - The minimum size that this pane can be resized to and still have a visible
-//   character.
+// - The minimum size that this pane can be resized to and still fit its content.
 Size Pane::_GetMinSize() const
 {
     if (_IsLeaf())
@@ -3061,7 +3073,7 @@ void Pane::BroadcastString(const winrt::Microsoft::Terminal::Control::TermContro
     });
 }
 
-winrt::Windows::UI::Xaml::Media::SolidColorBrush Pane::_ComputeBorderColor()
+winrt::Microsoft::UI::Xaml::Media::SolidColorBrush Pane::_ComputeBorderColor()
 {
     if (_lastActive)
     {
@@ -3076,7 +3088,7 @@ winrt::Windows::UI::Xaml::Media::SolidColorBrush Pane::_ComputeBorderColor()
     return _themeResources.unfocusedBorderBrush;
 }
 
-void Pane::_borderTappedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Windows::UI::Xaml::Input::TappedRoutedEventArgs& e)
+void Pane::_borderTappedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Input::TappedRoutedEventArgs& e)
 {
     _FocusFirstChild();
     e.Handled(true);

@@ -17,6 +17,10 @@ namespace Microsoft.Terminal.TerminalConnection
         void ResetSize();
         void ClearBuffer(Boolean keepCursorRow);
 
+        // Spawns the pseudoconsole and client process ahead of Start(), without
+        // reading output or changing the connection state. Start() adopts it.
+        void Prestart();
+
         void ShowHide(Boolean show);
 
         void ReparentWindow(UInt64 newParent);

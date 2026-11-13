@@ -13,7 +13,7 @@
 #include "TerminalPaneContent.g.cpp"
 
 using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 using namespace winrt::Microsoft::Terminal::Control;
 using namespace winrt::Microsoft::Terminal::TerminalConnection;
@@ -49,7 +49,7 @@ namespace winrt::TerminalApp::implementation
         _controlEvents = {};
     }
 
-    winrt::Windows::UI::Xaml::FrameworkElement TerminalPaneContent::GetRoot()
+    winrt::Microsoft::UI::Xaml::FrameworkElement TerminalPaneContent::GetRoot()
     {
         return _control;
     }
@@ -61,7 +61,7 @@ namespace winrt::TerminalApp::implementation
     {
         return _control.MinimumSize();
     }
-    void TerminalPaneContent::Focus(winrt::Windows::UI::Xaml::FocusState reason)
+    void TerminalPaneContent::Focus(winrt::Microsoft::UI::Xaml::FocusState reason)
     {
         _control.Focus(reason);
     }
@@ -79,7 +79,7 @@ namespace winrt::TerminalApp::implementation
         return _profile.Icon().Resolved();
     }
 
-    Windows::Foundation::IReference<winrt::Windows::UI::Color> TerminalPaneContent::TabColor() const noexcept
+    winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> TerminalPaneContent::TabColor() const noexcept
     {
         return _control.TabColor();
     }
@@ -204,7 +204,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         const auto weakThis = get_weak();
-        co_await wil::resume_foreground(_control.Dispatcher());
+        co_await wil::resume_foreground(_control.DispatcherQueue());
         const auto strongThis = weakThis.get();
         if (!strongThis)
         {
@@ -307,7 +307,8 @@ namespace winrt::TerminalApp::implementation
         RestartTerminalRequested.raise(*this, nullptr);
     }
 
-    void TerminalPaneContent::UpdateSettings(const CascadiaSettings& settings)
+    void TerminalPaneContent::UpdateSettings(const CascadiaSettings& settings,
+                                             const winrt::Microsoft::Terminal::Settings::Model::WindowSettings& /*windowSettings*/)
     {
         // Reload our profile from the settings model to propagate bell mode, icon, and close on exit mode (anything that uses _profile).
         const auto profile{ settings.FindProfile(_profile.Guid()) };
@@ -328,7 +329,7 @@ namespace winrt::TerminalApp::implementation
         _isDefTermSession = true;
     }
 
-    winrt::Windows::UI::Xaml::Media::Brush TerminalPaneContent::BackgroundBrush()
+    winrt::Microsoft::UI::Xaml::Media::Brush TerminalPaneContent::BackgroundBrush()
     {
         return _control.BackgroundBrush();
     }
@@ -337,7 +338,7 @@ namespace winrt::TerminalApp::implementation
     {
         return _control.SnapDimensionToGrid(direction == PaneSnapDirection::Width, sizeToSnap);
     }
-    Windows::Foundation::Size TerminalPaneContent::GridUnitSize()
+    winrt::Windows::Foundation::Size TerminalPaneContent::GridUnitSize()
     {
         return _control.CharacterDimensions();
     }

@@ -40,7 +40,7 @@
             "name": "Windows PowerShell",
             "commandline": "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
             "icon": "ms-appx:///ProfileIcons/{61c54bbd-c2c6-5271-96e7-009a87ff44bf}.png",
-            "colorScheme": "Campbell",
+            "colorScheme": { "dark": "One Half Dark", "light": "One Half Light" },
             "antialiasingMode": "grayscale",
             "closeOnExit": "automatic",
             "cursorShape": "bar",
@@ -48,7 +48,7 @@
             "fontSize": 12,
             "hidden": false,
             "historySize": 9001,
-            "padding": "8, 8, 8, 8",
+            "padding": "16, 12",
             "snapOnInput": true,
             "altGrAliasing": true,
             "startingDirectory": "%USERPROFILE%",
@@ -59,7 +59,7 @@
             "name": "Command Prompt",
             "commandline": "%SystemRoot%\\System32\\cmd.exe",
             "icon": "ms-appx:///ProfileIcons/{0caa0dad-35be-5f56-a8ff-afceeeaa6101}.png",
-            "colorScheme": "Campbell",
+            "colorScheme": { "dark": "One Half Dark", "light": "One Half Light" },
             "antialiasingMode": "grayscale",
             "closeOnExit": "automatic",
             "cursorShape": "bar",
@@ -67,7 +67,7 @@
             "fontSize": 12,
             "hidden": false,
             "historySize": 9001,
-            "padding": "8, 8, 8, 8",
+            "padding": "16, 12",
             "snapOnInput": true,
             "altGrAliasing": true,
             "startingDirectory": "%USERPROFILE%",
@@ -447,36 +447,48 @@
         {
             "name": "light",
             "window": {
-                "applicationTheme": "light"
+                "applicationTheme": "light",
+                "useMica": true
             },
             "tab": {
                 "background": "terminalBackground",
-                "unfocusedBackground": "#00000000"
+                "unfocusedBackground": "#00000000",
+                "showCloseButton": "hover"
             },
             "tabRow": {
-                "unfocusedBackground": "#FFFFFFFF"
+                "background": "#00000000",
+                "unfocusedBackground": "#00000000"
             }
         },
         {
             "name": "dark",
             "window": {
-                "applicationTheme": "dark"
+                "applicationTheme": "dark",
+                "useMica": true
             },
             "tab": {
                 "background": "terminalBackground",
-                "unfocusedBackground": "#00000000"
+                "unfocusedBackground": "#00000000",
+                "showCloseButton": "hover"
             },
             "tabRow": {
-                "unfocusedBackground": "#333333FF"
+                "background": "#00000000",
+                "unfocusedBackground": "#00000000"
             }
         },
         {
             "name": "system",
             "window": {
-                "applicationTheme": "system"
+                "applicationTheme": "system",
+                "useMica": true
             },
             "tab": {
                 "background": "terminalBackground",
+                "unfocusedBackground": "#00000000",
+                "showCloseButton": "hover"
+            },
+            "tabRow": {
+                "background": "#00000000",
                 "unfocusedBackground": "#00000000"
             }
         },

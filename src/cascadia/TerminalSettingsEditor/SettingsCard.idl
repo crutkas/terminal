@@ -1,0 +1,45 @@
+// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT license.
+
+namespace Microsoft.Terminal.Settings.Editor
+{
+    enum SettingsCardContentAlignment
+    {
+        Right,
+        Left,
+        Vertical
+    };
+
+    // Unlike the toolkit, we need to derive from Button for proper UIA behavior.
+    [default_interface] runtimeclass SettingsCard : Microsoft.UI.Xaml.Controls.Button
+    {
+        SettingsCard();
+
+        Object Header;
+        static Microsoft.UI.Xaml.DependencyProperty HeaderProperty { get; };
+
+        Object Description;
+        static Microsoft.UI.Xaml.DependencyProperty DescriptionProperty { get; };
+
+        Microsoft.UI.Xaml.Controls.IconElement HeaderIcon;
+        static Microsoft.UI.Xaml.DependencyProperty HeaderIconProperty { get; };
+
+        Object ActionIcon;
+        static Microsoft.UI.Xaml.DependencyProperty ActionIconProperty { get; };
+
+        String ActionIconToolTip;
+        static Microsoft.UI.Xaml.DependencyProperty ActionIconToolTipProperty { get; };
+
+        Boolean IsClickEnabled;
+        static Microsoft.UI.Xaml.DependencyProperty IsClickEnabledProperty { get; };
+
+        Boolean IsActionIconVisible;
+        static Microsoft.UI.Xaml.DependencyProperty IsActionIconVisibleProperty { get; };
+
+        Boolean IsExperimental;
+        static Microsoft.UI.Xaml.DependencyProperty IsExperimentalProperty { get; };
+
+        SettingsCardContentAlignment ContentAlignment;
+        static Microsoft.UI.Xaml.DependencyProperty ContentAlignmentProperty { get; };
+    };
+}

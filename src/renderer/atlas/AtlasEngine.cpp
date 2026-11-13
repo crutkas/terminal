@@ -116,6 +116,14 @@ try
         }
     }
 
+    if (_api.invalidatedRows.empty() && _api.invalidatedCursorArea.empty() && !RequiresContinuousRedraw())
+    {
+        _api.invalidatedCursorArea = invalidatedAreaNone;
+        _api.invalidatedRows = invalidatedRowsNone;
+        _api.scrollOffset = 0;
+        return S_FALSE;
+    }
+
     _api.dirtyRect = {
         0,
         _api.invalidatedRows.start,
@@ -258,14 +266,6 @@ CATCH_RETURN()
 try
 {
     _flushBufferLine();
-
-    for (const auto r : _p.rows)
-    {
-        if (r->bitmap.revision != 0 && !r->bitmap.active)
-        {
-            r->bitmap = {};
-        }
-    }
 
     // PaintCursor() is only called when the cursor is visible, but we need to invalidate the cursor area
     // even if it isn't. Otherwise, a transition from a visible to an invisible cursor wouldn't be rendered.
@@ -545,49 +545,49 @@ try
 }
 CATCH_RETURN()
 
-[[nodiscard]] HRESULT AtlasEngine::PaintImageSlice(const ImageSlice& imageSlice, const til::CoordType targetRow, const til::CoordType viewportLeft) noexcept
+[[nodiscard]] HRESULT AtlasEngine::PrepareImageFrame(const ImageFrameInfo info) noexcept
+try
+{
+    _api.imagePlacements.assign(info.placements.begin(), info.placements.end());
+    _p.imageSurfaces.assign(info.surfaces.begin(), info.surfaces.end());
+    _api.imageViewportOrigin = info.viewportOrigin;
+    return S_OK;
+}
+CATCH_RETURN()
+
+// cellBackgrounds is unused here: this engine draws the whole row's backgrounds in
+// its own pass before any of the image quads it appends below, so content between
+// the background and the text already composites over the right color.
+[[nodiscard]] HRESULT AtlasEngine::BeginRowImages(const til::CoordType targetRow, const til::CoordType /*viewportLeft*/, const std::span<const uint8_t> defaultBackgroundMask, const std::span<const COLORREF> /*cellBackgrounds*/) noexcept
 try
 {
     const auto y = clamp<til::CoordType>(targetRow, 0, _p.s->viewportCellCount.y - 1);
     const auto row = _p.rows[y];
-    const auto revision = imageSlice.Revision();
-    const auto srcWidth = std::max(0, imageSlice.PixelWidth());
-    const auto srcCellSize = imageSlice.CellSize();
-    auto& b = row->bitmap;
-
-    // If this row's ImageSlice has changed we need to update our snapshot.
-    // Theoretically another _p.rows[y]->bitmap may have this particular revision already,
-    // but that can only happen if we're scrolling _and_ the entire viewport was invalidated.
-    if (b.revision != revision)
+    row->images.clear();
+    row->imageDefaultBackground.assign(defaultBackgroundMask.begin(), defaultBackgroundMask.end());
+    const auto bufferRow = targetRow + _api.imageViewportOrigin.y;
+    for (const auto& placement : _api.imagePlacements)
     {
-        const auto srcHeight = std::max(0, srcCellSize.height);
-        const auto pixels = imageSlice.Pixels();
-        const auto expectedSize = gsl::narrow_cast<size_t>(srcWidth) * gsl::narrow_cast<size_t>(srcHeight);
-
-        // Sanity check.
-        if (pixels.size() != expectedSize)
+        const auto bounds = placement.CellBounds();
+        if (bufferRow >= bounds.top && bufferRow < bounds.bottom)
         {
-            assert(false);
-            return S_OK;
+            if (auto fragment = placement.Crop({ bounds.left, bufferRow, bounds.right, bufferRow + 1 }))
+            {
+                row->images.emplace_back(std::move(*fragment));
+            }
         }
-
-        if (b.source.size() != pixels.size())
-        {
-            b.source = Buffer<u32, 32>{ pixels.size() };
-        }
-
-        memcpy(b.source.data(), pixels.data(), pixels.size_bytes());
-        b.revision = revision;
-        b.sourceSize.x = srcWidth;
-        b.sourceSize.y = srcHeight;
     }
 
-    b.targetOffset = (imageSlice.ColumnOffset() - viewportLeft);
-    b.targetWidth = srcWidth / srcCellSize.width;
-    b.active = true;
     return S_OK;
 }
 CATCH_RETURN()
+
+[[nodiscard]] HRESULT AtlasEngine::EndRowImages() noexcept
+{
+    // Nothing to do: this backend defers all drawing, so the row's snapshots are
+    // placed relative to its text when the frame is actually drawn.
+    return S_OK;
+}
 
 [[nodiscard]] HRESULT AtlasEngine::PaintSelection(const til::rect& rect) noexcept
 {

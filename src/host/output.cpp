@@ -21,11 +21,12 @@ using namespace Microsoft::Console::Interactivity;
 {
     auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
 
-    FontInfo fiFont(gci.GetFaceName(),
-                    gsl::narrow_cast<unsigned char>(gci.GetFontFamily()),
-                    gci.GetFontWeight(),
-                    gci.GetFontSize(),
-                    gci.GetCodePage());
+    FontInfoDesired fiFont;
+    fiFont.SetFaceName(gci.GetFaceName());
+    fiFont.SetFamily(gsl::narrow_cast<unsigned char>(gci.GetFontFamily()));
+    fiFont.SetWeight(gci.GetFontWeight());
+    fiFont.SetCodePage(gci.GetCodePage());
+    fiFont.SetPixelCellSize(gci.GetFontSize());
 
     // For East Asian version, we want to get the code page from the registry or shell32, so we can specify console
     // codepage by console.cpl or shell32. The default codepage is OEMCP.
@@ -38,6 +39,7 @@ using namespace Microsoft::Console::Interactivity;
 
     auto Status = SCREEN_INFORMATION::CreateInstance(gci.GetWindowSize(),
                                                      fiFont,
+                                                     FontInfo{},
                                                      gci.GetScreenBufferSize(),
                                                      TextAttribute{},
                                                      TextAttribute{ gci.GetPopupFillAttribute() },
@@ -95,6 +97,8 @@ static void _CopyRectangle(SCREEN_INFORMATION& screenInfo,
     //    erase the source material before it can be copied/moved to the new location.
     {
         const auto target = Viewport::FromDimensions(targetOrigin, source.Dimensions());
+        auto& textBuffer = screenInfo.GetTextBuffer();
+        const auto sourceImages = textBuffer.GetImages().Snapshot();
         const auto walkDirection = Viewport::DetermineWalkDirection(source, target);
 
         auto sourcePos = source.GetWalkOrigin(walkDirection);
@@ -103,17 +107,30 @@ static void _CopyRectangle(SCREEN_INFORMATION& screenInfo,
         // Note that we read two cells from the source before we start writing
         // to the target, so a two-cell DBCS character can't accidentally delete
         // itself when moving one cell horizontally.
+        const auto getImageCellRef = [&](const til::point position) noexcept {
+            if (const auto metadata = textBuffer.GetRowByOffset(position.y).GetImageCellRef(position.x))
+            {
+                return *metadata;
+            }
+            return ImageCellRef{};
+        };
         auto next = OutputCell(*screenInfo.GetCellDataAt(sourcePos));
+        auto nextMetadata = getImageCellRef(sourcePos);
         do
         {
             const auto current = next;
+            const auto currentMetadata = nextMetadata;
             source.WalkInBounds(sourcePos, walkDirection);
             next = OutputCell(*screenInfo.GetCellDataAt(sourcePos));
-            screenInfo.GetTextBuffer().WriteLine(OutputCellIterator({ &current, 1 }), targetPos);
+            nextMetadata = getImageCellRef(sourcePos);
+            textBuffer.WriteLine(OutputCellIterator({ &current, 1 }), targetPos);
+            if (currentMetadata.valid)
+            {
+                textBuffer.GetMutableRowByOffset(targetPos.y).SetImageCellRef(targetPos.x, currentMetadata);
+            }
         } while (target.WalkInBounds(targetPos, walkDirection));
 
-        auto& textBuffer = screenInfo.GetTextBuffer();
-        ImageSlice::CopyBlock(textBuffer, source.ToExclusive(), textBuffer, target.ToExclusive());
+        sourceImages.CopyArea(source.ToExclusive(), targetOrigin, textBuffer.GetMutableImages());
     }
 }
 
@@ -260,6 +277,11 @@ std::string ReadOutputStringA(const SCREEN_INFORMATION& screenInfo,
 void ScreenBufferSizeChange(const til::size coordNewSize)
 {
     const auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+
+    if (WI_IsFlagClear(gci.pInputBuffer->InputMode, ENABLE_WINDOW_INPUT))
+    {
+        return;
+    }
 
     try
     {
@@ -417,9 +439,6 @@ void ScrollRegion(SCREEN_INFORMATION& screenInfo,
     {
         const auto& view = remaining.at(i);
         screenInfo.WriteRect(fillData, view);
-
-        // If the region has image content it needs to be erased.
-        ImageSlice::EraseBlock(screenInfo.GetTextBuffer(), view.ToExclusive());
 
         // If we're scrolling an area that encompasses the full buffer width,
         // then the filled rows should also have their line rendition reset.

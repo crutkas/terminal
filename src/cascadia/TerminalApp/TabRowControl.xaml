@@ -50,7 +50,7 @@
                 <Button x:Name="WorkspaceDropdown"
                         x:Uid="WorkspaceDropdown"
                         Margin="4,0,0,4"
-                        Padding="8,0,0,0"
+                        Padding="8,0,8,0"
                         VerticalAlignment="Stretch"
                         Background="Transparent"
                         BorderThickness="0"
@@ -79,11 +79,6 @@
 
         <mux:TabView.TabStripFooter>
             <Grid>
-                <!--  Remove this border after WinUI 2.8  -->
-                <Border Height="1"
-                        VerticalAlignment="Bottom"
-                        Background="{ThemeResource CardStrokeColorDefaultBrush}" />
-
                 <mux:SplitButton x:Name="NewTabButton"
                                  x:Uid="NewTabSplitButton"
                                  Height="24"

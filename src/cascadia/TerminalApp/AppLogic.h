@@ -32,6 +32,8 @@ namespace winrt::TerminalApp::implementation
 
         AppLogic();
 
+        static void StartSettingsPrefetch();
+
         void Create();
         bool IsRunningElevated() const noexcept;
         bool CanDragDrop() const noexcept;
@@ -39,13 +41,11 @@ namespace winrt::TerminalApp::implementation
         void ReloadSettingsThrottled();
         void NotifyRootInitialized();
 
-        bool HasSettingsStartupActions() const noexcept;
-
         Microsoft::Terminal::Settings::Model::CascadiaSettings Settings() const noexcept;
 
-        Windows::Foundation::Collections::IMapView<Microsoft::Terminal::Control::KeyChord, Microsoft::Terminal::Settings::Model::Command> GlobalHotkeys();
+        winrt::Windows::Foundation::Collections::IMapView<Microsoft::Terminal::Control::KeyChord, Microsoft::Terminal::Settings::Model::Command> GlobalHotkeys();
 
-        TerminalApp::TerminalWindow CreateNewWindow();
+        TerminalApp::TerminalWindow CreateNewWindow(const winrt::hstring& windowName);
 
         winrt::TerminalApp::ContentManager ContentManager();
 
@@ -61,9 +61,6 @@ namespace winrt::TerminalApp::implementation
         winrt::hstring _settingsLoadExceptionText;
         HRESULT _settingsLoadedResult = S_OK;
         bool _loadedInitialSettings = false;
-
-        bool _hasSettingsStartupActions{ false };
-        ::TerminalApp::AppCommandlineArgs _settingsAppArgs;
 
         std::shared_ptr<ThrottledFunc<>> _reloadSettings;
 

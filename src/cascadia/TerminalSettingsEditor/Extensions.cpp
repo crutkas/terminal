@@ -14,9 +14,9 @@
 
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
@@ -79,19 +79,21 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void Extensions::ExtensionNavigator_Click(const IInspectable& sender, const RoutedEventArgs& /*args*/)
     {
-        const auto extPkgVM = sender.as<Controls::Button>().Tag().as<Editor::ExtensionPackageViewModel>();
+        const auto extPkgVM = sender.as<FrameworkElement>().Tag().as<Editor::ExtensionPackageViewModel>();
         _ViewModel.CurrentExtensionPackage(extPkgVM);
     }
 
     void Extensions::NavigateToProfile_Click(const IInspectable& sender, const RoutedEventArgs& /*args*/)
     {
-        const auto& profileGuid = sender.as<Controls::Button>().Tag().as<guid>();
+        const auto element = sender.as<FrameworkElement>();
+        const auto profileGuid = winrt::unbox_value<winrt::guid>(element.Tag());
         get_self<ExtensionsViewModel>(_ViewModel)->NavigateToProfile(profileGuid);
     }
 
     void Extensions::NavigateToColorScheme_Click(const IInspectable& sender, const RoutedEventArgs& /*args*/)
     {
-        const auto& schemeVM = sender.as<Controls::Button>().Tag().as<Editor::ColorSchemeViewModel>();
+        const auto element = sender.as<FrameworkElement>();
+        const auto schemeVM = element.Tag().as<Editor::ColorSchemeViewModel>();
         get_self<ExtensionsViewModel>(_ViewModel)->NavigateToColorScheme(schemeVM);
     }
 
@@ -372,7 +374,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         });
     }
 
-    Windows::UI::Xaml::DataTemplate ExtensionsViewModel::CurrentExtensionPackageIdentifierTemplate() const
+    Microsoft::UI::Xaml::DataTemplate ExtensionsViewModel::CurrentExtensionPackageIdentifierTemplate() const
     {
         return _ExtensionPackageIdentifierTemplateSelector.SelectTemplate(CurrentExtensionPackage());
     }

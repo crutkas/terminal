@@ -11,6 +11,7 @@
       xmlns:mtu="using:Microsoft.Terminal.UI"
       xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
       xmlns:tsm="using:Microsoft.Terminal.Settings.Model"
+      GettingFocus="Page_GettingFocus"
       mc:Ignorable="d">
 
     <Page.Resources>
@@ -65,6 +66,9 @@
     <muxc:NavigationView x:Name="SettingsNav"
                          Background="{ThemeResource SettingsPageBackground}"
                          IsBackButtonVisible="Collapsed"
+                         IsPaneToggleButtonVisible="False"
+                         OpenPaneLength="280"
+                         PaneDisplayMode="Left"
                          IsSettingsVisible="False"
                          ItemInvoked="SettingsNav_ItemInvoked"
                          Loaded="SettingsNav_Loaded"
@@ -77,7 +81,8 @@
             </ResourceDictionary>
         </muxc:NavigationView.Resources>
         <muxc:NavigationView.Header>
-            <Grid Padding="16,0">
+            <Grid Margin="0,0,0,-12"
+                  Padding="16,0">
                 <!--  Wrapping the BreadcrumbBar in a Grid to avoid the title to drift (and no longer being aligned with the content of the page) when resizing the window. It's weird, I know. I believe it has to do with https://github.com/microsoft/microsoft-ui-xaml/issues/3842 doing funky things when setting a MaxWidth  -->
                 <muxc:BreadcrumbBar x:Name="NavigationBreadcrumbBar"
                                     MaxWidth="1000"
@@ -90,7 +95,7 @@
                     </muxc:BreadcrumbBar.ItemTemplate>
                     <muxc:BreadcrumbBar.Resources>
                         <ResourceDictionary>
-                            <x:Double x:Key="BreadcrumbBarItemThemeFontSize">20</x:Double>
+                            <x:Double x:Key="BreadcrumbBarItemThemeFontSize">28</x:Double>
                             <Thickness x:Key="BreadcrumbBarChevronPadding">8,4,8,0</Thickness>
                             <FontWeight x:Key="BreadcrumbBarItemFontWeight">SemiBold</FontWeight>
                             <x:Double x:Key="BreadcrumbBarChevronFontSize">16</x:Double>
@@ -123,15 +128,16 @@
                                               Content="{x:Bind Icon}" />
                             <StackPanel Grid.Column="1"
                                         VerticalAlignment="Center">
+                                <TextBlock FontSize="{ThemeResource CaptionTextBlockFontSize}"
+                                           Foreground="{ThemeResource TextFillColorSecondary}"
+                                           TextTrimming="CharacterEllipsis"
+                                           Visibility="{x:Bind mtu:Converters.StringNotEmptyToVisibility(SecondaryLabel)}">
+                                    <Run Text="{x:Bind SecondaryLabel}" /><Run Text=" &#x203A;" />
+                                </TextBlock>
                                 <TextBlock FontSize="{ThemeResource BodyTextBlockFontSize}"
                                            Foreground="{ThemeResource TextFillColorPrimary}"
                                            Text="{x:Bind Label}"
                                            TextTrimming="CharacterEllipsis" />
-                                <TextBlock FontSize="{ThemeResource CaptionTextBlockFontSize}"
-                                           Foreground="{ThemeResource TextFillColorSecondary}"
-                                           Text="{x:Bind SecondaryLabel}"
-                                           TextTrimming="CharacterEllipsis"
-                                           Visibility="{x:Bind mtu:Converters.StringNotEmptyToVisibility(SecondaryLabel)}" />
                             </StackPanel>
 
                             <ToolTipService.ToolTip>
@@ -164,15 +170,6 @@
                                      x:Uid="Nav_Appearance"
                                      Tag="GlobalAppearance_Nav" />
 
-            <muxc:NavigationViewItem x:Name="ColorSchemesNavItem"
-                                     x:Uid="Nav_ColorSchemes"
-                                     Tag="ColorSchemes_Nav" />
-
-
-            <muxc:NavigationViewItem x:Name="RenderingNavItem"
-                                     x:Uid="Nav_Rendering"
-                                     Tag="Rendering_Nav" />
-
             <muxc:NavigationViewItem x:Name="CompatibilityNavItem"
                                      x:Uid="Nav_Compatibility"
                                      Tag="Compatibility_Nav" />
@@ -194,11 +191,9 @@
                                      x:Uid="Nav_Extensions"
                                      Tag="Extensions_Nav" />
 
-            <muxc:NavigationViewItemHeader x:Uid="Nav_Profiles" />
-
-            <muxc:NavigationViewItem x:Name="BaseLayerMenuItem"
-                                     x:Uid="Nav_ProfileDefaults"
-                                     Tag="GlobalProfile_Nav" />
+            <muxc:NavigationViewItem x:Name="ProfilesNavItem"
+                                     x:Uid="Nav_Profiles"
+                                     Tag="Profiles_Nav" />
         </muxc:NavigationView.MenuItems>
 
         <muxc:NavigationView.FooterMenuItems>
@@ -230,8 +225,10 @@
                 </Frame>
             </ScrollViewer>
             <!--  Explicitly set the background color on grid to prevent the navigation animation from overflowing it  -->
-            <Grid Grid.Row="1"
+            <Grid x:Name="SaveBar"
+                  Grid.Row="1"
                   Height="56"
+                  Visibility="Collapsed"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                   BorderThickness="0,1,0,0">
                 <Grid.ColumnDefinitions>
@@ -242,9 +239,8 @@
                             VerticalAlignment="Center"
                             Orientation="Vertical">
                     <TextBlock x:Uid="Settings_UnsavedSettingsWarning"
-                               Foreground="Goldenrod"
-                               TextAlignment="Left"
-                               Visibility="Collapsed" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextAlignment="Left" />
                     <StackPanel VerticalAlignment="Center"
                                 Orientation="Horizontal"
                                 Spacing="4"

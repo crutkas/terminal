@@ -167,7 +167,18 @@ static bool _writeCharsLegacyUnprocessed(SCREEN_INFORMATION& screenInfo, const s
         auto cursorPosition = textBuffer.GetCursor().GetPosition();
 
         state.columnBegin = cursorPosition.x;
+        const auto textPositionBefore = state.text.data();
         textBuffer.Replace(cursorPosition.y, textBuffer.GetCurrentAttributes(), state);
+        const auto textPositionAfter = state.text.data();
+
+        // We're at the end of the row and failed to write even a single character into it.
+        // ROW::Write() returns the lineWidth and leaves the text untouched. To prevent a
+        // deadlock, because the text never advances, we need to throw that glyph away.
+        if (textPositionBefore == textPositionAfter && (state.columnBegin == 0 || !wrapAtEOL))
+        {
+            state.text = state.text.substr(textBuffer.GraphemeNext(state.text, 0));
+        }
+
         cursorPosition.x = state.columnEnd;
         wrapped = wrapAtEOL && state.columnEnd >= state.columnLimit;
 
@@ -377,13 +388,13 @@ void WriteCharsLegacy(SCREEN_INFORMATION& screenInfo, const std::wstring_view& t
 
 // This is the main entrypoint for conhost to write VT to the buffer.
 // This wrapper around StateMachine exists so that we can add the necessary ConPTY transformations.
-void WriteCharsVT(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str)
+void WriteCharsVT(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str, std::string_view utf8)
 {
     auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
     auto& stateMachine = screenInfo.GetStateMachine();
     // If the given screenInfo is the alternate screen buffer, disabling the alternate screen buffer in this
     // VT payload will cause the pointer to be invalidated. We thus need to get all the information we need now.
-    const auto disableNewlineTranslation = WI_IsFlagSet(screenInfo.OutputMode, DISABLE_NEWLINE_AUTO_RETURN);
+    auto disableNewlineTranslation = WI_IsFlagSet(screenInfo.OutputMode, DISABLE_NEWLINE_AUTO_RETURN);
     // When switch between the main and alt-buffer SCREEN_INFORMATION::GetActiveBuffer()
     // may change, so get the VtIo reference now, just in case.
     auto writer = gci.GetVtWriterForBuffer(&screenInfo);
@@ -396,6 +407,23 @@ void WriteCharsVT(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str)
     if (writer)
     {
         const auto& injections = stateMachine.GetInjections();
+
+        // If the caller already has the text as well-formed UTF-8 and nothing needs to be injected into it,
+        // we can forward it as is, instead of encoding the UTF-16 `str` again.
+        if (!utf8.empty() && injections.empty())
+        {
+            if (disableNewlineTranslation)
+            {
+                writer.WriteUTF8(utf8);
+            }
+            else
+            {
+                writer.WriteUTF8TranslateCRLF(utf8);
+            }
+            writer.Submit();
+            return;
+        }
+
         size_t offset = 0;
 
         // DISABLE_NEWLINE_AUTO_RETURN not being set is equivalent to a LF -> CRLF translation.
@@ -419,14 +447,32 @@ void WriteCharsVT(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str)
             write(offset, injection.offset);
             offset = injection.offset;
 
-            static constexpr std::array<std::string_view, 3> mapping{ {
-                { "\x1b[?1004h\x1b[?9001h" }, // RIS: Focus Event Mode + Win32 Input Mode
-                { "\x1b[?1004h" }, // DECSET_FOCUS: Focus Event Mode
-                { "\x1b[?9001h" }, // Win32 Input Mode
-            } };
-            static_assert(static_cast<size_t>(InjectionType::Count) == mapping.size(), "you need to update the mapping array");
+            std::string_view sequence;
+            switch (injection.type)
+            {
+            case InjectionType::RIS:
+                sequence = "\x1b[?1004h\x1b[?9001h";
+                break;
+            case InjectionType::DECSET_FOCUS:
+                sequence = "\x1b[?1004h";
+                break;
+            case InjectionType::W32IM:
+                sequence = "\x1b[?9001h";
+                break;
+            case InjectionType::LNM:
+                // LNM controls the LF/CRLF translation explicitly, so we don't need to do it anymore,
+                // and we MUST not do it anymore, because now `disableNewlineTranslation` is stale.
+                //
+                // TODO: Technically speaking, we never need to translate newlines again until
+                //       SetConsoleMode is called and it may be worth caching this information.
+                disableNewlineTranslation = true;
+                continue;
+            default:
+                assert(false);
+                break;
+            }
 
-            writer.WriteUTF8(mapping[static_cast<size_t>(injection.type)]);
+            writer.WriteUTF8(sequence);
         }
 
         write(offset, std::wstring_view::npos);
@@ -454,7 +500,7 @@ void WriteClearScreen(SCREEN_INFORMATION& screenInfo)
 // - pwchBuffer - wide character text to be inserted into buffer
 // - pcbBuffer - byte count of pwchBuffer on the way in, number of bytes consumed on the way out.
 // - screenInfo - Screen Information class to write the text into at the current cursor position
-[[nodiscard]] HRESULT DoWriteConsole(SCREEN_INFORMATION& screenInfo, std::wstring_view str)
+[[nodiscard]] HRESULT DoWriteConsole(SCREEN_INFORMATION& screenInfo, std::wstring_view str, std::string_view utf8)
 try
 {
     if (WI_IsAnyFlagClear(screenInfo.OutputMode, ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT))
@@ -463,7 +509,7 @@ try
     }
     else
     {
-        WriteCharsVT(screenInfo, str);
+        WriteCharsVT(screenInfo, str, utf8);
     }
     return S_OK;
 }
@@ -506,13 +552,23 @@ CATCH_RETURN()
         const auto codepage{ consoleInfo.OutputCP };
         auto leadByteCaptured{ false };
         auto leadByteConsumed{ false };
-        std::wstring wstr{};
+        // Reusing the buffer saves an allocation on every call. Like u8State, it's protected by the console lock.
+        static std::wstring wstr;
         static til::u8state u8State{};
+        wstr.clear();
+        // The lock is still held when this runs, as it's declared after `unlock`.
+        const auto trimBuffer = wil::scope_exit([&] {
+            if (wstr.capacity() > 128 * 1024)
+            {
+                std::wstring{}.swap(wstr);
+            }
+        });
+        std::string_view utf8;
 
         // Convert our input parameters to Unicode
         if (codepage == CP_UTF8)
         {
-            RETURN_IF_FAILED(til::u8u16(buffer, wstr, u8State));
+            RETURN_IF_FAILED(til::u8u16(buffer, wstr, u8State, &utf8));
             read = buffer.size();
         }
         else
@@ -615,7 +671,7 @@ CATCH_RETURN()
         }
 
         // Make the W version of the call
-        const auto hr = DoWriteConsole(screenInfo, wstr);
+        const auto hr = DoWriteConsole(screenInfo, wstr, utf8);
 
         // Calculate how many bytes of the original A buffer were consumed in the W version of the call to satisfy mbBufferRead.
         // For UTF-8 conversions, we've already returned this information above.

@@ -17,23 +17,23 @@ namespace winrt::Microsoft::Terminal::UI::implementation
         TextMenuFlyout();
 
         void MenuFlyout_Opening(winrt::Windows::Foundation::IInspectable const& sender, winrt::Windows::Foundation::IInspectable const& e);
-        void Cut_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void Copy_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void Paste_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void SelectAll_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
+        void Cut_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void Copy_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void Paste_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void SelectAll_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
 
     private:
-        winrt::Windows::UI::Xaml::Controls::MenuFlyoutItemBase _createMenuItem(
-            winrt::Windows::UI::Xaml::Controls::Symbol symbol,
+        winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItemBase _createMenuItem(
+            winrt::Microsoft::UI::Xaml::Controls::Symbol symbol,
             winrt::hstring text,
-            winrt::Windows::UI::Xaml::RoutedEventHandler click,
+            winrt::Microsoft::UI::Xaml::RoutedEventHandler click,
             winrt::Windows::System::VirtualKeyModifiers modifiers,
             winrt::Windows::System::VirtualKey key);
 
         // These are always present.
-        winrt::Windows::UI::Xaml::Controls::MenuFlyoutItemBase _copy{ nullptr };
+        winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItemBase _copy{ nullptr };
         // These are only set for writable controls.
-        winrt::Windows::UI::Xaml::Controls::MenuFlyoutItemBase _cut{ nullptr };
+        winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItemBase _cut{ nullptr };
     };
 }
 

@@ -124,6 +124,8 @@ class ScreenBufferTests
 
     TEST_METHOD(VtSoftResetCursorPosition);
     TEST_METHOD(VtSoftResetAltBufferCursorState);
+    TEST_METHOD(VtSoftResetCharacterSets);
+    TEST_METHOD(VtRestoreCharacterSets);
 
     TEST_METHOD(VtScrollMarginsNewlineColor);
 
@@ -241,7 +243,9 @@ class ScreenBufferTests
     TEST_METHOD(UpdateVirtualBottomWhenCursorMovesBelowIt);
     TEST_METHOD(UpdateVirtualBottomWithSetConsoleCursorPosition);
     TEST_METHOD(UpdateVirtualBottomAfterInternalSetViewportSize);
+    TEST_METHOD(ViewportDimensionChangesGenerateVtWindowEvents);
     TEST_METHOD(UpdateVirtualBottomAfterResizeWithReflow);
+    TEST_METHOD(KittyRelativePlacementSurvivesHostReflow);
     TEST_METHOD(DontShrinkVirtualBottomDuringResizeWithReflowAtTop);
     TEST_METHOD(DontChangeVirtualBottomWithOffscreenLinefeed);
     TEST_METHOD(DontChangeVirtualBottomAfterResizeWindow);
@@ -253,6 +257,7 @@ class ScreenBufferTests
     TEST_METHOD(TestReflowBiggerLongLineWithColor);
 
     TEST_METHOD(TestDeferredMainBufferResize);
+    TEST_METHOD(AltBufferDirectTeardownSyncsDispatch);
 
     TEST_METHOD(RectangularAreaOperations);
     TEST_METHOD(CopyDoubleWidthRectangularArea);
@@ -1533,6 +1538,295 @@ void ScreenBufferTests::VtSoftResetAltBufferCursorState()
 
     Log::Comment(L"Returning from alt buffer should restore the main cursor position.");
     VERIFY_ARE_EQUAL(til::point(6, 3), gci.GetActiveOutputBuffer().GetTextBuffer().GetCursor().GetPosition());
+}
+
+void ScreenBufferTests::VtSoftResetCharacterSets()
+{
+    auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+    auto& si = gci.GetActiveOutputBuffer().GetActiveBuffer();
+    auto& tbi = si.GetTextBuffer();
+    auto& stateMachine = si.GetStateMachine();
+
+    auto verifyTextTranslation = [&](auto sourceText, std::wstring_view expectedText, auto comment) {
+        tbi.GetCursor().SetPosition({ 0, 0 });
+        stateMachine.ProcessString(sourceText);
+        const auto& row = tbi.GetRowByOffset(0);
+        const auto actualText = row.GetText().substr(0, expectedText.length());
+        VERIFY_ARE_EQUAL(expectedText, actualText, comment);
+    };
+
+    Log::Comment(L"Enable GR translation");
+    stateMachine.ProcessString(L"\x1b%@");
+    auto returnToUTF8 = wil::scope_exit([&] { stateMachine.ProcessString(L"\x1b%G"); });
+
+    constexpr auto LS0 = L"\x0f";
+    constexpr auto LS1 = L"\x0e";
+    constexpr auto LS2 = L"\x1bn";
+    constexpr auto LS3 = L"\x1bo";
+    constexpr auto LS3R = L"\x1b|";
+
+    // Confirm that DECSTR resets all character sets back to the defaults.
+
+    Log::Comment(L"Designate different charsets into all the G-sets");
+    stateMachine.ProcessString(L"\x1b(0"); // Special Graphics in G0
+    stateMachine.ProcessString(L"\x1b)&4"); // Cyrillic in G1
+    stateMachine.ProcessString(L"\x1b*\"4"); // Hebrew in G2
+    stateMachine.ProcessString(L"\x1b+\"?"); // Greek in G3
+
+    Log::Comment(L"Invoke G1 into GL and G3 into GR");
+    stateMachine.ProcessString(LS1);
+    stateMachine.ProcessString(LS3R);
+    verifyTextTranslation(L"bcde", L"БЦДЕ", L"Cyrillic (G1) in GL");
+    verifyTextTranslation(L"âãäå", L"βγδε", L"Greek (G3) in GR");
+
+    Log::Comment(L"Perform a soft reset");
+    stateMachine.ProcessString(L"\x1b[!p");
+
+    Log::Comment(L"Verify ASCII is in GL, G0, G1; Latin-1 is in GR, G2, G3");
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in GL");
+    verifyTextTranslation(L"âãäå", L"âãäå", L"Latin-1 in GR");
+    stateMachine.ProcessString(LS3);
+    verifyTextTranslation(L"bcde", L"âãäå", L"Latin-1 in G3");
+    stateMachine.ProcessString(LS2);
+    verifyTextTranslation(L"bcde", L"âãäå", L"Latin-1 in G2");
+    stateMachine.ProcessString(LS1);
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in G1");
+    stateMachine.ProcessString(LS0);
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in G0");
+
+    // Confirm that DECSTR does not destroy the soft font.
+
+    constexpr auto soft_bcde = L"\xEF62\xEF63\xEF64\xEF65"; // DECDLD private use codepoints
+
+    Log::Comment(L"Download a soft font into charset SP @");
+    stateMachine.ProcessString(L"\x1bP1;1;1{ @~~~~~~~/~~~~~~~\x1b\\");
+
+    Log::Comment(L"Designate it into all the G-sets");
+    stateMachine.ProcessString(L"\x1b( @"); // Designate into G0
+    stateMachine.ProcessString(L"\x1b) @"); // Designate into G1
+    stateMachine.ProcessString(L"\x1b* @"); // Designate into G2
+    stateMachine.ProcessString(L"\x1b+ @"); // Designate into G3
+
+    Log::Comment(L"Verify soft font is in GL, GR, and all the G-sets");
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in GL");
+    verifyTextTranslation(L"âãäå", soft_bcde, L"Soft font in GR");
+    stateMachine.ProcessString(LS3);
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in G3");
+    stateMachine.ProcessString(LS2);
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in G2");
+    stateMachine.ProcessString(LS1);
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in G1");
+    stateMachine.ProcessString(LS0);
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in G0");
+
+    Log::Comment(L"Perform a soft reset");
+    stateMachine.ProcessString(L"\x1b[!p");
+
+    Log::Comment(L"Verify ASCII is in GL, G0, G1; Latin-1 is in GR, G2, G3");
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in GL");
+    verifyTextTranslation(L"âãäå", L"âãäå", L"Latin-1 in GR");
+    stateMachine.ProcessString(LS3);
+    verifyTextTranslation(L"bcde", L"âãäå", L"Latin-1 in G3");
+    stateMachine.ProcessString(LS2);
+    verifyTextTranslation(L"bcde", L"âãäå", L"Latin-1 in G2");
+    stateMachine.ProcessString(LS1);
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in G1");
+    stateMachine.ProcessString(LS0);
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in G0");
+
+    Log::Comment(L"Verify that the soft font can still be designated");
+    stateMachine.ProcessString(L"\x1b( @"); // Designate into G0 (GL)
+    stateMachine.ProcessString(L"\x1b* @"); // Designate into G2 (GR)
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in GL");
+    verifyTextTranslation(L"âãäå", soft_bcde, L"Soft font in GR");
+    stateMachine.ProcessString(LS3);
+    verifyTextTranslation(L"bcde", L"âãäå", L"Latin-1 in G3");
+    stateMachine.ProcessString(LS2);
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in G2");
+    stateMachine.ProcessString(LS1);
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in G1");
+    stateMachine.ProcessString(LS0);
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in G0");
+
+    // Confirm that DECSTR uses the soft font as default when it replaces ASCII.
+
+    Log::Comment(L"Perform a soft reset");
+    stateMachine.ProcessString(L"\x1b[!p");
+
+    Log::Comment(L"Verify ASCII is in G0 and G1");
+    stateMachine.ProcessString(LS1);
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in G1");
+    stateMachine.ProcessString(LS0);
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in G0");
+
+    Log::Comment(L"Download a soft font into charset B (ASCII)");
+    stateMachine.ProcessString(L"\x1bP1;1;1{B~~~~~~~/~~~~~~~\x1b\\");
+
+    Log::Comment(L"Verify soft font is now in G0 and G1");
+    stateMachine.ProcessString(LS1);
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in G1");
+    stateMachine.ProcessString(LS0);
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in G0");
+
+    Log::Comment(L"Designate Special Graphics in all the G-sets");
+    stateMachine.ProcessString(L"\x1b(0"); // Designate into G0
+    stateMachine.ProcessString(L"\x1b)0"); // Designate into G1
+    stateMachine.ProcessString(L"\x1b*0"); // Designate into G2
+    stateMachine.ProcessString(L"\x1b+0"); // Designate into G3
+
+    Log::Comment(L"Verify Special Graphics is in GL, GR, and all the G-sets");
+    verifyTextTranslation(L"bcde", L"␉␌␍␊", L"Special Graphics in GL");
+    verifyTextTranslation(L"âãäå", L"␉␌␍␊", L"Special Graphics in GR");
+    stateMachine.ProcessString(LS3);
+    verifyTextTranslation(L"bcde", L"␉␌␍␊", L"Special Graphics in G3");
+    stateMachine.ProcessString(LS2);
+    verifyTextTranslation(L"bcde", L"␉␌␍␊", L"Special Graphics in G2");
+    stateMachine.ProcessString(LS1);
+    verifyTextTranslation(L"bcde", L"␉␌␍␊", L"Special Graphics in G1");
+    stateMachine.ProcessString(LS0);
+    verifyTextTranslation(L"bcde", L"␉␌␍␊", L"Special Graphics in G0");
+
+    Log::Comment(L"Perform a soft reset");
+    stateMachine.ProcessString(L"\x1b[!p");
+
+    Log::Comment(L"Verify soft font is in GL, G0, G1; Latin-1 is in GR, G2, G3");
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in GL");
+    verifyTextTranslation(L"âãäå", L"âãäå", L"Latin-1 in GR");
+    stateMachine.ProcessString(LS3);
+    verifyTextTranslation(L"bcde", L"âãäå", L"Latin-1 in G3");
+    stateMachine.ProcessString(LS2);
+    verifyTextTranslation(L"bcde", L"âãäå", L"Latin-1 in G2");
+    stateMachine.ProcessString(LS1);
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in G1");
+    stateMachine.ProcessString(LS0);
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in G0");
+
+    Log::Comment(L"Erase the soft font");
+    stateMachine.ProcessString(L"\x1bP0;0;2{ @\x1b\\");
+}
+
+void ScreenBufferTests::VtRestoreCharacterSets()
+{
+    auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+    auto& si = gci.GetActiveOutputBuffer().GetActiveBuffer();
+    auto& tbi = si.GetTextBuffer();
+    auto& stateMachine = si.GetStateMachine();
+
+    auto verifyTextTranslation = [&](auto sourceText, std::wstring_view expectedText, auto comment) {
+        tbi.GetCursor().SetPosition({ 0, 0 });
+        stateMachine.ProcessString(sourceText);
+        const auto& row = tbi.GetRowByOffset(0);
+        const auto actualText = row.GetText().substr(0, expectedText.length());
+        VERIFY_ARE_EQUAL(expectedText, actualText, comment);
+    };
+
+    Log::Comment(L"Enable GR translation");
+    stateMachine.ProcessString(L"\x1b%@");
+    auto returnToUTF8 = wil::scope_exit([&] { stateMachine.ProcessString(L"\x1b%G"); });
+
+    constexpr auto LS0 = L"\x0f";
+    constexpr auto LS1 = L"\x0e";
+    constexpr auto LS2 = L"\x1bn";
+    constexpr auto LS3 = L"\x1bo";
+    constexpr auto LS2R = L"\x1b}";
+    constexpr auto LS3R = L"\x1b|";
+
+    constexpr auto DECSC = L"\x1b\x37";
+    constexpr auto DECRC = L"\x1b\x38";
+
+    // Confirm that DECRC restores character sets that have been changed.
+
+    Log::Comment(L"Designate different charsets into all the G-sets");
+    stateMachine.ProcessString(L"\x1b(0"); // Special Graphics in G0
+    stateMachine.ProcessString(L"\x1b)&4"); // Cyrillic in G1
+    stateMachine.ProcessString(L"\x1b*\"4"); // Hebrew in G2
+    stateMachine.ProcessString(L"\x1b+\"?"); // Greek in G3
+
+    Log::Comment(L"Invoke G1 into GL and G3 into GR");
+    stateMachine.ProcessString(LS1);
+    stateMachine.ProcessString(LS3R);
+
+    Log::Comment(L"Save the charset state");
+    stateMachine.ProcessString(DECSC);
+
+    Log::Comment(L"Designate ASCII in all the G-sets");
+    stateMachine.ProcessString(L"\x1b(B"); // Designate into G0
+    stateMachine.ProcessString(L"\x1b)B"); // Designate into G1
+    stateMachine.ProcessString(L"\x1b*B"); // Designate into G2
+    stateMachine.ProcessString(L"\x1b+B"); // Designate into G3
+
+    Log::Comment(L"Invoke G0 into GL and G2 into GR");
+    stateMachine.ProcessString(LS0);
+    stateMachine.ProcessString(LS2R);
+
+    Log::Comment(L"Verify ASCII is in GL, GR, and all the G-sets");
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in GL");
+    verifyTextTranslation(L"âãäå", L"bcde", L"ASCII in GR");
+    stateMachine.ProcessString(LS3);
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in G3");
+    stateMachine.ProcessString(LS2);
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in G2");
+    stateMachine.ProcessString(LS1);
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in G1");
+    stateMachine.ProcessString(LS0);
+    verifyTextTranslation(L"bcde", L"bcde", L"ASCII in G0");
+
+    Log::Comment(L"Restore the charset state");
+    stateMachine.ProcessString(DECRC);
+
+    Log::Comment(L"Verify the original charsets are restored");
+    verifyTextTranslation(L"bcde", L"БЦДЕ", L"Cyrillic in GL (GL = G1)");
+    verifyTextTranslation(L"âãäå", L"βγδε", L"Greek in GR (GR = G3)");
+    stateMachine.ProcessString(LS3);
+    verifyTextTranslation(L"bcde", L"βγδε", L"Greek in G3");
+    stateMachine.ProcessString(LS2);
+    verifyTextTranslation(L"bcde", L"גדהו", L"Hebrew in G2");
+    stateMachine.ProcessString(LS1);
+    verifyTextTranslation(L"bcde", L"БЦДЕ", L"Cyrillic in G1");
+    stateMachine.ProcessString(LS0);
+    verifyTextTranslation(L"bcde", L"␉␌␍␊", L"Special Graphics in G0");
+
+    // Confirm that DECRC restores a soft font that replaced a standard character set.
+
+    constexpr auto soft_bcde = L"\xEF62\xEF63\xEF64\xEF65"; // DECDLD private use codepoints
+
+    Log::Comment(L"Invoke G2 into GL and G3 into GR");
+    stateMachine.ProcessString(LS2);
+    stateMachine.ProcessString(LS3R);
+
+    Log::Comment(L"Save the charset state");
+    stateMachine.ProcessString(DECSC);
+
+    Log::Comment(L"Designate ASCII in all the G-sets");
+    stateMachine.ProcessString(L"\x1b(B"); // Designate into G0
+    stateMachine.ProcessString(L"\x1b)B"); // Designate into G1
+    stateMachine.ProcessString(L"\x1b*B"); // Designate into G2
+    stateMachine.ProcessString(L"\x1b+B"); // Designate into G3
+
+    Log::Comment(L"Invoke G0 into GL and G2 into GR");
+    stateMachine.ProcessString(LS0);
+    stateMachine.ProcessString(LS2R);
+
+    Log::Comment(L"Download a soft font into charset \"4 (Hebrew)");
+    stateMachine.ProcessString(L"\x1bP1;1;1{\"4~~~~~~~/~~~~~~~\x1b\\");
+
+    Log::Comment(L"Restore the charset state");
+    stateMachine.ProcessString(DECRC);
+
+    Log::Comment(L"Verify original charsets are restored with a soft font replacing Hebrew");
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in GL (GL = G2)");
+    verifyTextTranslation(L"âãäå", L"βγδε", L"Greek in GR (GR = G3)");
+    stateMachine.ProcessString(LS3);
+    verifyTextTranslation(L"bcde", L"βγδε", L"Greek in G3");
+    stateMachine.ProcessString(LS2);
+    verifyTextTranslation(L"bcde", soft_bcde, L"Soft font in G2");
+    stateMachine.ProcessString(LS1);
+    verifyTextTranslation(L"bcde", L"БЦДЕ", L"Cyrillic in G1");
+    stateMachine.ProcessString(LS0);
+    verifyTextTranslation(L"bcde", L"␉␌␍␊", L"Special Graphics in G0");
+
+    Log::Comment(L"Restore everything with a hard reset");
+    stateMachine.ProcessString(L"\033c");
 }
 
 void ScreenBufferTests::VtScrollMarginsNewlineColor()
@@ -7356,6 +7650,27 @@ void ScreenBufferTests::UpdateVirtualBottomAfterInternalSetViewportSize()
     VERIFY_ARE_EQUAL(si._virtualBottom, si.GetViewport().BottomInclusive());
 }
 
+void ScreenBufferTests::ViewportDimensionChangesGenerateVtWindowEvents()
+{
+    auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+    gci.LockConsole();
+    auto unlock = wil::scope_exit([&] { gci.UnlockConsole(); });
+
+    const auto restoreInputMode = wil::scope_exit([&, inputMode = gci.pInputBuffer->InputMode] {
+        gci.pInputBuffer->InputMode = inputMode;
+        gci.pInputBuffer->Flush();
+    });
+    gci.pInputBuffer->InputMode = ENABLE_WINDOW_INPUT | ENABLE_VIRTUAL_TERMINAL_INPUT;
+
+    auto& si = gci.GetActiveOutputBuffer();
+    const auto dim = si.GetViewport().Dimensions();
+    si.SetViewport(Viewport::FromDimensions({ 0, 1 }, dim), false);
+    VERIFY_ARE_EQUAL(0u, gci.pInputBuffer->GetNumberOfReadyEvents());
+
+    si.SetViewport(Viewport::FromDimensions({}, dim - til::size{ 1, 1 }), false);
+    VERIFY_ARE_EQUAL(1u, gci.pInputBuffer->GetNumberOfReadyEvents());
+}
+
 void ScreenBufferTests::UpdateVirtualBottomAfterResizeWithReflow()
 {
     auto& g = ServiceLocator::LocateGlobals();
@@ -7399,6 +7714,44 @@ void ScreenBufferTests::UpdateVirtualBottomAfterResizeWithReflow()
 
     Log::Comment(L"Confirm cursor distance to the virtual bottom is unchanged");
     VERIFY_ARE_EQUAL(cursorDistanceFromBottom, si._virtualBottom - si.GetTextBuffer().GetCursor().GetPosition().y);
+}
+
+void ScreenBufferTests::KittyRelativePlacementSurvivesHostReflow()
+{
+    auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+    auto& si = gci.GetActiveOutputBuffer();
+    auto& stateMachine = si.GetStateMachine();
+    auto& buffer = si.GetTextBuffer();
+
+    stateMachine.ProcessString(std::wstring(20, L'.'));
+    stateMachine.ProcessString(L"\x1b_Ga=T,U=1,i=1,p=1,f=24,s=1,v=1;/wAA\x1b\\");
+    stateMachine.ProcessString(L"\x1b[38;2;0;0;1m\x1b[58:2::0:0:1m");
+    stateMachine.ProcessString(L"\xDBFB\xDEEE");
+    stateMachine.ProcessString(L"\x1b[0m");
+    stateMachine.ProcessString(L"\x1b_Ga=T,i=2,p=1,P=1,Q=1,H=1,V=0,f=24,s=1,v=1,C=1;AP8A\x1b\\");
+
+    auto reflowedSize = buffer.GetSize().Dimensions();
+    reflowedSize.width = std::max<til::CoordType>(10, reflowedSize.width / 2);
+    VERIFY_NT_SUCCESS(si.ResizeWithReflow(reflowedSize));
+
+    const auto& reflowed = si.GetTextBuffer();
+    const auto parent = std::ranges::find_if(reflowed.GetImages().All(), [](const auto& placement) {
+        const auto key = placement.Identity();
+        return key.protocol == ImagePlacement::Key::Protocol::Kitty && key.imageId == 1;
+    });
+    const auto child = std::ranges::find_if(reflowed.GetImages().All(), [](const auto& placement) {
+        const auto key = placement.Identity();
+        return key.protocol == ImagePlacement::Key::Protocol::Kitty && key.imageId == 2;
+    });
+    VERIFY_IS_TRUE(parent != reflowed.GetImages().All().end());
+    VERIFY_IS_TRUE(child != reflowed.GetImages().All().end());
+    if (parent != reflowed.GetImages().All().end() && child != reflowed.GetImages().All().end())
+    {
+        const auto parentBounds = parent->CellBounds();
+        const auto childBounds = child->CellBounds();
+        VERIFY_ARE_EQUAL(parentBounds.left + 1, childBounds.left);
+        VERIFY_ARE_EQUAL(parentBounds.top, childBounds.top);
+    }
 }
 
 void ScreenBufferTests::DontShrinkVirtualBottomDuringResizeWithReflowAtTop()
@@ -7878,8 +8231,14 @@ void ScreenBufferTests::TestDeferredMainBufferResize()
 
     if (reEnterAltBuffer)
     {
-        Log::Comment(L"re-enter alt buffer");
+        // The dispatch treats ?1049h as a no-op while the alt buffer is active.
+        Log::Comment(L"re-enter alt buffer via VT (no-op)");
         stateMachine.ProcessString(L"\x1b[?1049h");
+        VERIFY_ARE_EQUAL(siAlt, &gci.GetActiveOutputBuffer());
+
+        // Replacing the alt buffer directly must still handle the deferred main resize.
+        Log::Comment(L"re-create alt buffer");
+        VERIFY_SUCCEEDED(siAlt->UseAlternateScreenBuffer({}));
 
         auto* siAlt2 = &gci.GetActiveOutputBuffer();
         VERIFY_ARE_NOT_EQUAL(siMain, siAlt2);
@@ -7904,6 +8263,36 @@ void ScreenBufferTests::TestDeferredMainBufferResize()
     VERIFY_ARE_NOT_EQUAL(oldSize, mainPostRestoreSize);
     VERIFY_ARE_EQUAL(altPostResizeView, mainPostRestoreView);
     VERIFY_ARE_EQUAL(expectedSize, mainPostRestoreView);
+}
+
+void ScreenBufferTests::AltBufferDirectTeardownSyncsDispatch()
+{
+    // The dispatch caches whether the alt buffer is active and ignores ?1049h
+    // while it believes so. Leaving the alt buffer through the screen buffer API
+    // (rather than ?1049l) must not leave that cache stale.
+    auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+    gci.LockConsole(); // Lock must be taken to manipulate buffer.
+    auto unlock = wil::scope_exit([&] { gci.UnlockConsole(); });
+
+    auto* siMain = &gci.GetActiveOutputBuffer();
+    auto& stateMachine = siMain->GetStateMachine();
+
+    Log::Comment(L"Enter the alt buffer through VT");
+    stateMachine.ProcessString(L"\x1b[?1049h");
+    auto* siAlt = &gci.GetActiveOutputBuffer();
+    VERIFY_ARE_NOT_EQUAL(siMain, siAlt);
+
+    Log::Comment(L"Leave the alt buffer through the API");
+    siAlt->UseMainScreenBuffer();
+    VERIFY_ARE_EQUAL(siMain, &gci.GetActiveOutputBuffer());
+
+    Log::Comment(L"Entering the alt buffer again must not be ignored");
+    stateMachine.ProcessString(L"\x1b[?1049h");
+    VERIFY_ARE_NOT_EQUAL(siMain, &gci.GetActiveOutputBuffer());
+
+    Log::Comment(L"Leave the alt buffer through VT");
+    stateMachine.ProcessString(L"\x1b[?1049l");
+    VERIFY_ARE_EQUAL(siMain, &gci.GetActiveOutputBuffer());
 }
 
 void ScreenBufferTests::RectangularAreaOperations()

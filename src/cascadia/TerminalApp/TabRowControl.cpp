@@ -15,7 +15,7 @@ using namespace winrt::Windows::UI::Text;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
+    namespace WUX = Microsoft::UI::Xaml;
 }
 
 namespace winrt::TerminalApp::implementation
@@ -37,7 +37,7 @@ namespace winrt::TerminalApp::implementation
     // - Bound in Drag&Drop of the Xaml editor to the [+] button.
     // Arguments:
     // <unused>
-    void TabRowControl::OnNewTabButtonDrop(const IInspectable&, const winrt::Windows::UI::Xaml::DragEventArgs&)
+    void TabRowControl::OnNewTabButtonDrop(const IInspectable&, const winrt::Microsoft::UI::Xaml::DragEventArgs&)
     {
     }
 
@@ -47,7 +47,7 @@ namespace winrt::TerminalApp::implementation
     // Arguments:
     //  - <unused>
     //  - e: DragEventArgs which hold the items
-    void TabRowControl::OnNewTabButtonDragOver(const IInspectable&, const winrt::Windows::UI::Xaml::DragEventArgs& e)
+    void TabRowControl::OnNewTabButtonDragOver(const IInspectable&, const winrt::Microsoft::UI::Xaml::DragEventArgs& e)
     {
         // We can only handle drag/dropping StorageItems (files).
         // If the format on the clipboard is anything else, returning

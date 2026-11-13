@@ -18,21 +18,295 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="CommonResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
-
             <DataTemplate x:Key="EnumComboBoxTemplate"
                           x:DataType="local:EnumEntry">
                 <TextBlock Text="{x:Bind EnumName, Mode=OneWay}" />
             </DataTemplate>
+
+            <!--
+                A theme card: a stock RadioButton re-templated as a large card with
+                an illustration (its Content) above the radio glyph and label (its Tag).
+            -->
+            <Style x:Key="ThemeCardRadioButtonStyle"
+                   TargetType="RadioButton">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Padding" Value="6,6,6,0" />
+                <Setter Property="CornerRadius" Value="{StaticResource OverlayCornerRadius}" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="FocusVisualMargin" Value="-3" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Grid x:Name="RootGrid"
+                                  Padding="{TemplateBinding Padding}"
+                                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                  BorderThickness="1"
+                                  CornerRadius="{TemplateBinding CornerRadius}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <ContentPresenter x:Name="ContentPresenter"
+                                                  HorizontalContentAlignment="Stretch"
+                                                  AutomationProperties.AccessibilityView="Raw"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}" />
+
+                                <Grid Grid.Row="1"
+                                      Margin="8,12,8,12"
+                                      ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Width="20"
+                                          Height="20">
+                                        <Ellipse x:Name="OuterEllipse"
+                                                 Fill="{ThemeResource RadioButtonOuterEllipseFill}"
+                                                 Stroke="{ThemeResource RadioButtonOuterEllipseStroke}"
+                                                 StrokeThickness="{ThemeResource RadioButtonBorderThemeThickness}" />
+                                        <Ellipse x:Name="CheckOuterEllipse"
+                                                 Fill="{ThemeResource RadioButtonOuterEllipseCheckedFill}"
+                                                 Opacity="0"
+                                                 Stroke="{ThemeResource RadioButtonOuterEllipseCheckedStroke}"
+                                                 StrokeThickness="{ThemeResource RadioButtonBorderThemeThickness}" />
+                                        <Ellipse x:Name="CheckGlyph"
+                                                 Width="12"
+                                                 Height="12"
+                                                 Fill="{ThemeResource RadioButtonCheckGlyphFill}"
+                                                 Opacity="0" />
+                                    </Grid>
+                                    <TextBlock Grid.Column="1"
+                                               VerticalAlignment="Center"
+                                               Style="{StaticResource BodyTextBlockStyle}"
+                                               Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                               TextTrimming="CharacterEllipsis"
+                                               TextWrapping="NoWrap" />
+                                </Grid>
+
+                                <!--  Second pixel of the accent ring, inside the border so selecting doesn't shift layout  -->
+                                <Border x:Name="SelectionRing"
+                                        Grid.RowSpan="2"
+                                        Margin="-6,-6,-6,0"
+                                        BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="7"
+                                        IsHitTestVisible="False"
+                                        Opacity="0" />
+
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="RootGrid.Background" Value="{ThemeResource CardBackgroundFillColorSecondaryBrush}" />
+                                                <Setter Target="OuterEllipse.Stroke" Value="{ThemeResource RadioButtonOuterEllipseStrokePointerOver}" />
+                                                <Setter Target="OuterEllipse.Fill" Value="{ThemeResource RadioButtonOuterEllipseFillPointerOver}" />
+                                                <Setter Target="CheckGlyph.Width" Value="14" />
+                                                <Setter Target="CheckGlyph.Height" Value="14" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="RootGrid.Background" Value="{ThemeResource ControlFillColorTertiaryBrush}" />
+                                                <Setter Target="OuterEllipse.Stroke" Value="{ThemeResource RadioButtonOuterEllipseStrokePressed}" />
+                                                <Setter Target="OuterEllipse.Fill" Value="{ThemeResource RadioButtonOuterEllipseFillPressed}" />
+                                                <Setter Target="CheckGlyph.Width" Value="10" />
+                                                <Setter Target="CheckGlyph.Height" Value="10" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="RootGrid.Opacity" Value="0.5" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                    <VisualStateGroup x:Name="CheckStates">
+                                        <VisualState x:Name="Checked">
+                                            <VisualState.Setters>
+                                                <Setter Target="RootGrid.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                                <Setter Target="SelectionRing.Opacity" Value="1" />
+                                                <Setter Target="OuterEllipse.Opacity" Value="0" />
+                                                <Setter Target="CheckOuterEllipse.Opacity" Value="1" />
+                                                <Setter Target="CheckGlyph.Opacity" Value="1" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Unchecked" />
+                                        <VisualState x:Name="Indeterminate" />
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!--  Card illustrations are drawn at 300x150 and scaled to the card width  -->
+            <LinearGradientBrush x:Key="ThemeArtLightWallpaper" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Offset="0" Color="#C7D6F6" />
+                <GradientStop Offset="0.6" Color="#EDF1F9" />
+                <GradientStop Offset="1" Color="#F3F5FA" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="ThemeArtDarkWallpaper" StartPoint="0,0" EndPoint="1,0.6">
+                <GradientStop Offset="0" Color="#1E3C9E" />
+                <GradientStop Offset="0.55" Color="#122260" />
+                <GradientStop Offset="1" Color="#0D1533" />
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="ThemeArtLightChrome" Color="#F3F3F3" />
+            <SolidColorBrush x:Key="ThemeArtLightBody" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ThemeArtLightText" Color="#4A4D55" />
+            <SolidColorBrush x:Key="ThemeArtLightMuted" Color="#9EA2AA" />
+            <SolidColorBrush x:Key="ThemeArtDarkChrome" Color="#202020" />
+            <SolidColorBrush x:Key="ThemeArtDarkBody" Color="#282C34" />
+            <SolidColorBrush x:Key="ThemeArtDarkText" Color="#D7DAE0" />
+            <SolidColorBrush x:Key="ThemeArtDarkMuted" Color="#5C6370" />
+            <SolidColorBrush x:Key="ThemeArtGreen" Color="#98C379" />
+            <SolidColorBrush x:Key="ThemeArtBlue" Color="#61AFEF" />
         </ResourceDictionary>
     </Page.Resources>
 
     <StackPanel Style="{StaticResource SettingsStackStyle}">
-        <!--  Theme  -->
-        <local:SettingContainer x:Name="Theme"
-                                x:Uid="Globals_Theme">
-            <ComboBox AutomationProperties.AccessibilityView="Content"
-                      ItemsSource="{x:Bind ViewModel.ThemeList, Mode=OneWay}"
-                      SelectedItem="{x:Bind ViewModel.CurrentTheme, Mode=TwoWay}"
+
+        <!--  Section: Application Theme  -->
+        <TextBlock x:Uid="Globals_Section_ApplicationTheme"
+                   Margin="0,20,0,4"
+                   Style="{StaticResource TextBlockSubHeaderStyle}" />
+
+        <!--  Theme cards: a radio group of Light / Dark / Use Windows theme  -->
+        <Grid x:Name="ThemeCards"
+              Margin="0,0,0,4"
+              ColumnSpacing="12"
+              Loaded="ThemeCards_Loaded"
+              PreviewKeyDown="ThemeCards_PreviewKeyDown">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <RadioButton x:Name="ThemeLightCard"
+                         x:Uid="Globals_ThemeCardLight"
+                         Grid.Column="0"
+                         AutomationProperties.PositionInSet="1"
+                         AutomationProperties.SizeOfSet="3"
+                         Checked="ThemeCard_CheckedChanged"
+                         GroupName="AppTheme"
+                         IsChecked="{x:Bind ViewModel.IsLightThemeSelected, Mode=TwoWay}"
+                         Style="{StaticResource ThemeCardRadioButtonStyle}"
+                         Unchecked="ThemeCard_CheckedChanged">
+                <Viewbox Stretch="Uniform">
+                    <Canvas Width="300"
+                            Height="150">
+                        <Rectangle Canvas.Left="0" Canvas.Top="0" Width="300" Height="150" Fill="{StaticResource ThemeArtLightWallpaper}" RadiusX="6" RadiusY="6" />
+                        <Path Data="M28,32 A6,6 0 0 1 34,26 L300,26 L300,144 A6,6 0 0 1 294,150 L28,150 Z" Fill="{StaticResource ThemeArtLightChrome}" />
+                        <Path Data="M28,50 L300,50 L300,144 A6,6 0 0 1 294,150 L28,150 Z" Fill="{StaticResource ThemeArtLightBody}" />
+                        <Rectangle Canvas.Left="54" Canvas.Top="30" Width="80" Height="20" Fill="{StaticResource ThemeArtLightBody}" RadiusX="4" RadiusY="4" />
+                        <Rectangle Canvas.Left="60" Canvas.Top="37" Width="6" Height="6" Fill="{StaticResource ThemeArtBlue}" RadiusX="1" RadiusY="1" />
+                        <Rectangle Canvas.Left="70" Canvas.Top="38" Width="44" Height="4" Fill="{StaticResource ThemeArtLightText}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="144" Canvas.Top="38" Width="36" Height="4" Fill="{StaticResource ThemeArtLightMuted}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="190" Canvas.Top="36" Width="8" Height="8" Fill="{StaticResource ThemeArtLightMuted}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="252" Canvas.Top="37" Width="8" Height="2" Fill="{StaticResource ThemeArtLightMuted}" />
+                        <Rectangle Canvas.Left="268" Canvas.Top="34" Width="7" Height="7" Fill="{StaticResource ThemeArtLightMuted}" RadiusX="1" RadiusY="1" />
+                        <Rectangle Canvas.Left="284" Canvas.Top="37" Width="8" Height="2" Fill="{StaticResource ThemeArtLightMuted}" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="62" Width="14" Height="5" Fill="{StaticResource ThemeArtGreen}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="58" Canvas.Top="62" Width="60" Height="5" Fill="{StaticResource ThemeArtLightText}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="74" Width="40" Height="5" Fill="{StaticResource ThemeArtBlue}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="84" Canvas.Top="74" Width="70" Height="5" Fill="{StaticResource ThemeArtLightMuted}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="86" Width="90" Height="5" Fill="{StaticResource ThemeArtLightText}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="98" Width="14" Height="5" Fill="{StaticResource ThemeArtGreen}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="58" Canvas.Top="96" Width="6" Height="9" Fill="{StaticResource ThemeArtLightText}" />
+                    </Canvas>
+                </Viewbox>
+            </RadioButton>
+            <RadioButton x:Name="ThemeDarkCard"
+                         x:Uid="Globals_ThemeCardDark"
+                         Grid.Column="1"
+                         AutomationProperties.PositionInSet="2"
+                         AutomationProperties.SizeOfSet="3"
+                         Checked="ThemeCard_CheckedChanged"
+                         GroupName="AppTheme"
+                         IsChecked="{x:Bind ViewModel.IsDarkThemeSelected, Mode=TwoWay}"
+                         Style="{StaticResource ThemeCardRadioButtonStyle}"
+                         Unchecked="ThemeCard_CheckedChanged">
+                <Viewbox Stretch="Uniform">
+                    <Canvas Width="300"
+                            Height="150">
+                        <Rectangle Canvas.Left="0" Canvas.Top="0" Width="300" Height="150" Fill="{StaticResource ThemeArtDarkWallpaper}" RadiusX="6" RadiusY="6" />
+                        <Path Data="M28,32 A6,6 0 0 1 34,26 L300,26 L300,144 A6,6 0 0 1 294,150 L28,150 Z" Fill="{StaticResource ThemeArtDarkChrome}" />
+                        <Path Data="M28,50 L300,50 L300,144 A6,6 0 0 1 294,150 L28,150 Z" Fill="{StaticResource ThemeArtDarkBody}" />
+                        <Rectangle Canvas.Left="54" Canvas.Top="30" Width="80" Height="20" Fill="{StaticResource ThemeArtDarkBody}" RadiusX="4" RadiusY="4" />
+                        <Rectangle Canvas.Left="60" Canvas.Top="37" Width="6" Height="6" Fill="{StaticResource ThemeArtBlue}" RadiusX="1" RadiusY="1" />
+                        <Rectangle Canvas.Left="70" Canvas.Top="38" Width="44" Height="4" Fill="{StaticResource ThemeArtDarkText}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="144" Canvas.Top="38" Width="36" Height="4" Fill="{StaticResource ThemeArtDarkMuted}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="190" Canvas.Top="36" Width="8" Height="8" Fill="{StaticResource ThemeArtDarkMuted}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="252" Canvas.Top="37" Width="8" Height="2" Fill="{StaticResource ThemeArtDarkMuted}" />
+                        <Rectangle Canvas.Left="268" Canvas.Top="34" Width="7" Height="7" Fill="{StaticResource ThemeArtDarkMuted}" RadiusX="1" RadiusY="1" />
+                        <Rectangle Canvas.Left="284" Canvas.Top="37" Width="8" Height="2" Fill="{StaticResource ThemeArtDarkMuted}" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="62" Width="14" Height="5" Fill="{StaticResource ThemeArtGreen}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="58" Canvas.Top="62" Width="60" Height="5" Fill="{StaticResource ThemeArtDarkText}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="74" Width="40" Height="5" Fill="{StaticResource ThemeArtBlue}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="84" Canvas.Top="74" Width="70" Height="5" Fill="{StaticResource ThemeArtDarkMuted}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="86" Width="90" Height="5" Fill="{StaticResource ThemeArtDarkText}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="98" Width="14" Height="5" Fill="{StaticResource ThemeArtGreen}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="58" Canvas.Top="96" Width="6" Height="9" Fill="{StaticResource ThemeArtDarkText}" />
+                    </Canvas>
+                </Viewbox>
+            </RadioButton>
+            <RadioButton x:Name="ThemeSystemCard"
+                         x:Uid="Globals_ThemeCardSystem"
+                         Grid.Column="2"
+                         AutomationProperties.PositionInSet="3"
+                         AutomationProperties.SizeOfSet="3"
+                         Checked="ThemeCard_CheckedChanged"
+                         GroupName="AppTheme"
+                         IsChecked="{x:Bind ViewModel.IsSystemThemeSelected, Mode=TwoWay}"
+                         Style="{StaticResource ThemeCardRadioButtonStyle}"
+                         Unchecked="ThemeCard_CheckedChanged">
+                <Viewbox Stretch="Uniform">
+                    <Canvas Width="300"
+                            Height="150">
+                        <Rectangle Canvas.Left="0" Canvas.Top="0" Width="300" Height="150" Fill="{StaticResource ThemeArtLightWallpaper}" RadiusX="6" RadiusY="6" />
+                        <Path Data="M28,32 A6,6 0 0 1 34,26 L300,26 L300,144 A6,6 0 0 1 294,150 L28,150 Z" Fill="{StaticResource ThemeArtLightChrome}" />
+                        <Path Data="M28,50 L300,50 L300,144 A6,6 0 0 1 294,150 L28,150 Z" Fill="{StaticResource ThemeArtLightBody}" />
+                        <Rectangle Canvas.Left="54" Canvas.Top="30" Width="80" Height="20" Fill="{StaticResource ThemeArtLightBody}" RadiusX="4" RadiusY="4" />
+                        <Rectangle Canvas.Left="60" Canvas.Top="37" Width="6" Height="6" Fill="{StaticResource ThemeArtBlue}" RadiusX="1" RadiusY="1" />
+                        <Rectangle Canvas.Left="70" Canvas.Top="38" Width="44" Height="4" Fill="{StaticResource ThemeArtLightText}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="144" Canvas.Top="38" Width="36" Height="4" Fill="{StaticResource ThemeArtLightMuted}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="190" Canvas.Top="36" Width="8" Height="8" Fill="{StaticResource ThemeArtLightMuted}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="252" Canvas.Top="37" Width="8" Height="2" Fill="{StaticResource ThemeArtLightMuted}" />
+                        <Rectangle Canvas.Left="268" Canvas.Top="34" Width="7" Height="7" Fill="{StaticResource ThemeArtLightMuted}" RadiusX="1" RadiusY="1" />
+                        <Rectangle Canvas.Left="284" Canvas.Top="37" Width="8" Height="2" Fill="{StaticResource ThemeArtLightMuted}" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="62" Width="14" Height="5" Fill="{StaticResource ThemeArtGreen}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="58" Canvas.Top="62" Width="60" Height="5" Fill="{StaticResource ThemeArtLightText}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="74" Width="40" Height="5" Fill="{StaticResource ThemeArtBlue}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="84" Canvas.Top="74" Width="70" Height="5" Fill="{StaticResource ThemeArtLightMuted}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="86" Width="90" Height="5" Fill="{StaticResource ThemeArtLightText}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="40" Canvas.Top="98" Width="14" Height="5" Fill="{StaticResource ThemeArtGreen}" RadiusX="2" RadiusY="2" />
+                        <Rectangle Canvas.Left="58" Canvas.Top="96" Width="6" Height="9" Fill="{StaticResource ThemeArtLightText}" />
+                        <Path Data="M212,0 L294,0 A6,6 0 0 1 300,6 L300,26 L203.3,26 Z" Fill="{StaticResource ThemeArtDarkWallpaper}" />
+                        <Path Data="M203.3,26 L300,26 L300,50 L195.3,50 Z" Fill="{StaticResource ThemeArtDarkChrome}" />
+                        <Path Data="M195.3,50 L300,50 L300,144 A6,6 0 0 1 294,150 L162,150 Z" Fill="{StaticResource ThemeArtDarkBody}" />
+                        <Rectangle Canvas.Left="252" Canvas.Top="37" Width="8" Height="2" Fill="{StaticResource ThemeArtDarkMuted}" />
+                        <Rectangle Canvas.Left="268" Canvas.Top="34" Width="7" Height="7" Fill="{StaticResource ThemeArtDarkMuted}" RadiusX="1" RadiusY="1" />
+                        <Rectangle Canvas.Left="284" Canvas.Top="37" Width="8" Height="2" Fill="{StaticResource ThemeArtDarkMuted}" />
+                    </Canvas>
+                </Viewbox>
+            </RadioButton>
+        </Grid>
+
+        <!--  Legacy and custom themes  -->
+        <local:SettingsCard x:Name="Theme"
+                            x:Uid="Globals_ThemeMore">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE790;" />
+            </local:SettingsCard.HeaderIcon>
+            <ComboBox x:Uid="Globals_ThemeMoreComboBox"
+                      ItemsSource="{x:Bind ViewModel.OtherThemeList, Mode=OneWay}"
+                      SelectedItem="{x:Bind ViewModel.CurrentOtherTheme, Mode=TwoWay}"
                       Style="{StaticResource ComboBoxSettingStyle}">
                 <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="model:Theme">
@@ -40,113 +314,178 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-        </local:SettingContainer>
+        </local:SettingsCard>
+
+        <!--  Section: Visual style  -->
+        <TextBlock x:Uid="Globals_Section_VisualStyle"
+                   Margin="0,20,0,4"
+                   Style="{StaticResource TextBlockSubHeaderStyle}" />
+
+        <!--  Show Acrylic in Tab Row  -->
+        <local:SettingsCard x:Name="AcrylicTabRow"
+                            x:Uid="Globals_AcrylicTabRowCard">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE8A1;" />
+            </local:SettingsCard.HeaderIcon>
+            <ToggleSwitch IsOn="{x:Bind ViewModel.UseAcrylicInTabRow, Mode=TwoWay}"
+                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+        </local:SettingsCard>
+
+        <!--  Enable Unfocused Acrylic  -->
+        <local:SettingsCard x:Name="EnableUnfocusedAcrylic"
+                            x:Uid="Globals_EnableUnfocusedAcrylicCard">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xF4A5;" />
+            </local:SettingsCard.HeaderIcon>
+            <ToggleSwitch IsOn="{x:Bind ViewModel.EnableUnfocusedAcrylic, Mode=TwoWay}"
+                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+        </local:SettingsCard>
+
+        <!--  Disable Animations  -->
+        <!--  NOTE: the UID is "DisablePaneAnimationsReversed" not "DisablePaneAnimations". See GH#9124 for more details.  -->
+        <local:SettingsCard x:Name="DisableAnimations"
+                            x:Uid="Globals_DisableAnimationsReversed">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE89F;" />
+            </local:SettingsCard.HeaderIcon>
+            <ToggleSwitch IsOn="{x:Bind ViewModel.InvertedDisableAnimations, Mode=TwoWay}"
+                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+        </local:SettingsCard>
+
+        <!--  Section: Tabs and layout  -->
+        <TextBlock x:Uid="Globals_Section_TabsLayout"
+                   Style="{StaticResource TextBlockSubHeaderStyle}" />
+
+        <!--  Title bar properties  -->
+        <local:SettingsExpander x:Name="TitlebarProperties"
+                                x:Uid="Globals_TitlebarProperties"
+                                IsExpanded="True">
+            <local:SettingsExpander.HeaderIcon>
+                <FontIcon Glyph="&#xE737;" />
+            </local:SettingsExpander.HeaderIcon>
+            <local:SettingsExpander.Items>
+
+                <!--  Hide the title bar  -->
+                <local:SettingsCard x:Name="ShowTitlebar"
+                                    x:Uid="Globals_ShowTitlebarCard">
+                    <ToggleSwitch Toggled="{x:Bind ViewModel.ShowTitlebarToggled}"
+                                  IsOn="{x:Bind ViewModel.ShowTabsInTitlebar, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+                </local:SettingsCard>
+
+                <!--  Always show tabs  -->
+                <local:SettingsCard x:Name="AlwaysShowTabs"
+                                    x:Uid="Globals_AlwaysShowTabsCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.AlwaysShowTabs, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind mtu:Converters.InvertBoolean(ViewModel.ShowTabsInTitlebar), Mode=OneWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+                </local:SettingsCard>
+
+                <!--  Show tabs in full screen  -->
+                <local:SettingsCard x:Name="ShowTabsFullscreen"
+                                    x:Uid="Globals_ShowTabsFullscreenCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.ShowTabsFullscreen, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+                </local:SettingsCard>
+
+                <!--  Show Title in Titlebar (use active terminal title as application title)  -->
+                <local:SettingsCard x:Name="ShowTitleInTitlebar"
+                                    x:Uid="Globals_ShowTitleInTitlebarCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.ShowTitleInTitlebar, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+                </local:SettingsCard>
+
+                <!--  Show Admin Shield  -->
+                <local:SettingsCard x:Name="ShowAdminShield"
+                                    x:Uid="Globals_ShowAdminShieldCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.ShowAdminShield, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+                </local:SettingsCard>
+            </local:SettingsExpander.Items>
+        </local:SettingsExpander>
+
+        <!--  Vertical tabs  -->
+        <local:SettingsCard x:Name="UseVerticalTabs"
+                            x:Uid="Globals_UseVerticalTabs">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE8A0;" />
+            </local:SettingsCard.HeaderIcon>
+            <ToggleSwitch IsOn="{x:Bind ViewModel.UseVerticalTabs, Mode=TwoWay}"
+                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+        </local:SettingsCard>
 
         <!--  Position of new tab  -->
-        <local:SettingContainer x:Name="NewTabPosition"
-                                x:Uid="Globals_NewTabPosition">
+        <local:SettingsCard x:Name="NewTabPosition"
+                            x:Uid="Globals_NewTabPosition">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xECC8;" />
+            </local:SettingsCard.HeaderIcon>
             <ComboBox AutomationProperties.AccessibilityView="Content"
                       ItemTemplate="{StaticResource EnumComboBoxTemplate}"
                       ItemsSource="{x:Bind ViewModel.NewTabPositionList, Mode=OneWay}"
                       SelectedItem="{x:Bind ViewModel.CurrentNewTabPosition, Mode=TwoWay}"
                       Style="{StaticResource ComboBoxSettingStyle}" />
-        </local:SettingContainer>
-
-        <!--  Show Titlebar  -->
-        <local:SettingContainer x:Name="ShowTitlebar"
-                                x:Uid="Globals_ShowTitlebar">
-            <ToggleSwitch IsOn="{x:Bind ViewModel.ShowTabsInTitlebar, Mode=TwoWay}"
-                          Style="{StaticResource ToggleSwitchInExpanderStyle}"
-                          Toggled="{x:Bind ViewModel.ShowTitlebarToggled}" />
-        </local:SettingContainer>
-
-        <!--  Always show tabs  -->
-        <local:SettingContainer x:Name="AlwaysShowTabs"
-                                x:Uid="Globals_AlwaysShowTabs">
-            <ToggleSwitch IsEnabled="{x:Bind mtu:Converters.InvertBoolean(ViewModel.ShowTabsInTitlebar), Mode=OneWay}"
-                          IsOn="{x:Bind ViewModel.AlwaysShowTabs, Mode=TwoWay}"
-                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
-        </local:SettingContainer>
-
-        <!--  Show tabs in full screen  -->
-        <local:SettingContainer x:Name="ShowTabsFullscreen"
-                                x:Uid="Globals_ShowTabsFullscreen">
-            <ToggleSwitch IsOn="{x:Bind ViewModel.ShowTabsFullscreen, Mode=TwoWay}"
-                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
-        </local:SettingContainer>
-
-        <!--  Show Acrylic in Tab Row  -->
-        <local:SettingContainer x:Name="AcrylicTabRow"
-                                x:Uid="Globals_AcrylicTabRow">
-            <ToggleSwitch IsOn="{x:Bind ViewModel.UseAcrylicInTabRow, Mode=TwoWay}"
-                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
-        </local:SettingContainer>
-
-        <!--  Show Title in Titlebar  -->
-        <local:SettingContainer x:Name="ShowTitleInTitlebar"
-                                x:Uid="Globals_ShowTitleInTitlebar">
-            <ToggleSwitch IsOn="{x:Bind ViewModel.ShowTitleInTitlebar, Mode=TwoWay}"
-                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
-        </local:SettingContainer>
-
-        <!--  Always on Top  -->
-        <local:SettingContainer x:Name="AlwaysOnTop"
-                                x:Uid="Globals_AlwaysOnTop">
-            <ToggleSwitch IsOn="{x:Bind ViewModel.AlwaysOnTop, Mode=TwoWay}"
-                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
-        </local:SettingContainer>
+        </local:SettingsCard>
 
         <!--  Tab Width Mode  -->
-        <local:SettingContainer x:Name="TabWidthMode"
-                                x:Uid="Globals_TabWidthMode">
+        <local:SettingsCard x:Name="TabWidthMode"
+                            x:Uid="Globals_TabWidthMode">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE75D;" />
+            </local:SettingsCard.HeaderIcon>
             <ComboBox AutomationProperties.AccessibilityView="Content"
                       ItemTemplate="{StaticResource EnumComboBoxTemplate}"
                       ItemsSource="{x:Bind ViewModel.TabWidthModeList, Mode=OneWay}"
                       SelectedItem="{x:Bind ViewModel.CurrentTabWidthMode, Mode=TwoWay}"
                       Style="{StaticResource ComboBoxSettingStyle}" />
-        </local:SettingContainer>
+        </local:SettingsCard>
 
-        <!--  Disable Animations  -->
-        <!--  NOTE: the UID is "DisablePaneAnimationsReversed" not "DisablePaneAnimations". See GH#9124 for more details.  -->
-        <local:SettingContainer x:Name="DisableAnimations"
-                                x:Uid="Globals_DisableAnimationsReversed">
-            <ToggleSwitch IsOn="{x:Bind ViewModel.InvertedDisableAnimations, Mode=TwoWay}"
-                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
-        </local:SettingContainer>
+        <!--  Section: Window behavior  -->
+        <TextBlock x:Uid="Globals_Section_WindowBehavior"
+                   Style="{StaticResource TextBlockSubHeaderStyle}" />
 
-        <!--  Always Show Notification Icon  -->
-        <local:SettingContainer x:Name="AlwaysShowNotificationIcon"
-                                x:Uid="Globals_AlwaysShowNotificationIcon">
-            <ToggleSwitch IsOn="{x:Bind ViewModel.AlwaysShowNotificationIcon, Mode=TwoWay}"
+        <!--  Always on Top  -->
+        <local:SettingsCard x:Name="AlwaysOnTop"
+                            x:Uid="Globals_AlwaysOnTop">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE718;" />
+            </local:SettingsCard.HeaderIcon>
+            <ToggleSwitch IsOn="{x:Bind ViewModel.AlwaysOnTop, Mode=TwoWay}"
                           Style="{StaticResource ToggleSwitchInExpanderStyle}" />
-        </local:SettingContainer>
-
-        <!--  Minimize To Notification Area  -->
-        <local:SettingContainer x:Name="MinimizeToNotificationArea"
-                                x:Uid="Globals_MinimizeToNotificationArea">
-            <ToggleSwitch IsOn="{x:Bind ViewModel.MinimizeToNotificationArea, Mode=TwoWay}"
-                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
-        </local:SettingContainer>
+        </local:SettingsCard>
 
         <!--  Automatically hide window  -->
-        <local:SettingContainer x:Name="AutoHideWindow"
-                                x:Uid="Globals_AutoHideWindow">
+        <local:SettingsCard x:Name="AutoHideWindow"
+                            x:Uid="Globals_AutoHideWindow">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xED1A;" />
+            </local:SettingsCard.HeaderIcon>
             <ToggleSwitch IsOn="{x:Bind ViewModel.AutoHideWindow, Mode=TwoWay}"
                           Style="{StaticResource ToggleSwitchInExpanderStyle}" />
-        </local:SettingContainer>
+        </local:SettingsCard>
 
-        <!--  Show Admin Shield  -->
-        <local:SettingContainer x:Name="ShowAdminShield"
-                                x:Uid="Globals_ShowAdminShield">
-            <ToggleSwitch IsOn="{x:Bind ViewModel.ShowAdminShield, Mode=TwoWay}"
-                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
-        </local:SettingContainer>
+        <!--  Section: System integration & notifications  -->
+        <TextBlock x:Uid="Globals_Section_SystemIntegration"
+                   Style="{StaticResource TextBlockSubHeaderStyle}" />
 
-        <!--  Enable Unfocused Acrylic  -->
-        <local:SettingContainer x:Name="EnableUnfocusedAcrylic"
-                                x:Uid="Globals_EnableUnfocusedAcrylic">
-            <ToggleSwitch IsOn="{x:Bind ViewModel.EnableUnfocusedAcrylic, Mode=TwoWay}"
+        <!--  Always Show Notification Icon  -->
+        <local:SettingsExpander x:Name="AlwaysShowNotificationIcon"
+                                x:Uid="Globals_AlwaysShowNotificationIcon"
+                                IsExpanded="True">
+            <local:SettingsExpander.HeaderIcon>
+                <FontIcon Glyph="&#xE944;" />
+            </local:SettingsExpander.HeaderIcon>
+            <ToggleSwitch IsOn="{x:Bind ViewModel.AlwaysShowNotificationIcon, Mode=TwoWay}"
                           Style="{StaticResource ToggleSwitchInExpanderStyle}" />
-        </local:SettingContainer>
+            <local:SettingsExpander.Items>
+
+                <!--  Minimize To Notification Area  -->
+                <local:SettingsCard x:Name="MinimizeToNotificationArea"
+                                    x:Uid="Globals_MinimizeToNotificationAreaCard">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.MinimizeToNotificationArea, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+                </local:SettingsCard>
+            </local:SettingsExpander.Items>
+        </local:SettingsExpander>
     </StackPanel>
 </Page>

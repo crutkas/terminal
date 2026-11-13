@@ -12,17 +12,20 @@ class WindowEmperor;
 class AppHost : public std::enable_shared_from_this<AppHost>
 {
 public:
-    AppHost(WindowEmperor* manager, const winrt::TerminalApp::AppLogic& logic, winrt::TerminalApp::WindowRequestedArgs args) noexcept;
+    AppHost(WindowEmperor* manager, const winrt::TerminalApp::AppLogic& logic, winrt::TerminalApp::WindowRequestedArgs args, bool tearOutStandby = false) noexcept;
 
     void Initialize();
     void Close();
+
+    bool IsTearOutStandby() const noexcept { return _tearOutStandby; }
+    void AdoptAsTornOutWindow(uint64_t windowId);
 
     int64_t GetLastActivatedTime() const noexcept;
     winrt::Windows::Foundation::IAsyncOperation<winrt::guid> GetVirtualDesktopId();
     IslandWindow* GetWindow() const noexcept;
     winrt::TerminalApp::TerminalWindow Logic();
 
-    bool OnDirectKeyEvent(uint32_t vkey, uint8_t scanCode, bool down);
+    bool OnDirectKeyEvent(uint32_t vkey, uint8_t scanCode, bool extended, bool down);
     void SetTaskbarProgress(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Windows::Foundation::IInspectable& args);
     safe_void_coroutine HandleSummon(winrt::TerminalApp::SummonWindowBehavior args) const;
     void DispatchCommandline(winrt::TerminalApp::CommandlineArgs args);
@@ -44,9 +47,13 @@ private:
     LARGE_INTEGER _lastActivatedTime{};
     winrt::guid _virtualDesktopId{};
     WindowInitializedState _isWindowInitialized{ WindowInitializedState::NotInitialized };
+    wil::shared_event _firstFrameRendered{ wil::EventOptions::ManualReset };
+    winrt::event_token _firstFrameRenderedToken{};
     winrt::Microsoft::Terminal::Settings::Model::LaunchMode _launchMode{};
     uint32_t _launchShowWindowCommand{ SW_NORMAL };
     bool _useNonClientArea{ false };
+    bool _tearOutStandby{ false };
+    bool _closeRequested{ false };
 
     void _revokeWindowCallbacks();
 
@@ -57,7 +64,7 @@ private:
     void _HandleCreateWindow(HWND hwnd, const til::rect& proposedRect);
 
     void _UpdateTitleBarContent(const winrt::Windows::Foundation::IInspectable& sender,
-                                const winrt::Windows::UI::Xaml::UIElement& arg);
+                                const winrt::Microsoft::UI::Xaml::UIElement& arg);
     void _UpdateTheme(const winrt::Windows::Foundation::IInspectable&,
                       const winrt::Microsoft::Terminal::Settings::Model::Theme& arg);
     void _FocusModeChanged(const winrt::Windows::Foundation::IInspectable& sender,
@@ -113,6 +120,8 @@ private:
                          const winrt::Windows::Foundation::IInspectable& args);
     void _CloseRequested(const winrt::Windows::Foundation::IInspectable& sender,
                          const winrt::Windows::Foundation::IInspectable& args);
+    void _HandleTearOutWindowRequested(const winrt::Windows::Foundation::IInspectable& sender,
+                                       const winrt::TerminalApp::TearOutWindowRequestArgs& args);
 
     void _ShowWindowChanged(const winrt::Windows::Foundation::IInspectable& sender,
                             const winrt::Microsoft::Terminal::Control::ShowWindowArgs& args);
@@ -123,7 +132,7 @@ private:
     void _updateTheme();
 
     void _PropertyChangedHandler(const winrt::Windows::Foundation::IInspectable& sender,
-                                 const winrt::Windows::UI::Xaml::Data::PropertyChangedEventArgs& args);
+                                 const winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args);
 
     void _initialResizeAndRepositionWindow(HWND hwnd, til::rect proposedRect, winrt::Microsoft::Terminal::Settings::Model::LaunchMode& launchMode);
 
@@ -149,6 +158,8 @@ private:
     // all at once, by assigning _revokers to a fresh Revokers instance. That'll
     // cause us to dtor the old one, which will immediately call revoke on all
     // the members as a part of their own dtors.
+    winrt::Microsoft::UI::Xaml::Controls::Button::Click_revoker _commandSearchClickRevoker;
+
     struct Revokers
     {
         winrt::TerminalApp::TerminalWindow::Initialized_revoker Initialized;
@@ -174,6 +185,7 @@ private:
         winrt::TerminalApp::TerminalWindow::RequestReceiveContent_revoker RequestReceiveContent;
         winrt::TerminalApp::TerminalWindow::RequestLaunchPosition_revoker RequestLaunchPosition;
         winrt::TerminalApp::TerminalWindow::RequestNewWindow_revoker RequestNewWindow;
+        winrt::TerminalApp::TerminalWindow::RequestTearOutWindow_revoker RequestTearOutWindow;
         winrt::TerminalApp::TerminalWindow::RequestWindowList_revoker RequestWindowList;
         winrt::TerminalApp::TerminalWindow::RequestOpenWindow_revoker RequestOpenWindow;
         winrt::TerminalApp::TerminalWindow::PropertyChanged_revoker PropertyChanged;

@@ -13,10 +13,10 @@
 
 using namespace winrt::Windows::UI::Text;
 using namespace winrt::Windows::UI::Core;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Data;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Data;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
@@ -224,7 +224,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 // into the path TextBox, we properly update the checkbox and stored
                 // _lastBgImagePath. Without this, then we'll permanently hide the text
                 // box, prevent it from ever being changed again.
-                _NotifyChanges(L"UseDesktopBGImage", L"BackgroundImageSettingsVisible", L"CurrentBackgroundImagePath");
+                _NotifyChanges(L"UseDesktopBGImage", L"BackgroundImageSettingsEnabled", L"CurrentBackgroundImagePath");
             }
             else if (viewModelProperty == L"BackgroundImageAlignment")
             {
@@ -232,27 +232,27 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
             else if (viewModelProperty == L"Foreground")
             {
-                _NotifyChanges(L"ForegroundPreview");
+                _NotifyChanges(L"ForegroundPreview", L"ForegroundAccessibleName");
             }
             else if (viewModelProperty == L"Background")
             {
-                _NotifyChanges(L"BackgroundPreview");
+                _NotifyChanges(L"BackgroundPreview", L"BackgroundAccessibleName");
             }
             else if (viewModelProperty == L"SelectionBackground")
             {
-                _NotifyChanges(L"SelectionBackgroundPreview");
+                _NotifyChanges(L"SelectionBackgroundPreview", L"SelectionBackgroundAccessibleName");
             }
             else if (viewModelProperty == L"CursorColor")
             {
-                _NotifyChanges(L"CursorColorPreview");
+                _NotifyChanges(L"CursorColorPreview", L"CursorColorAccessibleName");
             }
             else if (viewModelProperty == L"DarkColorSchemeName" || viewModelProperty == L"LightColorSchemeName")
             {
-                _NotifyChanges(L"CurrentColorScheme");
+                _NotifyChanges(L"CurrentColorScheme", L"CurrentLightColorScheme", L"ColorScheme", L"HasColorScheme");
             }
             else if (viewModelProperty == L"CurrentColorScheme")
             {
-                _NotifyChanges(L"ForegroundPreview", L"BackgroundPreview", L"SelectionBackgroundPreview", L"CursorColorPreview");
+                _NotifyChanges(L"ForegroundPreview", L"BackgroundPreview", L"SelectionBackgroundPreview", L"CursorColorPreview", L"ForegroundAccessibleName", L"BackgroundAccessibleName", L"SelectionBackgroundAccessibleName", L"CursorColorAccessibleName");
             }
         });
 
@@ -954,7 +954,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 break;
             }
         }
-        alignmentResourceKey = alignmentResourceKey + L"/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip";
+        alignmentResourceKey = alignmentResourceKey + L"/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip";
 
         // We can't use the RS_ macro here because the resource key is dynamic
         return GetLibraryResourceString(alignmentResourceKey);
@@ -1003,7 +1003,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    bool AppearanceViewModel::BackgroundImageSettingsVisible() const
+    bool AppearanceViewModel::BackgroundImageSettingsEnabled() const
     {
         return !BackgroundImagePath().Path().empty();
     }
@@ -1011,8 +1011,81 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void AppearanceViewModel::ClearColorScheme()
     {
         ClearDarkColorSchemeName();
+        ClearLightColorSchemeName();
         _NotifyChanges(L"CurrentColorScheme");
     }
+
+    bool AppearanceViewModel::HasSetting(const hstring& name)
+    {
+        const std::wstring_view n{ name };
+        if (n == L"ColorScheme")
+        {
+            return HasDarkColorSchemeName() || HasLightColorSchemeName();
+        }
+#define HANDLE(Setting)        \
+    if (n == L## #Setting)     \
+    {                          \
+        return Has##Setting(); \
+    }
+#define HANDLE_PROJECTED(target, Setting) HANDLE(Setting)
+        APPEARANCE_INHERITABLE_SETTINGS(HANDLE_PROJECTED, HANDLE)
+#undef HANDLE_PROJECTED
+#undef HANDLE
+        return false;
+    }
+
+    void AppearanceViewModel::ClearSetting(const hstring& name)
+    {
+        const std::wstring_view n{ name };
+        if (n == L"ColorScheme")
+        {
+            ClearColorScheme();
+            return;
+        }
+#define HANDLE(Setting)    \
+    if (n == L## #Setting) \
+    {                      \
+        Clear##Setting();  \
+        return;            \
+    }
+#define HANDLE_PROJECTED(target, Setting) HANDLE(Setting)
+        APPEARANCE_INHERITABLE_SETTINGS(HANDLE_PROJECTED, HANDLE)
+#undef HANDLE_PROJECTED
+#undef HANDLE
+    }
+
+    winrt::Windows::Foundation::IInspectable AppearanceViewModel::SettingOverrideSource(const hstring& name)
+    {
+        const std::wstring_view n{ name };
+        if (n == L"ColorScheme")
+        {
+            return DarkColorSchemeNameOverrideSource();
+        }
+#define HANDLE(Setting)                   \
+    if (n == L## #Setting)                \
+    {                                     \
+        return Setting##OverrideSource(); \
+    }
+#define HANDLE_PROJECTED(target, Setting) HANDLE(Setting)
+        APPEARANCE_INHERITABLE_SETTINGS(HANDLE_PROJECTED, HANDLE)
+#undef HANDLE_PROJECTED
+#undef HANDLE
+        return nullptr;
+    }
+
+    // Every inheritable setting must ALSO be projected in Appearances.idl and
+    // given a reset button in the relevant *.xaml, neither of which is
+    // generated here. If you add or remove a setting, this count changes and
+    // forces you to revisit those places before bumping it.
+#define APPEARANCE_COUNT(target, name) +1
+#define APPEARANCE_COUNT_CUSTOM(name) +1
+    static_assert(0 APPEARANCE_INHERITABLE_SETTINGS(APPEARANCE_COUNT, APPEARANCE_COUNT_CUSTOM) == 24,
+                  "The set of inheritable appearance settings changed. Update this count, then make "
+                  "sure the new/removed setting is also reflected in Appearances.idl and in the XAML "
+                  "reset buttons.");
+#undef APPEARANCE_COUNT
+#undef APPEARANCE_COUNT_CUSTOM
+#undef APPEARANCE_INHERITABLE_SETTINGS
 
     Editor::ColorSchemeViewModel AppearanceViewModel::CurrentColorScheme() const
     {
@@ -1032,16 +1105,43 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void AppearanceViewModel::CurrentColorScheme(const ColorSchemeViewModel& val)
     {
+        // Keep an unpaired scheme unpaired; once the user picked a separate
+        // light scheme, this picker only changes the dark one.
+        const auto paired = DarkColorSchemeName() != LightColorSchemeName();
         DarkColorSchemeName(val.Name());
-        LightColorSchemeName(val.Name());
+        if (!paired)
+        {
+            LightColorSchemeName(val.Name());
+        }
     }
 
-    static inline Windows::UI::Color _getColorPreview(const IReference<Microsoft::Terminal::Core::Color>& modelVal, Windows::UI::Color deducedVal)
+    Editor::ColorSchemeViewModel AppearanceViewModel::CurrentLightColorScheme() const
+    {
+        const auto schemeName{ LightColorSchemeName() };
+        for (const auto& scheme : SchemesList())
+        {
+            if (scheme.Name() == schemeName)
+            {
+                return scheme;
+            }
+        }
+        return CurrentColorScheme();
+    }
+
+    void AppearanceViewModel::CurrentLightColorScheme(const ColorSchemeViewModel& val)
+    {
+        if (val)
+        {
+            LightColorSchemeName(val.Name());
+        }
+    }
+
+    static inline winrt::Windows::UI::Color _getColorPreview(const IReference<Microsoft::Terminal::Core::Color>& modelVal, winrt::Windows::UI::Color deducedVal)
     {
         if (modelVal)
         {
             // user defined an override value
-            return Windows::UI::Color{
+            return winrt::Windows::UI::Color{
                 .A = 255,
                 .R = modelVal.Value().R,
                 .G = modelVal.Value().G,
@@ -1052,24 +1152,44 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return deducedVal;
     }
 
-    Windows::UI::Color AppearanceViewModel::ForegroundPreview() const
+    winrt::Windows::UI::Color AppearanceViewModel::ForegroundPreview() const
     {
         return _getColorPreview(_appearance.Foreground(), CurrentColorScheme().ForegroundColor().Color());
     }
 
-    Windows::UI::Color AppearanceViewModel::BackgroundPreview() const
+    winrt::Windows::UI::Color AppearanceViewModel::BackgroundPreview() const
     {
         return _getColorPreview(_appearance.Background(), CurrentColorScheme().BackgroundColor().Color());
     }
 
-    Windows::UI::Color AppearanceViewModel::SelectionBackgroundPreview() const
+    winrt::Windows::UI::Color AppearanceViewModel::SelectionBackgroundPreview() const
     {
         return _getColorPreview(_appearance.SelectionBackground(), CurrentColorScheme().SelectionBackgroundColor().Color());
     }
 
-    Windows::UI::Color AppearanceViewModel::CursorColorPreview() const
+    winrt::Windows::UI::Color AppearanceViewModel::CursorColorPreview() const
     {
         return _getColorPreview(_appearance.CursorColor(), CurrentColorScheme().CursorColor().Color());
+    }
+
+    hstring AppearanceViewModel::ForegroundAccessibleName() const
+    {
+        return FormatAccessibleName(USES_RESOURCE(L"Profile_Foreground/Header"), ColorToHexString(ForegroundPreview()));
+    }
+
+    hstring AppearanceViewModel::BackgroundAccessibleName() const
+    {
+        return FormatAccessibleName(USES_RESOURCE(L"Profile_Background/Header"), ColorToHexString(BackgroundPreview()));
+    }
+
+    hstring AppearanceViewModel::SelectionBackgroundAccessibleName() const
+    {
+        return FormatAccessibleName(USES_RESOURCE(L"Profile_SelectionBackground/Header"), ColorToHexString(SelectionBackgroundPreview()));
+    }
+
+    hstring AppearanceViewModel::CursorColorAccessibleName() const
+    {
+        return FormatAccessibleName(USES_RESOURCE(L"Profile_CursorColor/Header"), ColorToHexString(CursorColorPreview()));
     }
 
     DependencyProperty Appearances::_AppearanceProperty{ nullptr };
@@ -1095,7 +1215,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         INITIALIZE_BINDABLE_ENUM_SETTING(CursorShape, CursorStyle, winrt::Microsoft::Terminal::Core::CursorStyle, L"Profile_CursorShape", L"Content");
         INITIALIZE_BINDABLE_ENUM_SETTING(AdjustIndistinguishableColors, AdjustIndistinguishableColors, winrt::Microsoft::Terminal::Core::AdjustTextMode, L"Profile_AdjustIndistinguishableColors", L"Content");
-        INITIALIZE_BINDABLE_ENUM_SETTING_REVERSE_ORDER(BackgroundImageStretchMode, BackgroundImageStretchMode, winrt::Windows::UI::Xaml::Media::Stretch, L"Profile_BackgroundImageStretchMode", L"Content");
+        INITIALIZE_BINDABLE_ENUM_SETTING_REVERSE_ORDER(BackgroundImageStretchMode, BackgroundImageStretchMode, winrt::Microsoft::UI::Xaml::Media::Stretch, L"Profile_BackgroundImageStretchMode", L"Content");
 
         // manually add Custom FontWeight option. Don't add it to the Map
         INITIALIZE_BINDABLE_ENUM_SETTING(FontWeight, FontWeight, uint16_t, L"Profile_FontWeight", L"Content");
@@ -1130,11 +1250,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             Automation::AutomationProperties::SetName(biButton, unbox_value<hstring>(tooltip));
         }
 
-        const auto showAllFontsCheckboxTooltip{ ToolTipService::GetToolTip(ShowAllFontsCheckbox()) };
-        Automation::AutomationProperties::SetFullDescription(ShowAllFontsCheckbox(), unbox_value<hstring>(showAllFontsCheckboxTooltip));
-
-        const auto backgroundImgCheckboxTooltip{ ToolTipService::GetToolTip(UseDesktopImageCheckBox()) };
-        Automation::AutomationProperties::SetFullDescription(UseDesktopImageCheckBox(), unbox_value<hstring>(backgroundImgCheckboxTooltip));
+        Automation::AutomationProperties::SetFullDescription(ShowAllFontsCheckbox(), RS_(L"Profile_FontFaceShowAllFonts/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
+        Automation::AutomationProperties::SetFullDescription(UseDesktopImageCheckBox(), RS_(L"Profile_UseDesktopImage/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
+        Automation::AutomationProperties::SetName(BackgroundImageBrowse(), RS_(L"Profile_BackgroundImageBrowse/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
 
         INITIALIZE_BINDABLE_ENUM_SETTING(IntenseTextStyle, IntenseTextStyle, winrt::Microsoft::Terminal::Settings::Model::IntenseStyle, L"Appearance_IntenseTextStyle", L"Content");
     }
@@ -1152,8 +1270,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             {
                 if (const auto& controlToFocus{ strongThis->FindName(elementToFocus).try_as<Controls::Control>() })
                 {
-                    controlToFocus.as<FrameworkElement>().StartBringIntoView();
-                    controlToFocus.Focus(FocusState::Programmatic);
+                    const auto& target{ winrt::Microsoft::Terminal::Settings::ResolveFocusTarget(controlToFocus) };
+                    winrt::Microsoft::Terminal::Settings::ExpandAncestorsAndBringIntoView(strongThis.as<FrameworkElement>(), target);
                 }
                 strongThis->_loadedRevoker.revoke();
             }
@@ -1187,7 +1305,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void Appearances::FontFaceBox_GotFocus(const Windows::Foundation::IInspectable& sender, const RoutedEventArgs&)
+    void Appearances::FontFaceBox_GotFocus(const winrt::Windows::Foundation::IInspectable& sender, const RoutedEventArgs&)
     {
         const auto box = sender.as<AutoSuggestBox>();
         _updateFontNameFilter({});
@@ -1246,7 +1364,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         //
         // Queue the selected-suggestion commit so AutoSuggestBox can finish processing Enter before we change its text/model.
         // Do not manually unfocus the AutoSuggestBox here. Its Focus(FocusState::Unfocused) path crashes during keyboard commits.
-        Dispatcher().RunAsync(CoreDispatcherPriority::Normal, [weakThis{ get_weak() }, weakSender{ winrt::make_weak(sender) }, fontSpec{ std::move(fontSpec) }]() {
+        DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Normal, [weakThis{ get_weak() }, weakSender{ winrt::make_weak(sender) }, fontSpec{ std::move(fontSpec) }]() {
             if (const auto self{ weakThis.get() })
             {
                 self->_fontFaceBoxHasUserInput = false;
@@ -1384,6 +1502,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 else if (settingName == L"DarkColorSchemeName" || settingName == L"LightColorSchemeName")
                 {
                     PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentColorScheme" });
+            PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentLightColorScheme" });
                 }
                 else if (settingName == L"BackgroundImageStretchMode")
                 {
@@ -1455,6 +1574,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentCursorShape" });
             PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"IsVintageCursor" });
             PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentColorScheme" });
+            PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentLightColorScheme" });
             PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentBackgroundImageStretchMode" });
             _UpdateBIAlignmentControl(static_cast<int32_t>(appearance.BackgroundImageAlignment()));
             PropertyChanged.raise(*this, PropertyChangedEventArgs{ L"CurrentFontWeight" });
@@ -1538,7 +1658,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             if (ee != _CustomFontWeight)
             {
                 const auto weight{ winrt::unbox_value<uint16_t>(ee.EnumValue()) };
-                const Windows::UI::Text::FontWeight setting{ weight };
+                const winrt::Windows::UI::Text::FontWeight setting{ weight };
                 Appearance().FontWeight(setting);
 
                 // Appearance does not have observable properties

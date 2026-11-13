@@ -14,9 +14,9 @@ using namespace winrt::Microsoft::Terminal::Settings::Model;
 
 namespace winrt
 {
-    namespace WUX = Windows::UI::Xaml;
+    namespace WUX = Microsoft::UI::Xaml;
     namespace MUX = Microsoft::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
 }
 
 namespace winrt::TerminalApp::implementation
@@ -44,11 +44,13 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    safe_void_coroutine SnippetsPaneContent::UpdateSettings(const CascadiaSettings& settings)
+    safe_void_coroutine SnippetsPaneContent::UpdateSettings(const CascadiaSettings& settings,
+                                                            const winrt::Microsoft::Terminal::Settings::Model::WindowSettings& windowSettings)
     {
         _settings = settings;
+        _windowSettings = windowSettings;
 
-        const auto dispatcher = Dispatcher();
+        const auto dispatcher = DispatcherQueue();
         const auto weak = get_weak();
 
         // You'd think that `FilterToSendInput(queryString)` would work. It
@@ -75,7 +77,7 @@ namespace winrt::TerminalApp::implementation
 
         _updateFilteredCommands();
 
-        PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"HasSnippets" });
+        PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"HasSnippets" });
     }
 
     bool SnippetsPaneContent::HasSnippets() const
@@ -84,12 +86,12 @@ namespace winrt::TerminalApp::implementation
     }
 
     void SnippetsPaneContent::_filterTextChanged(const IInspectable& /*sender*/,
-                                                 const Windows::UI::Xaml::RoutedEventArgs& /*args*/)
+                                                 const Microsoft::UI::Xaml::RoutedEventArgs& /*args*/)
     {
         _updateFilteredCommands();
     }
 
-    winrt::Windows::UI::Xaml::FrameworkElement SnippetsPaneContent::GetRoot()
+    winrt::Microsoft::UI::Xaml::FrameworkElement SnippetsPaneContent::GetRoot()
     {
         return *this;
     }
@@ -97,7 +99,7 @@ namespace winrt::TerminalApp::implementation
     {
         return { 200, 200 };
     }
-    void SnippetsPaneContent::Focus(winrt::Windows::UI::Xaml::FocusState reason)
+    void SnippetsPaneContent::Focus(winrt::Microsoft::UI::Xaml::FocusState reason)
     {
         _filterBox().Focus(reason);
     }
@@ -121,7 +123,7 @@ namespace winrt::TerminalApp::implementation
     {
         static const auto key = winrt::box_value(L"SettingsUiTabBrush");
         return ThemeLookup(WUX::Application::Current().Resources(),
-                           _settings.GlobalSettings().CurrentTheme().RequestedTheme(),
+                           _settings.GlobalSettings().CurrentTheme(_windowSettings).RequestedTheme(),
                            key)
             .try_as<winrt::WUX::Media::Brush>();
     }
@@ -143,16 +145,16 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    void SnippetsPaneContent::_runCommandButtonClicked(const Windows::Foundation::IInspectable& sender,
-                                                       const Windows::UI::Xaml::RoutedEventArgs&)
+    void SnippetsPaneContent::_runCommandButtonClicked(const winrt::Windows::Foundation::IInspectable& sender,
+                                                       const Microsoft::UI::Xaml::RoutedEventArgs&)
     {
         if (const auto& taskVM{ sender.try_as<WUX::Controls::Button>().DataContext().try_as<FilteredTask>() })
         {
             _runCommand(taskVM->Command());
         }
     }
-    void SnippetsPaneContent::_closePaneClick(const Windows::Foundation::IInspectable& /*sender*/,
-                                              const Windows::UI::Xaml::RoutedEventArgs&)
+    void SnippetsPaneContent::_closePaneClick(const winrt::Windows::Foundation::IInspectable& /*sender*/,
+                                              const Microsoft::UI::Xaml::RoutedEventArgs&)
     {
         Close();
     }
@@ -186,7 +188,7 @@ namespace winrt::TerminalApp::implementation
     // Raised on individual TreeViewItems. We'll use this event to send the
     // input on an Enter/Space keypress, when a leaf item is selected.
     void SnippetsPaneContent::_treeItemKeyUpHandler(const IInspectable& sender,
-                                                    const Windows::UI::Xaml::Input::KeyRoutedEventArgs& e)
+                                                    const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
     {
         const auto& item{ sender.try_as<MUX::Controls::TreeViewItem>() };
         if (!item)

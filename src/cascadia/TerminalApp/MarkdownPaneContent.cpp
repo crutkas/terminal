@@ -14,8 +14,8 @@ using namespace winrt::Microsoft::Terminal::Settings::Model;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
+    namespace WUX = Microsoft::UI::Xaml;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
 }
 
 namespace winrt::TerminalApp::implementation
@@ -112,7 +112,7 @@ namespace winrt::TerminalApp::implementation
         RenderedMarkdown().Children().Append(rootTextBlock);
     }
 
-    void MarkdownPaneContent::_loadTapped(const Windows::Foundation::IInspectable&, const Windows::UI::Xaml::Input::TappedRoutedEventArgs&)
+    void MarkdownPaneContent::_loadTapped(const winrt::Windows::Foundation::IInspectable&, const Microsoft::UI::Xaml::Input::TappedRoutedEventArgs&)
     {
         _filePath = FilePathInput().Text();
         // Does the file exist? if not, bail
@@ -127,7 +127,7 @@ namespace winrt::TerminalApp::implementation
         _loadFile();
     }
 
-    void MarkdownPaneContent::_editTapped(const Windows::Foundation::IInspectable&, const Windows::UI::Xaml::Input::TappedRoutedEventArgs&)
+    void MarkdownPaneContent::_editTapped(const winrt::Windows::Foundation::IInspectable&, const Microsoft::UI::Xaml::Input::TappedRoutedEventArgs&)
     {
         if (Editing())
         {
@@ -153,7 +153,7 @@ namespace winrt::TerminalApp::implementation
         PropertyChanged.raise(*this, WUX::Data::PropertyChangedEventArgs{ L"Editing" });
     }
 
-    void MarkdownPaneContent::_closeTapped(const Windows::Foundation::IInspectable&, const Windows::UI::Xaml::Input::TappedRoutedEventArgs&)
+    void MarkdownPaneContent::_closeTapped(const winrt::Windows::Foundation::IInspectable&, const Microsoft::UI::Xaml::Input::TappedRoutedEventArgs&)
     {
         CloseRequested.raise(*this, nullptr);
     }
@@ -177,7 +177,7 @@ namespace winrt::TerminalApp::implementation
 
 #pragma region IPaneContent
 
-    winrt::Windows::UI::Xaml::FrameworkElement MarkdownPaneContent::GetRoot()
+    winrt::Microsoft::UI::Xaml::FrameworkElement MarkdownPaneContent::GetRoot()
     {
         return *this;
     }

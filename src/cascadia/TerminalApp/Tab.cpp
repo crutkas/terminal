@@ -2,16 +2,18 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <StaticColors.h>
 #include "ColorPickupFlyout.h"
 #include "Tab.h"
 #include "SettingsPaneContent.h"
 #include "Tab.g.cpp"
 #include "Utils.h"
-#include "AppLogic.h"
 #include "../../types/inc/ColorFix.hpp"
 
+#include <ThrottledFunc.h>
+
 using namespace winrt;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Microsoft::Terminal::Control;
 using namespace winrt::Microsoft::Terminal::TerminalConnection;
@@ -22,10 +24,10 @@ using namespace winrt::Windows::System;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
+    namespace WUX = Microsoft::UI::Xaml;
 }
 
-#define ASSERT_UI_THREAD() assert(TabViewItem().Dispatcher().HasThreadAccess())
+#define ASSERT_UI_THREAD() assert(TabViewItem().DispatcherQueue().HasThreadAccess())
 
 namespace winrt::TerminalApp::implementation
 {
@@ -106,8 +108,6 @@ namespace winrt::TerminalApp::implementation
             }
         });
 
-        _UpdateHeaderControlMaxWidth();
-
         // Use our header control as the TabViewItem's header
         TabViewItem().Header(_headerControl);
     }
@@ -117,7 +117,7 @@ namespace winrt::TerminalApp::implementation
     // - Removes the bell indicator from the tab header
     // Arguments:
     // - sender, e: not used
-    void Tab::_BellIndicatorTimerTick(const Windows::Foundation::IInspectable& /*sender*/, const Windows::Foundation::IInspectable& /*e*/)
+    void Tab::_BellIndicatorTimerTick(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Windows::Foundation::IInspectable& /*e*/)
     {
         ShowBellIndicator(false);
         _bellIndicatorTimer.Stop();
@@ -200,14 +200,13 @@ namespace winrt::TerminalApp::implementation
         _RecalculateAndApplyTabColor();
     }
 
-    void Tab::_UpdateHeaderControlMaxWidth()
+    void Tab::_UpdateHeaderControlMaxWidth(const WindowSettings& windowSettings)
     {
         try
         {
             // Make sure to try/catch this, because the LocalTests won't be
             // able to use this helper.
-            const auto settings{ winrt::TerminalApp::implementation::AppLogic::CurrentAppSettings() };
-            if (settings.GlobalSettings().TabWidthMode() == winrt::Microsoft::UI::Xaml::Controls::TabViewWidthMode::SizeToContent)
+            if (windowSettings.TabWidthMode() == MUX::Controls::TabViewWidthMode::SizeToContent)
             {
                 _headerControl.RenamerMaxWidth(HeaderRenameBoxWidthTitleLength);
             }
@@ -387,16 +386,17 @@ namespace winrt::TerminalApp::implementation
     //   of the settings that apply to all tabs.
     // Return Value:
     // - <none>
-    void Tab::UpdateSettings(const CascadiaSettings& settings)
+    void Tab::UpdateSettings(const CascadiaSettings& settings,
+                             const winrt::Microsoft::Terminal::Settings::Model::WindowSettings& windowSettings)
     {
         ASSERT_UI_THREAD();
 
         // The tabWidthMode may have changed, update the header control accordingly
-        _UpdateHeaderControlMaxWidth();
+        _UpdateHeaderControlMaxWidth(windowSettings);
 
         // Update the settings on all our panes.
         _rootPane->WalkTree([&](const auto& pane) {
-            pane->UpdateSettings(settings);
+            pane->UpdateSettings(settings, windowSettings);
             return false;
         });
     }
@@ -1129,7 +1129,7 @@ namespace winrt::TerminalApp::implementation
                     // active control in this tab. We'll just recalculate the
                     // current color anyways.
                     tab->_RecalculateAndApplyTabColor();
-                    tab->_tabStatus.TabColorIndicator(tab->GetTabColor().value_or(Windows::UI::Colors::Transparent()));
+                    tab->_tabStatus.TabColorIndicator(tab->GetTabColor().value_or(StaticColors::Transparent));
                 }
             });
 
@@ -1537,7 +1537,7 @@ namespace winrt::TerminalApp::implementation
         });
     }
 
-    void Tab::_AppendMoveMenuItems(winrt::Windows::UI::Xaml::Controls::MenuFlyout flyout)
+    void Tab::_AppendMoveMenuItems(winrt::Microsoft::UI::Xaml::Controls::MenuFlyout flyout)
     {
         auto weakThis{ get_weak() };
 
@@ -1605,7 +1605,7 @@ namespace winrt::TerminalApp::implementation
     // Return Value:
     // - the sub-item that we use for all the nested "close" entries. This
     //   enables subclasses to add their own entries to this menu.
-    winrt::Windows::UI::Xaml::Controls::MenuFlyoutSubItem Tab::_AppendCloseMenuItems(winrt::Windows::UI::Xaml::Controls::MenuFlyout flyout)
+    winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutSubItem Tab::_AppendCloseMenuItems(winrt::Microsoft::UI::Xaml::Controls::MenuFlyout flyout)
     {
         auto weakThis{ get_weak() };
 
@@ -1920,7 +1920,7 @@ namespace winrt::TerminalApp::implementation
 
         return til::coalesce(_runtimeTabColor,
                              contentTabColor,
-                             std::optional<Windows::UI::Color>(std::nullopt));
+                             std::optional<winrt::Windows::UI::Color>(std::nullopt));
     }
 
     // Method Description:
@@ -1954,10 +1954,10 @@ namespace winrt::TerminalApp::implementation
 
         _runtimeTabColor.reset();
         _RecalculateAndApplyTabColor();
-        _tabStatus.TabColorIndicator(GetTabColor().value_or(Windows::UI::Colors::Transparent()));
+        _tabStatus.TabColorIndicator(GetTabColor().value_or(StaticColors::Transparent));
     }
 
-    winrt::Windows::UI::Xaml::Media::Brush Tab::_BackgroundBrush()
+    winrt::Microsoft::UI::Xaml::Media::Brush Tab::_BackgroundBrush()
     {
         Media::Brush terminalBrush{ nullptr };
         if (const auto& c{ GetActiveContent() })
@@ -2315,9 +2315,17 @@ namespace winrt::TerminalApp::implementation
         const auto currentColor = GetTabColor();
         if (currentColor.has_value())
         {
-            _ApplyTabColorOnUIThread(currentColor.value());
+            _headerControl.SetTabColor(winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>{ currentColor.value() });
         }
-        else if (_themeColor != nullptr)
+        else
+        {
+            _headerControl.SetTabColor(nullptr);
+        }
+        _tabStatus.TabColorIndicator(currentColor.value_or(StaticColors::Transparent));
+
+        // Explicit tab colors render as a slim bar (see TabHeaderControl);
+        // the tab itself keeps the quiet, theme-driven look.
+        if (_themeColor != nullptr)
         {
             // Safely get the active control's brush.
             const Media::Brush terminalBrush{ _BackgroundBrush() };
@@ -2368,19 +2376,19 @@ namespace winrt::TerminalApp::implementation
         // see https://www.w3.org/TR/WCAG20/#relativeluminancedef
         if (ColorFix::GetLightness(color) >= lightnessThreshold)
         {
-            auto subtleFillColorSecondary = winrt::Windows::UI::Colors::Black();
+            auto subtleFillColorSecondary = StaticColors::Black;
             subtleFillColorSecondary.A = 0x09;
             subtleFillColorSecondaryBrush.Color(subtleFillColorSecondary);
-            auto subtleFillColorTertiary = winrt::Windows::UI::Colors::Black();
+            auto subtleFillColorTertiary = StaticColors::Black;
             subtleFillColorTertiary.A = 0x06;
             subtleFillColorTertiaryBrush.Color(subtleFillColorTertiary);
         }
         else
         {
-            auto subtleFillColorSecondary = winrt::Windows::UI::Colors::White();
+            auto subtleFillColorSecondary = StaticColors::White;
             subtleFillColorSecondary.A = 0x0F;
             subtleFillColorSecondaryBrush.Color(subtleFillColorSecondary);
-            auto subtleFillColorTertiary = winrt::Windows::UI::Colors::White();
+            auto subtleFillColorTertiary = StaticColors::White;
             subtleFillColorTertiary.A = 0x0A;
             subtleFillColorTertiaryBrush.Color(subtleFillColorTertiary);
         }
@@ -2389,16 +2397,16 @@ namespace winrt::TerminalApp::implementation
         const auto layeredTabColor = color.layer_over(_tabRowColor);
         if (ColorFix::GetLightness(layeredTabColor) >= lightnessThreshold)
         {
-            fontBrush.Color(winrt::Windows::UI::Colors::Black());
-            auto secondaryFontColor = winrt::Windows::UI::Colors::Black();
+            fontBrush.Color(StaticColors::Black);
+            auto secondaryFontColor = StaticColors::Black;
             // For alpha value see: https://github.com/microsoft/microsoft-ui-xaml/blob/7a33ad772d77d908aa6b316ec24e6d2eb3ebf571/dev/CommonStyles/Common_themeresources_any.xaml#L269
             secondaryFontColor.A = 0x9E;
             secondaryFontBrush.Color(secondaryFontColor);
         }
         else
         {
-            fontBrush.Color(winrt::Windows::UI::Colors::White());
-            auto secondaryFontColor = winrt::Windows::UI::Colors::White();
+            fontBrush.Color(StaticColors::White);
+            auto secondaryFontColor = StaticColors::White;
             // For alpha value see: https://github.com/microsoft/microsoft-ui-xaml/blob/7a33ad772d77d908aa6b316ec24e6d2eb3ebf571/dev/CommonStyles/Common_themeresources_any.xaml#L14
             secondaryFontColor.A = 0xC5;
             secondaryFontBrush.Color(secondaryFontColor);
@@ -2451,11 +2459,11 @@ namespace winrt::TerminalApp::implementation
         const auto deselectedActualColor = deselectedTabColor.layer_over(_tabRowColor);
         if (ColorFix::GetLightness(deselectedActualColor) >= lightnessThreshold)
         {
-            deselectedFontBrush.Color(winrt::Windows::UI::Colors::Black());
+            deselectedFontBrush.Color(StaticColors::Black);
         }
         else
         {
-            deselectedFontBrush.Color(winrt::Windows::UI::Colors::White());
+            deselectedFontBrush.Color(StaticColors::White);
         }
 
         // Add the empty theme dictionaries
@@ -2590,7 +2598,7 @@ namespace winrt::TerminalApp::implementation
         // GH#11382 DON'T set the background to null. If you do that, then the
         // tab won't be hit testable at all. Transparent, however, is a totally
         // valid hit test target. That makes sense.
-        TabViewItem().Background(WUX::Media::SolidColorBrush{ Windows::UI::Colors::Transparent() });
+        TabViewItem().Background(WUX::Media::SolidColorBrush{ StaticColors::Transparent });
 
         _RefreshVisualState();
     }
@@ -2690,41 +2698,41 @@ namespace winrt::TerminalApp::implementation
     }
 
     void Tab::_chooseColorClicked(const winrt::Windows::Foundation::IInspectable& /* sender */,
-                                  const winrt::Windows::UI::Xaml::RoutedEventArgs& /* args */)
+                                  const winrt::Microsoft::UI::Xaml::RoutedEventArgs& /* args */)
     {
         _dispatch.DoAction(*this, { ShortcutAction::OpenTabColorPicker, nullptr });
     }
     void Tab::_renameTabClicked(const winrt::Windows::Foundation::IInspectable& /* sender */,
-                                const winrt::Windows::UI::Xaml::RoutedEventArgs& /* args */)
+                                const winrt::Microsoft::UI::Xaml::RoutedEventArgs& /* args */)
     {
         ActivateTabRenamer();
     }
     void Tab::_duplicateTabClicked(const winrt::Windows::Foundation::IInspectable& /* sender */,
-                                   const winrt::Windows::UI::Xaml::RoutedEventArgs& /* args */)
+                                   const winrt::Microsoft::UI::Xaml::RoutedEventArgs& /* args */)
     {
         ActionAndArgs actionAndArgs{ ShortcutAction::DuplicateTab, nullptr };
         _dispatch.DoAction(*this, actionAndArgs);
     }
     void Tab::_splitTabClicked(const winrt::Windows::Foundation::IInspectable& /* sender */,
-                               const winrt::Windows::UI::Xaml::RoutedEventArgs& /* args */)
+                               const winrt::Microsoft::UI::Xaml::RoutedEventArgs& /* args */)
     {
         ActionAndArgs actionAndArgs{ ShortcutAction::SplitPane, SplitPaneArgs{ SplitType::Duplicate } };
         _dispatch.DoAction(*this, actionAndArgs);
     }
     void Tab::_closePaneClicked(const winrt::Windows::Foundation::IInspectable& /* sender */,
-                                const winrt::Windows::UI::Xaml::RoutedEventArgs& /* args */)
+                                const winrt::Microsoft::UI::Xaml::RoutedEventArgs& /* args */)
     {
         ClosePane();
     }
     void Tab::_exportTextClicked(const winrt::Windows::Foundation::IInspectable& /* sender */,
-                                 const winrt::Windows::UI::Xaml::RoutedEventArgs& /* args */)
+                                 const winrt::Microsoft::UI::Xaml::RoutedEventArgs& /* args */)
     {
         ActionAndArgs actionAndArgs{};
         actionAndArgs.Action(ShortcutAction::ExportBuffer);
         _dispatch.DoAction(*this, actionAndArgs);
     }
     void Tab::_findClicked(const winrt::Windows::Foundation::IInspectable& /* sender */,
-                           const winrt::Windows::UI::Xaml::RoutedEventArgs& /* args */)
+                           const winrt::Microsoft::UI::Xaml::RoutedEventArgs& /* args */)
     {
         ActionAndArgs actionAndArgs{ ShortcutAction::Find, nullptr };
         _dispatch.DoAction(*this, actionAndArgs);

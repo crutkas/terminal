@@ -7,9 +7,11 @@ import "EnumEntry.idl";
 
 namespace Microsoft.Terminal.Settings.Editor
 {
-    runtimeclass LaunchViewModel : Windows.UI.Xaml.Data.INotifyPropertyChanged
+    runtimeclass LaunchViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         static String LanguageDisplayConverter(String tag);
+        static String FirstWindowGlyph(Int32 value);
+        static String LaunchModeGlyph(Int32 value);
         Windows.Foundation.Collections.IObservableVector<String> LanguageList { get; };
         IInspectable CurrentLanguage;
 
@@ -17,7 +19,9 @@ namespace Microsoft.Terminal.Settings.Editor
         IObservableVector<Microsoft.Terminal.Settings.Editor.EnumEntry> DefaultInputScopeList { get; };
 
         String LaunchSizeCurrentValue { get; };
+        String LaunchSizeAccessibleName { get; };
         String LaunchParametersCurrentValue { get; };
+        String LaunchParametersAccessibleName { get; };
         Double InitialPosX;
         Double InitialPosY;
         Boolean UseDefaultLaunchPosition;

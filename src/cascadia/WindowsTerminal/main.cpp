@@ -6,11 +6,15 @@
 #include "resource.h"
 #include "../types/inc/User32Utils.hpp"
 #include <WilErrorReporting.h>
+#if defined(_M_AMD64)
+#include <StartupSampler.h>
+#endif
+#include <EffectCompileProbe.h>
 
 using namespace winrt;
 using namespace winrt::Windows::UI;
-using namespace winrt::Windows::UI::Composition;
-using namespace winrt::Windows::UI::Xaml::Hosting;
+using namespace winrt::Microsoft::UI::Composition;
+using namespace winrt::Microsoft::UI::Xaml::Hosting;
 using namespace winrt::Windows::Foundation::Numerics;
 
 // Note: Generate GUID using TlgGuid.exe tool - seriously, it won't work if you
@@ -29,6 +33,16 @@ TRACELOGGING_DEFINE_PROVIDER(
 // you want localized for WindowsTerminal.exe should be stuck in
 // ...\TerminalApp\Resources\en-US\Resources.resw
 UTILS_DEFINE_LIBRARY_RESOURCE_SCOPE(L"TerminalApp/Resources");
+
+// Runs before the CRT's user-level static initializers, splitting pre-wWinMain
+// time into process creation, image loading and static initialization.
+#pragma warning(suppress : 4073) // initializers put in library initialization area
+#pragma init_seg(lib)
+static const bool s_crtInitMark = []() noexcept {
+    ::Microsoft::Console::Utils::StartupTrace::MarkProcessCreated();
+    WT_STARTUP_MARK("crtInit");
+    return true;
+}();
 
 // Routine Description:
 // - Takes an image architecture and locates a string resource that maps to that architecture.
@@ -84,6 +98,11 @@ static void EnsureNativeArchitecture()
 
 int __stdcall wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int nCmdShow)
 {
+    WT_STARTUP_MARK("wWinMain");
+#if defined(_M_AMD64) // the sampler's unwinder is x64-only
+    ::Microsoft::Console::Utils::StartupSampler::Start();
+#endif
+    ::Microsoft::Console::Utils::EffectCompileProbe::Start();
     TraceLoggingRegister(g_hWindowsTerminalProvider);
     ::Microsoft::Console::ErrorReporting::EnableFallbackFailureReporting(g_hWindowsTerminalProvider);
 

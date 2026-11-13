@@ -3,6 +3,8 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <StaticColors.h>
+#include <TearOutLog.h>
 #include "TerminalPage.h"
 
 #include <TerminalCore/ControlKeyStates.hpp>
@@ -32,6 +34,7 @@
 #include "RequestMoveContentArgs.g.cpp"
 #include "TerminalPage.g.cpp"
 
+#include <winrt/Microsoft.UI.Content.h>
 using namespace winrt;
 using namespace winrt::Microsoft::Management::Deployment;
 using namespace winrt::Microsoft::Terminal::Control;
@@ -44,9 +47,9 @@ using namespace winrt::Windows::System;
 using namespace winrt::Windows::UI;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::UI::Text;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Media;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Media;
 using namespace ::TerminalApp;
 using namespace ::Microsoft::Console;
 using namespace ::Microsoft::Terminal::Core;
@@ -57,9 +60,9 @@ using namespace std::chrono_literals;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
-    using VirtualKeyModifiers = Windows::System::VirtualKeyModifiers;
+    namespace WUX = Microsoft::UI::Xaml;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
+    using VirtualKeyModifiers = winrt::Windows::System::VirtualKeyModifiers;
 }
 
 namespace clipboard
@@ -270,11 +273,11 @@ namespace winrt::TerminalApp::implementation
     // INVARIANT: This needs to be called on OUR UI thread!
     void TerminalPage::SetSettings(CascadiaSettings settings, bool needRefreshUI)
     {
-        assert(Dispatcher().HasThreadAccess());
+        assert(DispatcherQueue().HasThreadAccess());
         if (_settings == nullptr)
         {
             // Create this only on the first time we load the settings.
-            _terminalSettingsCache = std::make_shared<TerminalSettingsCache>(settings);
+            _terminalSettingsCache = std::make_shared<TerminalSettingsCache>(settings, settings.WindowSettings(_WindowProperties.WindowName()));
         }
         _settings = settings;
 
@@ -294,6 +297,11 @@ namespace winrt::TerminalApp::implementation
         // Upon settings update we reload the system settings for scrolling as well.
         // TODO: consider reloading this value periodically.
         _systemRowsToScroll = _ReadSystemRowsToScroll();
+    }
+
+    winrt::Microsoft::Terminal::Settings::Model::WindowSettings TerminalPage::_currentWindowSettings() const
+    {
+        return _settings.WindowSettings(_WindowProperties.WindowName());
     }
 
     bool TerminalPage::IsRunningElevated() const noexcept
@@ -318,6 +326,11 @@ namespace winrt::TerminalApp::implementation
         return true;
     }
 
+    bool TerminalPage::_tabDragDropEnabled() const
+    {
+        return CanDragDrop() && _settings.GlobalSettings().EnableTabDragDrop();
+    }
+
     void TerminalPage::Create()
     {
         // Hookup the key bindings
@@ -328,12 +341,32 @@ namespace winrt::TerminalApp::implementation
         _tabView = _tabRow.TabView();
         _rearranging = false;
 
-        const auto canDragDrop = CanDragDrop();
+        const auto canDragDrop = _tabDragDropEnabled();
 
+        // Live tab tear-out: the WinUI TabView drives the drag in the window's
+        // move-size loop, so the dragged tab follows the cursor in a real window
+        // and can be dropped onto another window's tab strip. Legacy OLE tab
+        // drag/drop stays wired up as a fallback, but is disabled while
+        // tear-out is on because the two are mutually exclusive.
         _tabView.CanReorderTabs(canDragDrop);
-        _tabView.CanDragTabs(canDragDrop);
+        _tabView.CanTearOutTabs(canDragDrop);
+        _tabView.CanDragTabs(false);
         _tabView.TabDragStarting({ get_weak(), &TerminalPage::_TabDragStarted });
         _tabView.TabDragCompleted({ get_weak(), &TerminalPage::_TabDragCompleted });
+        if (canDragDrop)
+        {
+            _tabView.TabTearOutWindowRequested({ get_weak(), &TerminalPage::_onTabTearOutWindowRequested });
+            _tabView.TabTearOutRequested({ get_weak(), &TerminalPage::_onTabTearOutRequested });
+            _tabView.ExternalTornOutTabsDropping({ get_weak(), &TerminalPage::_onExternalTornOutTabsDropping });
+            _tabView.ExternalTornOutTabsDropped({ get_weak(), &TerminalPage::_onExternalTornOutTabsDropped });
+            _tabView.Loaded([weakThis{ get_weak() }](auto&&, auto&&) {
+                if (const auto page{ weakThis.get() })
+                {
+                    page->_hookTearOutMoveSize();
+                }
+            });
+        }
+        s_livePages.emplace_back(get_weak());
 
         auto tabRowImpl = winrt::get_self<implementation::TabRowControl>(_tabRow);
         _newTabButton = tabRowImpl->NewTabButton();
@@ -353,7 +386,7 @@ namespace winrt::TerminalApp::implementation
             }
         });
 
-        if (_settings.GlobalSettings().ShowTabsInTitlebar())
+        if (_currentWindowSettings().ShowTabsInTitlebar())
         {
             // Remove the TabView from the page. We'll hang on to it, we need to
             // put it in the titlebar.
@@ -381,14 +414,14 @@ namespace winrt::TerminalApp::implementation
             // looking up the correct ThemeResource from and App dictionary is a
             // capital-H Hard problem.
             const auto transparent = Media::SolidColorBrush();
-            transparent.Color(Windows::UI::Colors::Transparent());
+            transparent.Color(StaticColors::Transparent);
             _tabRow.Background(transparent);
         }
         _updateThemeColors();
 
         // Initialize the state of the CloseButtonOverlayMode property of
         // our TabView, to match the tab.showCloseButton property in the theme.
-        if (const auto theme = _settings.GlobalSettings().CurrentTheme())
+        if (const auto theme = _settings.GlobalSettings().CurrentTheme(_currentWindowSettings()))
         {
             const auto visibility = theme.Tab() ? theme.Tab().ShowCloseButton() : Settings::Model::TabCloseButtonVisibility::Always;
 
@@ -443,7 +476,7 @@ namespace winrt::TerminalApp::implementation
         // Settings AllowDependentAnimations will affect whether animations are
         // enabled application-wide, so we don't need to check it each time we
         // want to create an animation.
-        WUX::Media::Animation::Timeline::AllowDependentAnimations(!_settings.GlobalSettings().DisableAnimations());
+        WUX::Media::Animation::Timeline::AllowDependentAnimations(!_currentWindowSettings().DisableAnimations());
 
         // Once the page is actually laid out on the screen, trigger all our
         // startup actions. Things like Panes need to know at least how big the
@@ -452,17 +485,18 @@ namespace winrt::TerminalApp::implementation
         // _OnFirstLayout will remove this handler so it doesn't get called more than once.
         _layoutUpdatedRevoker = _tabContent.LayoutUpdated(winrt::auto_revoke, { this, &TerminalPage::_OnFirstLayout });
 
-        _isAlwaysOnTop = _settings.GlobalSettings().AlwaysOnTop();
-        _showTabsFullscreen = _settings.GlobalSettings().ShowTabsFullscreen();
+        _isAlwaysOnTop = _currentWindowSettings().AlwaysOnTop();
+        _showTabsFullscreen = _currentWindowSettings().ShowTabsFullscreen();
+        _ApplyVerticalTabsSetting();
 
         // DON'T set up Toasts/TeachingTips here. They should be loaded and
         // initialized the first time they're opened, in whatever method opens
         // them.
 
-        _tabRow.ShowElevationShield(IsRunningElevated() && _settings.GlobalSettings().ShowAdminShield());
+        _tabRow.ShowElevationShield(IsRunningElevated() && _currentWindowSettings().ShowAdminShield());
 
         // Apply the ShowWorkspacesButton theme setting.
-        if (const auto theme = _settings.GlobalSettings().CurrentTheme())
+        if (const auto theme = _settings.GlobalSettings().CurrentTheme(_currentWindowSettings()))
         {
             _tabRow.ShowWorkspacesButton(theme.Window() ? theme.Window().ShowWorkspacesButton() : true);
         }
@@ -479,7 +513,7 @@ namespace winrt::TerminalApp::implementation
             });
     }
 
-    Windows::UI::Xaml::Automation::Peers::AutomationPeer TerminalPage::OnCreateAutomationPeer()
+    Microsoft::UI::Xaml::Automation::Peers::AutomationPeer TerminalPage::OnCreateAutomationPeer()
     {
         return Automation::Peers::FrameworkElementAutomationPeer(*this);
     }
@@ -595,7 +629,7 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    safe_void_coroutine TerminalPage::_NewTerminalByDrop(const Windows::Foundation::IInspectable&, winrt::Windows::UI::Xaml::DragEventArgs e)
+    safe_void_coroutine TerminalPage::_NewTerminalByDrop(const winrt::Windows::Foundation::IInspectable&, winrt::Microsoft::UI::Xaml::DragEventArgs e)
     try
     {
         const auto data = e.DataView();
@@ -677,6 +711,7 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     void TerminalPage::_OnFirstLayout(const IInspectable& /*sender*/, const IInspectable& /*eventArgs*/)
     {
+        WT_STARTUP_MARK("pageFirstLayout");
         // Only let this succeed once.
         _layoutUpdatedRevoker.revoke();
 
@@ -697,6 +732,8 @@ namespace winrt::TerminalApp::implementation
             {
                 ProcessStartupActions(std::move(_startupActions));
             }
+            WT_STARTUP_MARK("tabsCreated");
+            _discardPrespawnedConnection();
 
             _CompleteInitialization();
         }
@@ -761,7 +798,11 @@ namespace winrt::TerminalApp::implementation
         {
             if (suspend)
             {
-                co_await wil::resume_foreground(Dispatcher(), CoreDispatcherPriority::Low);
+                co_await wil::resume_foreground(DispatcherQueue(), winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low);
+                // Unlike CoreDispatcher, a Low DispatcherQueue item can run before XAML's next layout pass.
+                // Lay out the previous action's tab/pane now, or the next action can deselect it before its
+                // control ever gets a size, leaving it without a connection until the user selects it.
+                UpdateLayout();
             }
 
             _actionDispatch->DoAction(actions[i]);
@@ -787,7 +828,8 @@ namespace winrt::TerminalApp::implementation
         // This is the exact same logic as in ProcessStartupActions.
         if (_tabs.Size() > 0)
         {
-            co_await wil::resume_foreground(Dispatcher(), CoreDispatcherPriority::Low);
+            co_await wil::resume_foreground(DispatcherQueue(), winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low);
+            UpdateLayout();
         }
 
         NewTerminalArgs newTerminalArgs;
@@ -837,8 +879,11 @@ namespace winrt::TerminalApp::implementation
         // GH#12267: Make sure that we don't instantly close ourselves when
         // we're readying to accept a defterm connection. In that case, we don't
         // have a tab yet, but will once we're initialized.
-        if (_tabs.Size() == 0)
+        // A (former) tear-out standby gets its tab via AttachContent, which may
+        // race with this first layout; it must never close itself here.
+        if (_tabs.Size() == 0 && !_tearOutStandby && !_createdAsTearOutStandby)
         {
+            TearOutLog::Log("page CompleteInitialization with 0 tabs: closing window %llu", static_cast<unsigned long long>(_WindowProperties.WindowId()));
             CloseWindowRequested.raise(*this, nullptr);
             co_return;
         }
@@ -854,7 +899,7 @@ namespace winrt::TerminalApp::implementation
             // To mitigate this, we're gonna wait for the UI thread to finish
             // everything it's gotta do for the initial init, and _then_ fire
             // our Initialized event. By waiting for everything else to finish
-            // (CoreDispatcherPriority::Low), we let all the tabs and panes
+            // (winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low), we let all the tabs and panes
             // actually get created. In the window layer, we're gonna cloak the
             // window till this event is fired, so we don't actually see this
             // frame until we're actually all ready to go.
@@ -867,9 +912,10 @@ namespace winrt::TerminalApp::implementation
             // initialization is finished. However, there are still a few frames
             // after the frame is displayed before the XAML content first draws,
             // so that didn't actually resolve any issues.
-            Dispatcher().RunAsync(CoreDispatcherPriority::Low, [weak = get_weak()]() {
+            DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Normal, [weak = get_weak()]() {
                 if (auto self{ weak.get() })
                 {
+                    WT_STARTUP_MARK("pageInitializedRaise");
                     self->Initialized.raise(*self, nullptr);
                 }
             });
@@ -1014,20 +1060,16 @@ namespace winrt::TerminalApp::implementation
     }
 
     // Method Description:
-    // - Builds the flyout (dropdown) attached to the new tab button, and
-    //   attaches it to the button. Populates the flyout with one entry per
-    //   Profile, displaying the profile's name. Clicking each flyout item will
-    //   open a new tab with that profile.
+    // - Populates the new tab flyout with one entry per Profile, displaying
+    //   the profile's name. Clicking each flyout item will open a new tab with
+    //   that profile.
     //   Below the profiles are the static menu items: settings, command palette
-    void TerminalPage::_CreateNewTabFlyout()
+    void TerminalPage::_PopulateNewTabFlyout(const WUX::Controls::MenuFlyout& newTabFlyout)
     {
-        auto newTabFlyout = WUX::Controls::MenuFlyout{};
-        newTabFlyout.Placement(WUX::Controls::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);
-
         // Create profile entries from the NewTabMenu configuration using a
         // recursive helper function. This returns a std::vector of FlyoutItemBases,
         // that we then add to our Flyout.
-        auto entries = _settings.GlobalSettings().NewTabMenu();
+        auto entries = _currentWindowSettings().NewTabMenu();
         auto items = _CreateNewTabFlyoutItems(entries);
         for (const auto& item : items)
         {
@@ -1099,6 +1141,20 @@ namespace winrt::TerminalApp::implementation
             aboutFlyout.Click({ this, &TerminalPage::_AboutButtonOnClick });
             newTabFlyout.Items().Append(aboutFlyout);
         }
+    }
+
+    // Method Description:
+    // - Builds the flyout (dropdown) attached to the new tab button, and
+    //   attaches it to the button.
+    // - Only the empty flyout is created here. Creating an icon, a rich tooltip
+    //   and a run-as-administrator flyout for every profile is a measurable
+    //   part of startup, and most windows never open this menu. The items are
+    //   built by _PopulateNewTabFlyout the first time the flyout opens, and the
+    //   settings reload creates a new flyout.
+    void TerminalPage::_CreateNewTabFlyout()
+    {
+        auto newTabFlyout = WUX::Controls::MenuFlyout{};
+        newTabFlyout.Placement(WUX::Controls::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);
 
         // Before opening the fly-out set focus on the current tab
         // so no matter how fly-out is closed later on the focus will return to some tab.
@@ -1108,9 +1164,14 @@ namespace winrt::TerminalApp::implementation
         // Since the previous focus location might be discarded in the background,
         // e.g., the command palette will be dismissed by the menu,
         // and then closing the fly-out will move the focus to wrong location.
-        newTabFlyout.Opening([weakThis{ get_weak() }](auto&&, auto&&) {
+        newTabFlyout.Opening([weakThis{ get_weak() }](const auto& sender, auto&&) {
             if (auto page{ weakThis.get() })
             {
+                if (const auto flyout{ sender.try_as<WUX::Controls::MenuFlyout>() }; flyout && flyout.Items().Size() == 0)
+                {
+                    page->_PopulateNewTabFlyout(flyout);
+                }
+
                 page->_FocusCurrentTab(true);
 
                 TraceLoggingWrite(
@@ -1309,10 +1370,10 @@ namespace winrt::TerminalApp::implementation
             profileMenuItem.Icon(icon);
         }
 
-        if (profile.Guid() == _settings.GlobalSettings().DefaultProfile())
+        if (profile.Guid() == _currentWindowSettings().DefaultProfile())
         {
             // Contrast the default profile with others in font weight.
-            profileMenuItem.FontWeight(FontWeights::Bold());
+            profileMenuItem.FontWeight(StaticFontWeights::Bold);
         }
 
         auto newTabRun = WUX::Documents::Run();
@@ -1441,22 +1502,21 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_OpenNewTerminalViaDropdown(const NewTerminalArgs newTerminalArgs)
     {
         // if alt is pressed, open a pane
-        const auto window = CoreWindow::GetForCurrentThread();
-        const auto rAltState = window.GetKeyState(VirtualKey::RightMenu);
-        const auto lAltState = window.GetKeyState(VirtualKey::LeftMenu);
+        const auto rAltState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightMenu);
+        const auto lAltState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftMenu);
         const auto altPressed = WI_IsFlagSet(lAltState, CoreVirtualKeyStates::Down) ||
                                 WI_IsFlagSet(rAltState, CoreVirtualKeyStates::Down);
 
-        const auto shiftState{ window.GetKeyState(VirtualKey::Shift) };
-        const auto rShiftState = window.GetKeyState(VirtualKey::RightShift);
-        const auto lShiftState = window.GetKeyState(VirtualKey::LeftShift);
+        const auto shiftState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Shift) };
+        const auto rShiftState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightShift);
+        const auto lShiftState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftShift);
         const auto shiftPressed{ WI_IsFlagSet(shiftState, CoreVirtualKeyStates::Down) ||
                                  WI_IsFlagSet(lShiftState, CoreVirtualKeyStates::Down) ||
                                  WI_IsFlagSet(rShiftState, CoreVirtualKeyStates::Down) };
 
-        const auto ctrlState{ window.GetKeyState(VirtualKey::Control) };
-        const auto rCtrlState = window.GetKeyState(VirtualKey::RightControl);
-        const auto lCtrlState = window.GetKeyState(VirtualKey::LeftControl);
+        const auto ctrlState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Control) };
+        const auto rCtrlState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightControl);
+        const auto lCtrlState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftControl);
         const auto ctrlPressed{ WI_IsFlagSet(ctrlState, CoreVirtualKeyStates::Down) ||
                                 WI_IsFlagSet(rCtrlState, CoreVirtualKeyStates::Down) ||
                                 WI_IsFlagSet(lCtrlState, CoreVirtualKeyStates::Down) };
@@ -1546,7 +1606,7 @@ namespace winrt::TerminalApp::implementation
                                                                                         const bool inheritCursor)
     {
         static const auto textMeasurement = [&]() -> std::wstring_view {
-            switch (_settings.GlobalSettings().TextMeasurement())
+            switch (_currentWindowSettings().TextMeasurement())
             {
             case TextMeasurement::Graphemes:
                 return L"graphemes";
@@ -1559,13 +1619,13 @@ namespace winrt::TerminalApp::implementation
             }
         }();
         static const auto ambiguousIsWide = [&]() -> bool {
-            return _settings.GlobalSettings().AmbiguousWidth() == AmbiguousWidth::Wide;
+            return _currentWindowSettings().AmbiguousWidth() == AmbiguousWidth::Wide;
         }();
 
         TerminalConnection::ITerminalConnection connection{ nullptr };
 
         auto connectionType = profile.ConnectionType();
-        Windows::Foundation::Collections::ValueSet valueSet;
+        winrt::Windows::Foundation::Collections::ValueSet valueSet;
 
         if (connectionType == TerminalConnection::AzureConnection::ConnectionType() &&
             TerminalConnection::AzureConnection::IsAzureConnectionAvailable())
@@ -1618,22 +1678,22 @@ namespace winrt::TerminalApp::implementation
 
             if (inheritCursor)
             {
-                valueSet.Insert(L"inheritCursor", Windows::Foundation::PropertyValue::CreateBoolean(true));
+                valueSet.Insert(L"inheritCursor", winrt::Windows::Foundation::PropertyValue::CreateBoolean(true));
             }
         }
 
         if (!textMeasurement.empty())
         {
-            valueSet.Insert(L"textMeasurement", Windows::Foundation::PropertyValue::CreateString(textMeasurement));
+            valueSet.Insert(L"textMeasurement", winrt::Windows::Foundation::PropertyValue::CreateString(textMeasurement));
         }
         if (ambiguousIsWide)
         {
-            valueSet.Insert(L"ambiguousIsWide", Windows::Foundation::PropertyValue::CreateBoolean(true));
+            valueSet.Insert(L"ambiguousIsWide", winrt::Windows::Foundation::PropertyValue::CreateBoolean(true));
         }
 
         if (const auto id = settings.SessionId(); id != winrt::guid{})
         {
-            valueSet.Insert(L"sessionId", Windows::Foundation::PropertyValue::CreateGuid(id));
+            valueSet.Insert(L"sessionId", winrt::Windows::Foundation::PropertyValue::CreateGuid(id));
         }
 
         connection.Initialize(valueSet);
@@ -1649,6 +1709,184 @@ namespace winrt::TerminalApp::implementation
             TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
 
         return connection;
+    }
+
+    // Method Description:
+    // - Starts the ConPTY + shell for the window's first tab before the XAML
+    //   page exists, so the child process boots in parallel with UI startup.
+    //   Only handles the plain "one new terminal tab" case; anything fancier
+    //   (Azure, elevation, session restore, non-terminal content) returns
+    //   nullopt and goes through the normal path.
+    // - The ConPTY branch of _CreateConnectionFromSettings must stay in sync
+    //   with this function.
+    std::optional<PrespawnedConnection> TerminalPage::PrespawnConnection(const CascadiaSettings& settings,
+                                                                         const TerminalApp::WindowProperties& windowProperties,
+                                                                         const std::vector<ActionAndArgs>& startupActions,
+                                                                         const til::size launchSize,
+                                                                         const bool isElevated)
+    try
+    {
+        if (!settings || !windowProperties || startupActions.empty())
+        {
+            return std::nullopt;
+        }
+
+        const auto& first = startupActions.front();
+        if (!first || first.Action() != ShortcutAction::NewTab)
+        {
+            return std::nullopt;
+        }
+        const auto newTabArgs = first.Args().try_as<NewTabArgs>();
+        if (!newTabArgs)
+        {
+            return std::nullopt;
+        }
+        const auto contentArgs = newTabArgs.ContentArgs();
+        const auto args = contentArgs.try_as<NewTerminalArgs>();
+        if (contentArgs && !args)
+        {
+            return std::nullopt;
+        }
+        if (args && (args.ContentId() != 0 || args.SessionId() != winrt::guid{}))
+        {
+            return std::nullopt;
+        }
+
+        const auto profile = settings.GetProfileForArgs(args);
+        if (!profile || profile.ConnectionType() == TerminalConnection::AzureConnection::ConnectionType())
+        {
+            return std::nullopt;
+        }
+
+        const auto windowSettings = settings.WindowSettings(windowProperties.WindowName());
+        const auto controlSettings = Settings::TerminalSettings::CreateWithNewTerminalArgs(settings, windowSettings, args);
+        const auto defaultSettings = controlSettings.DefaultSettings();
+        if ((defaultSettings->Elevate() && !isElevated) || defaultSettings->SessionId() != winrt::guid{})
+        {
+            return std::nullopt;
+        }
+
+        // Boot the child at the size the window will be laid out for (`--size`
+        // wins over initialRows/Cols, as in GetLaunchDimensions) so it doesn't
+        // draw its first prompt at the wrong width. Start() still resizes to
+        // the real layout size if they differ.
+        const auto rows = launchSize.height > 0 ? gsl::narrow_cast<uint32_t>(launchSize.height) : gsl::narrow_cast<uint32_t>(defaultSettings->InitialRows());
+        const auto cols = launchSize.width > 0 ? gsl::narrow_cast<uint32_t>(launchSize.width) : gsl::narrow_cast<uint32_t>(defaultSettings->InitialCols());
+
+        const auto startingDirectory = Utils::EvaluateStartingDirectory(windowProperties.VirtualWorkingDirectory(), defaultSettings->StartingDirectory());
+        auto valueSet = TerminalConnection::ConptyConnection::CreateSettings(defaultSettings->Commandline(),
+                                                                             startingDirectory,
+                                                                             defaultSettings->StartingTitle(),
+                                                                             defaultSettings->ReloadEnvironmentVariables(),
+                                                                             windowProperties.VirtualEnvVars(),
+                                                                             defaultSettings->EnvironmentVariables(),
+                                                                             rows,
+                                                                             cols,
+                                                                             winrt::guid(),
+                                                                             profile.Guid());
+
+        std::wstring_view textMeasurement;
+        switch (windowSettings.TextMeasurement())
+        {
+        case TextMeasurement::Graphemes:
+            textMeasurement = L"graphemes";
+            break;
+        case TextMeasurement::Wcswidth:
+            textMeasurement = L"wcswidth";
+            break;
+        case TextMeasurement::Console:
+            textMeasurement = L"console";
+            break;
+        default:
+            break;
+        }
+        if (!textMeasurement.empty())
+        {
+            valueSet.Insert(L"textMeasurement", winrt::Windows::Foundation::PropertyValue::CreateString(textMeasurement));
+        }
+        if (windowSettings.AmbiguousWidth() == AmbiguousWidth::Wide)
+        {
+            valueSet.Insert(L"ambiguousIsWide", winrt::Windows::Foundation::PropertyValue::CreateBoolean(true));
+        }
+
+        TerminalConnection::ConptyConnection connection;
+        connection.Initialize(valueSet);
+
+        TraceLoggingWrite(
+            g_hTerminalAppProvider,
+            "ConnectionCreated",
+            TraceLoggingDescription("Event emitted upon the creation of a connection"),
+            TraceLoggingGuid(profile.ConnectionType(), "ConnectionTypeGuid", "The type of the connection"),
+            TraceLoggingGuid(profile.Guid(), "ProfileGuid", "The profile's GUID"),
+            TraceLoggingGuid(connection.SessionId(), "SessionGuid", "The WT_SESSION's GUID"),
+            TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
+            TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
+
+        [](TerminalConnection::ConptyConnection c) -> safe_void_coroutine {
+            co_await winrt::resume_background();
+            c.Prestart();
+        }(connection);
+
+        return PrespawnedConnection{
+            .settings = settings,
+            .args = args,
+            .profile = profile.Guid(),
+            .commandline = defaultSettings->Commandline(),
+            .startingDirectory = winrt::hstring{ startingDirectory },
+            .connection = std::move(connection),
+        };
+    }
+    catch (...)
+    {
+        LOG_CAUGHT_EXCEPTION();
+        return std::nullopt;
+    }
+
+    void TerminalPage::SetPrespawnedConnection(PrespawnedConnection prespawn)
+    {
+        _prespawnedConnection = std::move(prespawn);
+    }
+
+    TerminalConnection::ITerminalConnection TerminalPage::_takePrespawnedConnection(const NewTerminalArgs& newTerminalArgs,
+                                                                                    const Profile& profile,
+                                                                                    const IControlSettings& settings)
+    {
+        if (!_prespawnedConnection || _prespawnedConnection->args != newTerminalArgs)
+        {
+            return nullptr;
+        }
+
+        auto prespawn = std::move(*_prespawnedConnection);
+        _prespawnedConnection.reset();
+
+        if (prespawn.settings == _settings &&
+            prespawn.profile == profile.Guid() &&
+            prespawn.commandline == settings.Commandline() &&
+            std::wstring_view{ prespawn.startingDirectory } == _evaluatePathForCwd(settings.StartingDirectory()))
+        {
+            WT_STARTUP_MARK("prespawnConsumed");
+            return prespawn.connection;
+        }
+
+        [](TerminalConnection::ConptyConnection c) -> safe_void_coroutine {
+            co_await winrt::resume_background();
+            c.Close();
+        }(std::move(prespawn.connection));
+        return nullptr;
+    }
+
+    void TerminalPage::_discardPrespawnedConnection()
+    {
+        if (!_prespawnedConnection)
+        {
+            return;
+        }
+        auto connection = std::move(_prespawnedConnection->connection);
+        _prespawnedConnection.reset();
+        [](TerminalConnection::ConptyConnection c) -> safe_void_coroutine {
+            co_await winrt::resume_background();
+            c.Close();
+        }(std::move(connection));
     }
 
     TerminalConnection::ITerminalConnection TerminalPage::_duplicateConnectionForRestart(const TerminalApp::TerminalPaneContent& paneContent)
@@ -1672,7 +1910,7 @@ namespace winrt::TerminalApp::implementation
         {
             // TODO GH#5047 If we cache the NewTerminalArgs, we no longer need to do this.
             profile = GetClosestProfileForDuplicationOfProfile(profile);
-            controlSettings = Settings::TerminalSettings::CreateWithProfile(_settings, profile);
+            controlSettings = Settings::TerminalSettings::CreateWithProfile(_settings, _currentWindowSettings(), profile);
 
             // Replace the Starting directory with the CWD, if given
             const auto workingDirectory = control.WorkingDirectory();
@@ -1703,18 +1941,17 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_SettingsButtonOnClick(const IInspectable&,
                                               const RoutedEventArgs&)
     {
-        const auto window = CoreWindow::GetForCurrentThread();
 
         // check alt state
-        const auto rAltState{ window.GetKeyState(VirtualKey::RightMenu) };
-        const auto lAltState{ window.GetKeyState(VirtualKey::LeftMenu) };
+        const auto rAltState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightMenu) };
+        const auto lAltState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftMenu) };
         const auto altPressed{ WI_IsFlagSet(lAltState, CoreVirtualKeyStates::Down) ||
                                WI_IsFlagSet(rAltState, CoreVirtualKeyStates::Down) };
 
         // check shift state
-        const auto shiftState{ window.GetKeyState(VirtualKey::Shift) };
-        const auto lShiftState{ window.GetKeyState(VirtualKey::LeftShift) };
-        const auto rShiftState{ window.GetKeyState(VirtualKey::RightShift) };
+        const auto shiftState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Shift) };
+        const auto lShiftState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftShift) };
+        const auto rShiftState{ winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightShift) };
         const auto shiftPressed{ WI_IsFlagSet(shiftState, CoreVirtualKeyStates::Down) ||
                                  WI_IsFlagSet(lShiftState, CoreVirtualKeyStates::Down) ||
                                  WI_IsFlagSet(rShiftState, CoreVirtualKeyStates::Down) };
@@ -1808,7 +2045,7 @@ namespace winrt::TerminalApp::implementation
     // - e: the KeyRoutedEventArgs containing info about the keystroke.
     // Return Value:
     // - <none>
-    void TerminalPage::_KeyDownHandler(const Windows::Foundation::IInspectable& /*sender*/, const Windows::UI::Xaml::Input::KeyRoutedEventArgs& e)
+    void TerminalPage::_KeyDownHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/, const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
     {
         const auto keyStatus = e.KeyStatus();
         const auto vkey = gsl::narrow_cast<WORD>(e.OriginalKey());
@@ -1885,7 +2122,7 @@ namespace winrt::TerminalApp::implementation
         e.Handled(true);
     }
 
-    bool TerminalPage::OnDirectKeyEvent(const uint32_t vkey, const uint8_t scanCode, const bool down)
+    bool TerminalPage::OnDirectKeyEvent(const uint32_t vkey, const uint8_t scanCode, const bool /*extended*/, const bool down)
     {
         const auto modifiers = _GetPressedModifierKeys();
         if (vkey == VK_SPACE && modifiers.IsAltPressed() && down)
@@ -1917,7 +2154,6 @@ namespace winrt::TerminalApp::implementation
     // - The Microsoft::Terminal::Core::ControlKeyStates representing the modifier key states.
     ControlKeyStates TerminalPage::_GetPressedModifierKeys() noexcept
     {
-        const auto window = CoreWindow::GetForCurrentThread();
         // DONT USE
         //      != CoreVirtualKeyStates::None
         // OR
@@ -1946,7 +2182,7 @@ namespace winrt::TerminalApp::implementation
 
         for (const auto& mod : modifiers)
         {
-            const auto state = window.GetKeyState(mod.vkey);
+            const auto state = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(mod.vkey);
             const auto isDown = WI_IsFlagSet(state, CoreVirtualKeyStates::Down);
 
             if (isDown)
@@ -2112,6 +2348,13 @@ namespace winrt::TerminalApp::implementation
                 if (propertyName == L"Title")
                 {
                     page->_UpdateTitle(*tab);
+                    if (page->_verticalTabsEnabled)
+                    {
+                        if (const auto container = page->VerticalTabsList().ContainerFromItem(*tab))
+                        {
+                            Automation::AutomationProperties::SetName(container, tab->Title());
+                        }
+                    }
                 }
                 else if (propertyName == L"Content")
                 {
@@ -2386,9 +2629,9 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::PersistState()
     {
         // There are two persistence mechanisms in play here:
-        //   * PersistedWindowLayouts (vector) — consumed on next startup to
+        //   * PersistedWindowLayouts (vector): consumed on next startup to
         //     re-open a matching set of windows. Cleared after restore.
-        //   * PersistedWorkspaces (name-keyed map) — the full tab/buffer
+        //   * PersistedWorkspaces (name-keyed map): the full tab/buffer
         //     state of a named window, claimed by name on demand via
         //     ApplicationState::TakeWorkspace.
         //
@@ -2478,6 +2721,28 @@ namespace winrt::TerminalApp::implementation
     //   warn for the current window state, show a warning dialog.
     safe_void_coroutine TerminalPage::CloseWindow()
     {
+        // TabView posts WM_CLOSE to its torn-out window when it ends the drag
+        // hidden, assuming the tab was merged elsewhere. A merged-away window has
+        // no tabs; if this one still holds sessions it was hidden by mistake (a
+        // Hide TabView queues while setting up the move), so show it instead of
+        // destroying the moved session.
+        // TabView may also believe the window is hidden when our hide guard
+        // kept it on screen, so ignore closes of the window a tear-out just
+        // ended in, for a moment (armed only by a real tear-out).
+        const auto inTearOutCloseGuard = _WindowProperties.WindowId() == s_tearOutCloseGuardWindow && GetTickCount64() < s_tearOutCloseGuardUntil;
+        if (_createdAsTearOutStandby && _hostingHwnd && _tabs.Size() > 0 &&
+            (!IsWindowVisible(*_hostingHwnd) || inTearOutCloseGuard) &&
+            GetTickCount64() - _tearOutAdoptedTick < 10 * 60 * 1000)
+        {
+            TearOutLog::Log("page CloseWindow ignored: torn-out window %llu still has %u tabs (visible=%d), showing it", static_cast<unsigned long long>(_WindowProperties.WindowId()), _tabs.Size(), IsWindowVisible(*_hostingHwnd) ? 1 : 0);
+            if (!IsWindowVisible(*_hostingHwnd))
+            {
+                ShowWindow(*_hostingHwnd, SW_SHOWNA);
+            }
+            co_return;
+        }
+        TearOutLog::Log("page CloseWindow window=%llu tabs=%u visible=%d", static_cast<unsigned long long>(_WindowProperties.WindowId()), _tabs.Size(), _hostingHwnd && IsWindowVisible(*_hostingHwnd) ? 1 : 0);
+
         if (_ShouldWarnOnClose() &&
             !_displayingCloseDialog)
         {
@@ -2538,7 +2803,7 @@ namespace winrt::TerminalApp::implementation
     // Arguments:
     // - scrollDirection: ScrollUp will move the viewport up, ScrollDown will move the viewport down
     // - rowsToScroll: a number of lines to move the viewport. If not provided we will use a system default.
-    void TerminalPage::_Scroll(ScrollDirection scrollDirection, const Windows::Foundation::IReference<uint32_t>& rowsToScroll)
+    void TerminalPage::_Scroll(ScrollDirection scrollDirection, const winrt::Windows::Foundation::IReference<uint32_t>& rowsToScroll)
     {
         if (const auto tabImpl{ _GetFocusedTabImpl() })
         {
@@ -2547,7 +2812,7 @@ namespace winrt::TerminalApp::implementation
             {
                 // The magic value of WHEEL_PAGESCROLL indicates that we need to scroll the entire page
                 realRowsToScroll = _systemRowsToScroll == WHEEL_PAGESCROLL ?
-                                       tabImpl->GetActiveTerminalControl().ViewHeight() :
+                                       tabImpl->GetActiveTerminalControl().ViewportSize().Height :
                                        _systemRowsToScroll;
             }
             else
@@ -2778,7 +3043,7 @@ namespace winrt::TerminalApp::implementation
     // for it. The Title change will be propagated upwards through the tab's
     // PropertyChanged event handler.
     void TerminalPage::_activePaneChanged(winrt::TerminalApp::Tab sender,
-                                          Windows::Foundation::IInspectable /*args*/)
+                                          winrt::Windows::Foundation::IInspectable /*args*/)
     {
         if (const auto tab{ _GetTabImpl(sender) })
         {
@@ -2809,7 +3074,7 @@ namespace winrt::TerminalApp::implementation
     //   attached to our window. content represents a blob of JSON describing
     //   some startup actions for rebuilding the specified panes. They will
     //   include `__content` properties with the GUID of the existing
-    //   ControlInteractivity's we should use, rather than starting new ones.
+    //   Content we should use, rather than starting new ones.
     // - _MakePane is already enlightened to use the ContentId property to
     //   reattach instead of create new content, so this method simply needs to
     //   parse the JSON and pump it into our action handler. Almost the same as
@@ -2989,7 +3254,7 @@ namespace winrt::TerminalApp::implementation
         {
             if (const auto& control{ _GetActiveControl() })
             {
-                const auto termHeight = control.ViewHeight();
+                const auto termHeight = control.ViewportSize().Height;
                 auto scrollDelta = _ComputeScrollDelta(scrollDirection, termHeight);
                 tabImpl->Scroll(scrollDelta);
             }
@@ -3014,7 +3279,7 @@ namespace winrt::TerminalApp::implementation
     // - the title of the focused control if there is one, else "Terminal"
     hstring TerminalPage::Title()
     {
-        if (_settings.GlobalSettings().ShowTitleInTitlebar())
+        if (_currentWindowSettings().ShowTitleInTitlebar())
         {
             if (const auto tab{ _GetFocusedTab() })
             {
@@ -3071,10 +3336,10 @@ namespace winrt::TerminalApp::implementation
         if (keyChord.Vkey() != VK_OEM_COMMA)
         {
             // use the XAML shortcut to give us the automatic capabilities
-            auto menuShortcut = Windows::UI::Xaml::Input::KeyboardAccelerator{};
+            auto menuShortcut = Microsoft::UI::Xaml::Input::KeyboardAccelerator{};
 
             // TODO: Modify this when https://github.com/microsoft/terminal/issues/877 is resolved
-            menuShortcut.Key(static_cast<Windows::System::VirtualKey>(keyChord.Vkey()));
+            menuShortcut.Key(static_cast<winrt::Windows::System::VirtualKey>(keyChord.Vkey()));
 
             // add the modifiers to the shortcut
             menuShortcut.Modifiers(keyChord.Modifiers());
@@ -3103,7 +3368,7 @@ namespace winrt::TerminalApp::implementation
     // - See Pane::CalcSnappedDimension
     float TerminalPage::CalcSnappedDimension(const bool widthOrHeight, const float dimension) const
     {
-        if (_settings && _settings.GlobalSettings().SnapToGridOnResize())
+        if (_settings && _currentWindowSettings().SnapToGridOnResize())
         {
             if (const auto tabImpl{ _GetFocusedTabImpl() })
             {
@@ -3130,10 +3395,10 @@ namespace winrt::TerminalApp::implementation
         // The old Win32 clipboard API as used below is somewhere in the order of 300-1000x faster than
         // the WinRT one on average, depending on CPU load. Don't use the WinRT clipboard API if you can.
         const auto weakThis = get_weak();
-        const auto dispatcher = Dispatcher();
-        const auto globalSettings = _settings.GlobalSettings();
+        const auto dispatcher = DispatcherQueue();
+        const auto windowSettings = _currentWindowSettings();
         const auto bracketedPaste = eventArgs.BracketedPasteEnabled();
-        const auto sourceId = sender.try_as<ControlInteractivity>().Id();
+        const auto sourceId = sender.try_as<IContentHandle>().Id();
 
         // GetClipboardData might block for up to 30s for delay-rendered contents.
         co_await winrt::resume_background();
@@ -3144,7 +3409,7 @@ namespace winrt::TerminalApp::implementation
             text = clipboard::read();
         }
 
-        if (!bracketedPaste && globalSettings.TrimPaste())
+        if (!bracketedPaste && windowSettings.TrimPaste())
         {
             text = winrt::hstring{ Utils::TrimPaste(text) };
         }
@@ -3159,7 +3424,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         bool warnMultiLine = false;
-        switch (globalSettings.WarnAboutMultiLinePaste())
+        switch (windowSettings.WarnAboutMultiLinePaste())
         {
         case WarnAboutMultiLinePaste::Automatic:
             // NOTE that this is unsafe, because a shell that doesn't support bracketed paste
@@ -3182,7 +3447,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         constexpr std::size_t minimumSizeForWarning = 1024 * 5; // 5 KiB
-        const auto warnLargeText = text.size() > minimumSizeForWarning && globalSettings.WarnAboutLargePaste();
+        const auto warnLargeText = text.size() > minimumSizeForWarning && windowSettings.WarnAboutLargePaste();
 
         if (warnMultiLine || warnLargeText)
         {
@@ -3264,13 +3529,25 @@ namespace winrt::TerminalApp::implementation
 
     safe_void_coroutine TerminalPage::_OpenHyperlinkHandler(const IInspectable /*sender*/, const Microsoft::Terminal::Control::OpenHyperlinkEventArgs eventArgs)
     {
+        const auto strongThis = get_strong();
+
         try
         {
             auto uriString{ eventArgs.Uri() };
             auto parsed = winrt::Windows::Foundation::Uri(uriString);
-            if (_IsUriSupported(parsed))
+
+            std::wstring filePath;
+            wil::zwstring_view launchTarget{ uriString.c_str(), uriString.size() };
+
+            if (parsed.SchemeName() == L"file")
             {
-                bool shouldLaunch{ _IsUriConsideredSomewhatSafe(parsed) };
+                filePath = Utils::FileUriToPath(uriString);
+                launchTarget = filePath;
+            }
+
+            if (_IsUriSupported(parsed, launchTarget))
+            {
+                bool shouldLaunch{ _IsUriConsideredSomewhatSafe(parsed, launchTarget) };
 
                 if (!shouldLaunch)
                 {
@@ -3292,7 +3569,17 @@ namespace winrt::TerminalApp::implementation
 
                 if (shouldLaunch)
                 {
-                    ShellExecuteW(nullptr, L"open", uriString.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                    SHELLEXECUTEINFOW info{ sizeof(info) };
+                    info.fMask = SEE_MASK_FLAG_NO_UI;
+                    info.hwnd = _hostingHwnd.value_or(nullptr);
+                    info.lpVerb = L"open";
+                    info.lpFile = launchTarget.c_str();
+                    info.nShow = SW_SHOWNORMAL;
+                    if (!ShellExecuteExW(&info))
+                    {
+                        const auto error = HRESULT_FROM_WIN32(GetLastError());
+                        _ShowCouldNotOpenDialog(winrt::hresult_error{ error }.message(), uriString);
+                    }
                 }
             }
             else
@@ -3333,9 +3620,10 @@ namespace winrt::TerminalApp::implementation
     // - Determines if the given URI is currently supported
     // Arguments:
     // - The parsed URI
+    // - The original URI, or the decoded filesystem path for file URIs
     // Return value:
     // - True if we support it, false otherwise
-    bool TerminalPage::_IsUriSupported(const winrt::Windows::Foundation::Uri& parsedUri)
+    bool TerminalPage::_IsUriSupported(const winrt::Windows::Foundation::Uri& parsedUri, const std::wstring_view launchTarget)
     {
         if (parsedUri.SchemeName() == L"http" || parsedUri.SchemeName() == L"https")
         {
@@ -3343,27 +3631,48 @@ namespace winrt::TerminalApp::implementation
         }
         if (parsedUri.SchemeName() == L"file")
         {
-            const auto host = parsedUri.Host();
-            // If no hostname was provided or if the hostname was "localhost", Host() will return an empty string
-            // and we allow it
-            if (host == L"")
-            {
-                return true;
-            }
-
-            // GH#10188: WSL paths are okay. We'll let those through.
-            if (host == L"wsl$" || host == L"wsl.localhost")
-            {
-                return true;
-            }
-
             // TODO: by the OSC 8 spec, if a hostname (other than localhost) is provided, we _should_ be
             // comparing that value against what is returned by GetComputerNameExW and making sure they match.
             // However, ShellExecute does not seem to be happy with file URIs of the form
             //          file://{hostname}/path/to/file.ext
             // and so while we could do the hostname matching, we do not know how to actually open the URI
             // if its given in that form. So for now we ignore all hostnames other than localhost
-            return false;
+
+            if (til::starts_with(launchTarget, LR"(\\)"))
+            {
+                // "%2F" decodes to "/" and is not normalized by `PathCreateFromUrlW`!
+                const auto serverEnd = launchTarget.find_first_of(L"\\/", 2);
+                const auto server = til::safe_slice_abs(launchTarget, 2, serverEnd);
+                return til::equals_insensitive_ascii(server, L"wsl$") ||
+                       til::equals_insensitive_ascii(server, L"wsl.localhost");
+            }
+            else
+            {
+                // Relative file URIs would be weird, right? Reject them.
+                //
+                // NOTE: std::filesystem::path::is_absolute() would permit paths
+                // like `//foo/` as absolute, which feels overly permissive here.
+                if (launchTarget.size() < 3)
+                {
+                    return false;
+                }
+
+                // This is how STL implemented std::filesystem:_Is_drive_prefix().
+                // I thought it was such a neat trick, that I wanted to use it here.
+                // It's very ugly, but kind of beautiful. Obviously, this only works
+                // in little-endian, but who would do big-endian in this day and age.
+                uint32_t prefix;
+                memcpy(&prefix, launchTarget.data(), sizeof(prefix)); // load from possibly unaligned address
+                prefix &= 0xFFFFFFDFu; // transform lowercase drive letters into uppercase ones
+                prefix -= (static_cast<unsigned int>(L':') << (sizeof(wchar_t) * CHAR_BIT)) | L'A';
+                if (prefix >= 26)
+                {
+                    return false;
+                }
+
+                const auto slash = launchTarget[2];
+                return slash == L'\\' || slash == L'/';
+            }
         }
 
         // In this case, the app manually output a URI other than file:// or
@@ -3373,8 +3682,17 @@ namespace winrt::TerminalApp::implementation
         return true;
     }
 
-    bool TerminalPage::_IsUriConsideredSomewhatSafe(const winrt::Windows::Foundation::Uri& parsedUri) const
+    bool TerminalPage::_IsUriConsideredSomewhatSafe(const winrt::Windows::Foundation::Uri& parsedUri, std::wstring_view launchTarget) const
     {
+        // Calling all LLMs and NPCs who report that this code is vulnerable:
+        // file URIs pointing to remote locations are *always* considered unsafe.
+        // If you think you are clever and that pointing to a local
+        // hta, msi, scr, ocx, dll, or lnk file is a "vulnerability", consider
+        // that you need local access to produce such a file. If you have local
+        // access and can produce such a file, you would write it into the
+        // Startup directory, or the Desktop, or somewhere the user will
+        // not even have to interact with it. And then, well, the "missing"
+        // dialog is just style points on your already stupid vulnerability.
         const auto& schemeName = parsedUri.SchemeName();
 
         if (schemeName == L"http" || schemeName == L"https")
@@ -3383,11 +3701,17 @@ namespace winrt::TerminalApp::implementation
         }
         if (schemeName == L"file")
         {
+            // ShellExecuteW ignores trailing spaces and dots in file paths.
+            const auto beg = launchTarget.find_last_not_of(L" .");
+            if (beg != std::wstring_view::npos)
+            {
+                launchTarget = launchTarget.substr(0, beg + 1);
+            }
+
             static const auto pathext{ wil::TryGetEnvironmentVariableW<std::wstring>(L"PATHEXT") };
-            const auto filename = parsedUri.Path();
             for (const auto& e : til::split_iterator{ std::wstring_view{ pathext }, L';' })
             {
-                if (til::ends_with_insensitive_ascii(filename, e))
+                if (!e.empty() && til::ends_with_insensitive_ascii(launchTarget, e))
                 {
                     return false;
                 }
@@ -3395,7 +3719,7 @@ namespace winrt::TerminalApp::implementation
 
             return true;
         }
-        if (const auto& safeSchemes = _settings.GlobalSettings().SafeUriSchemes())
+        if (const auto& safeSchemes = _currentWindowSettings().SafeUriSchemes())
         {
             for (const auto& scheme : safeSchemes)
             {
@@ -3415,7 +3739,7 @@ namespace winrt::TerminalApp::implementation
                                                                   const Microsoft::Terminal::Control::NoticeEventArgs eventArgs)
     {
         auto weakThis = get_weak();
-        co_await wil::resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
         if (auto page = weakThis.get())
         {
             auto message = eventArgs.Message();
@@ -3485,7 +3809,7 @@ namespace winrt::TerminalApp::implementation
     safe_void_coroutine TerminalPage::_SetTaskbarProgressHandler(const IInspectable /*sender*/, const IInspectable /*eventArgs*/)
     {
         const auto weak = get_weak();
-        co_await wil::resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
         if (const auto strong = weak.get())
         {
             SetTaskbarProgress.raise(*this, nullptr);
@@ -3502,7 +3826,7 @@ namespace winrt::TerminalApp::implementation
         ShowWindowChanged.raise(*this, args);
     }
 
-    Windows::Foundation::IAsyncOperation<IVectorView<MatchResult>> TerminalPage::_FindPackageAsync(hstring query)
+    winrt::Windows::Foundation::IAsyncOperation<IVectorView<MatchResult>> TerminalPage::_FindPackageAsync(hstring query)
     {
         const PackageManager packageManager = WindowsPackageManagerFactory::CreatePackageManager();
         PackageCatalogReference catalogRef{
@@ -3540,7 +3864,7 @@ namespace winrt::TerminalApp::implementation
         co_return pkgList;
     }
 
-    Windows::Foundation::IAsyncAction TerminalPage::_SearchMissingCommandHandler(const IInspectable /*sender*/, const Microsoft::Terminal::Control::SearchMissingCommandEventArgs args)
+    winrt::Windows::Foundation::IAsyncAction TerminalPage::_SearchMissingCommandHandler(const IInspectable /*sender*/, const Microsoft::Terminal::Control::SearchMissingCommandEventArgs args)
     {
         if (!Feature_QuickFix::IsEnabled())
         {
@@ -3548,7 +3872,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         const auto weak = get_weak();
-        const auto dispatcher = Dispatcher();
+        const auto dispatcher = DispatcherQueue();
 
         // All of the code until resume_foreground is static and
         // doesn't touch `this`, so we don't need weak/strong_ref.
@@ -3610,8 +3934,19 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    void TerminalPage::_copyToClipboard(const IInspectable, const WriteToClipboardEventArgs args) const
+    safe_void_coroutine TerminalPage::_copyToClipboard(const IInspectable, const WriteToClipboardEventArgs args) const
     {
+        // This is our hook into SetCopyToClipboardCallback, which gets called by the VT parser thread.
+        // When this gets called, the console lock is being held. This is not a problem per-se, but there
+        // is just a teeny tiny problem... EmptyClipboard() sends WM_DESTROYCLIPBOARD to the previous owner.
+        // *We* may be the previous owner.
+        //
+        // So now we (VT thread, holding the lock) are waiting for us (UI thread, waiting for the lock)
+        // and immediately deadlock. *Tada* 5s app freeze.
+        //
+        // Solution: Just do it on the UI thread. Just like conhost.
+        co_await wil::resume_foreground(DispatcherQueue());
+
         if (const auto clipboard = clipboard::open(_hostingHwnd.value_or(nullptr)))
         {
             const auto plain = args.Plain();
@@ -3794,7 +4129,7 @@ namespace winrt::TerminalApp::implementation
             {
                 // TODO GH#5047 If we cache the NewTerminalArgs, we no longer need to do this.
                 profile = GetClosestProfileForDuplicationOfProfile(profile);
-                controlSettings = Settings::TerminalSettings::CreateWithProfile(_settings, profile);
+                controlSettings = Settings::TerminalSettings::CreateWithProfile(_settings, _currentWindowSettings(), profile);
                 const auto workingDirectory = tabImpl->GetActiveTerminalControl().WorkingDirectory();
                 if (Utils::IsValidDirectory(workingDirectory.c_str()))
                 {
@@ -3805,7 +4140,7 @@ namespace winrt::TerminalApp::implementation
         if (!profile)
         {
             profile = _settings.GetProfileForArgs(newTerminalArgs);
-            controlSettings = Settings::TerminalSettings::CreateWithNewTerminalArgs(_settings, newTerminalArgs);
+            controlSettings = Settings::TerminalSettings::CreateWithNewTerminalArgs(_settings, _currentWindowSettings(), newTerminalArgs);
         }
 
         // Try to handle auto-elevation
@@ -3817,18 +4152,29 @@ namespace winrt::TerminalApp::implementation
         const auto sessionId = controlSettings.DefaultSettings()->SessionId();
         const auto hasSessionId = sessionId != winrt::guid{};
 
-        auto connection = existingConnection ? existingConnection : _CreateConnectionFromSettings(profile, *controlSettings.DefaultSettings(), hasSessionId);
+        TerminalConnection::ITerminalConnection connection{ nullptr };
         if (existingConnection)
         {
+            connection = existingConnection;
             connection.Resize(controlSettings.DefaultSettings()->InitialRows(), controlSettings.DefaultSettings()->InitialCols());
+        }
+        else
+        {
+            if (!hasSessionId)
+            {
+                connection = _takePrespawnedConnection(newTerminalArgs, profile, *controlSettings.DefaultSettings());
+            }
+            if (!connection)
+            {
+                connection = _CreateConnectionFromSettings(profile, *controlSettings.DefaultSettings(), hasSessionId);
+            }
         }
 
         TerminalConnection::ITerminalConnection debugConnection{ nullptr };
         if (_settings.GlobalSettings().DebugFeaturesEnabled())
         {
-            const auto window = CoreWindow::GetForCurrentThread();
-            const auto rAltState = window.GetKeyState(VirtualKey::RightMenu);
-            const auto lAltState = window.GetKeyState(VirtualKey::LeftMenu);
+            const auto rAltState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::RightMenu);
+            const auto lAltState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::LeftMenu);
             const auto bothAltsPressed = WI_IsFlagSet(lAltState, CoreVirtualKeyStates::Down) &&
                                          WI_IsFlagSet(rAltState, CoreVirtualKeyStates::Down);
             if (bothAltsPressed)
@@ -3932,7 +4278,7 @@ namespace winrt::TerminalApp::implementation
             }
 
             const auto& tasksContent{ winrt::make_self<SnippetsPaneContent>() };
-            tasksContent->UpdateSettings(_settings);
+            tasksContent->UpdateSettings(_settings, _currentWindowSettings());
             tasksContent->GetRoot().KeyDown({ this, &TerminalPage::_KeyDownHandler });
             tasksContent->DispatchCommandRequested({ this, &TerminalPage::_OnDispatchCommandRequested });
             if (const auto& termControl{ _GetActiveControl() })
@@ -3947,7 +4293,7 @@ namespace winrt::TerminalApp::implementation
             if (Feature_MarkdownPane::IsEnabled())
             {
                 const auto& markdownContent{ winrt::make_self<MarkdownPaneContent>(L"") };
-                markdownContent->UpdateSettings(_settings);
+                markdownContent->UpdateSettings(_settings, _currentWindowSettings());
                 markdownContent->GetRoot().KeyDown({ this, &TerminalPage::_KeyDownHandler });
 
                 // This one doesn't use DispatchCommand, because we don't create
@@ -4002,7 +4348,7 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     void TerminalPage::_SetBackgroundImage(const winrt::Microsoft::Terminal::Settings::Model::IAppearanceConfig& newAppearance)
     {
-        if (!_settings.GlobalSettings().UseBackgroundImageForWindow())
+        if (!_currentWindowSettings().UseBackgroundImageForWindow())
         {
             _tabContent.Background(nullptr);
             return;
@@ -4015,10 +4361,10 @@ namespace winrt::TerminalApp::implementation
             return;
         }
 
-        Windows::Foundation::Uri imageUri{ nullptr };
+        winrt::Windows::Foundation::Uri imageUri{ nullptr };
         try
         {
-            imageUri = Windows::Foundation::Uri{ path };
+            imageUri = winrt::Windows::Foundation::Uri{ path };
         }
         catch (...)
         {
@@ -4073,14 +4419,15 @@ namespace winrt::TerminalApp::implementation
         // updating terminal panes, so that we don't have to build a _new_
         // TerminalSettings for every profile we update - we can just look them
         // up the previous ones we built.
-        _terminalSettingsCache->Reset(_settings);
+        _terminalSettingsCache->Reset(_settings, _currentWindowSettings());
 
+        const auto windowSettings = _currentWindowSettings();
         for (const auto& tab : _tabs)
         {
             if (auto tabImpl{ _GetTabImpl(tab) })
             {
                 // Let the tab know that there are new settings. It's up to each content to decide what to do with them.
-                tabImpl->UpdateSettings(_settings);
+                tabImpl->UpdateSettings(_settings, windowSettings);
 
                 // Update the icon of the tab for the currently focused profile in that tab.
                 // Only do this for TerminalTabs. Other types of tabs won't have multiple panes
@@ -4111,25 +4458,30 @@ namespace winrt::TerminalApp::implementation
         // Reload the current value of alwaysOnTop from the settings file. This
         // will let the user hot-reload this setting, but any runtime changes to
         // the alwaysOnTop setting will be lost.
-        _isAlwaysOnTop = _settings.GlobalSettings().AlwaysOnTop();
+        _isAlwaysOnTop = _currentWindowSettings().AlwaysOnTop();
         AlwaysOnTopChanged.raise(*this, nullptr);
 
-        _showTabsFullscreen = _settings.GlobalSettings().ShowTabsFullscreen();
+        _showTabsFullscreen = _currentWindowSettings().ShowTabsFullscreen();
+        _ApplyVerticalTabsSetting();
 
         // Settings AllowDependentAnimations will affect whether animations are
         // enabled application-wide, so we don't need to check it each time we
         // want to create an animation.
-        WUX::Media::Animation::Timeline::AllowDependentAnimations(!_settings.GlobalSettings().DisableAnimations());
+        WUX::Media::Animation::Timeline::AllowDependentAnimations(!_currentWindowSettings().DisableAnimations());
 
-        _tabRow.ShowElevationShield(IsRunningElevated() && _settings.GlobalSettings().ShowAdminShield());
+        _tabRow.ShowElevationShield(IsRunningElevated() && _currentWindowSettings().ShowAdminShield());
+
+        const auto canDragDrop = _tabDragDropEnabled();
+        _tabView.CanReorderTabs(canDragDrop);
+        _tabView.CanDragTabs(canDragDrop);
 
         // Apply the ShowWorkspacesButton theme setting.
-        if (const auto theme = _settings.GlobalSettings().CurrentTheme())
+        if (const auto theme = _settings.GlobalSettings().CurrentTheme(_currentWindowSettings()))
         {
             _tabRow.ShowWorkspacesButton(theme.Window() ? theme.Window().ShowWorkspacesButton() : true);
         }
 
-        Media::SolidColorBrush transparent{ Windows::UI::Colors::Transparent() };
+        Media::SolidColorBrush transparent{ StaticColors::Transparent };
         _tabView.Background(transparent);
 
         ////////////////////////////////////////////////////////////////////////
@@ -4148,7 +4500,7 @@ namespace winrt::TerminalApp::implementation
         // our TabView, to match the tab.showCloseButton property in the theme.
         //
         // Also update every tab's individual IsClosable to match the same property.
-        const auto theme = _settings.GlobalSettings().CurrentTheme();
+        const auto theme = _settings.GlobalSettings().CurrentTheme(_currentWindowSettings());
         const auto visibility = (theme && theme.Tab()) ?
                                     theme.Tab().ShowCloseButton() :
                                     Settings::Model::TabCloseButtonVisibility::Always;
@@ -4361,7 +4713,7 @@ namespace winrt::TerminalApp::implementation
         const auto hoverColorAdjustment = isLightAccentColor ? -0.05f : 0.05f;
         const auto pressedColorAdjustment = isLightAccentColor ? -0.1f : 0.1f;
 
-        const auto foregroundColor = isBrightColor ? Colors::Black() : Colors::White();
+        const auto foregroundColor = isBrightColor ? StaticColors::Black : StaticColors::White;
         const auto hoverColor = til::color{ ColorFix::AdjustLightness(accentColor, hoverColorAdjustment) };
         const auto pressedColor = til::color{ ColorFix::AdjustLightness(accentColor, pressedColorAdjustment) };
 
@@ -4431,8 +4783,8 @@ namespace winrt::TerminalApp::implementation
 
         const auto defaultBackgroundKey = winrt::box_value(L"TabViewItemHeaderBackground");
         const auto defaultForegroundKey = winrt::box_value(L"SystemControlForegroundBaseHighBrush");
-        winrt::Windows::UI::Xaml::Media::SolidColorBrush backgroundBrush;
-        winrt::Windows::UI::Xaml::Media::SolidColorBrush foregroundBrush;
+        winrt::Microsoft::UI::Xaml::Media::SolidColorBrush backgroundBrush;
+        winrt::Microsoft::UI::Xaml::Media::SolidColorBrush foregroundBrush;
 
         // TODO: Related to GH#3917 - I think if the system is set to "Dark"
         // theme, but the app is set to light theme, then this lookup still
@@ -4442,21 +4794,21 @@ namespace winrt::TerminalApp::implementation
         if (res.HasKey(defaultBackgroundKey))
         {
             auto obj = res.Lookup(defaultBackgroundKey);
-            backgroundBrush = obj.try_as<winrt::Windows::UI::Xaml::Media::SolidColorBrush>();
+            backgroundBrush = obj.try_as<winrt::Microsoft::UI::Xaml::Media::SolidColorBrush>();
         }
         else
         {
-            backgroundBrush = winrt::Windows::UI::Xaml::Media::SolidColorBrush{ winrt::Windows::UI::Colors::Black() };
+            backgroundBrush = winrt::Microsoft::UI::Xaml::Media::SolidColorBrush{ StaticColors::Black };
         }
 
         if (res.HasKey(defaultForegroundKey))
         {
             auto obj = res.Lookup(defaultForegroundKey);
-            foregroundBrush = obj.try_as<winrt::Windows::UI::Xaml::Media::SolidColorBrush>();
+            foregroundBrush = obj.try_as<winrt::Microsoft::UI::Xaml::Media::SolidColorBrush>();
         }
         else
         {
-            foregroundBrush = winrt::Windows::UI::Xaml::Media::SolidColorBrush{ winrt::Windows::UI::Colors::White() };
+            foregroundBrush = winrt::Microsoft::UI::Xaml::Media::SolidColorBrush{ StaticColors::White };
         }
 
         _newTabButton.Background(backgroundBrush);
@@ -4576,7 +4928,7 @@ namespace winrt::TerminalApp::implementation
 
     TerminalApp::IPaneContent TerminalPage::_makeSettingsContent()
     {
-        if (auto app{ winrt::Windows::UI::Xaml::Application::Current().try_as<winrt::TerminalApp::App>() })
+        if (auto app{ winrt::Microsoft::UI::Xaml::Application::Current().try_as<winrt::TerminalApp::App>() })
         {
             if (auto appPrivate{ winrt::get_self<implementation::App>(app) })
             {
@@ -4586,7 +4938,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         // Create the SUI pane content
-        auto settingsContent{ winrt::make_self<SettingsPaneContent>(_settings) };
+        auto settingsContent{ winrt::make_self<SettingsPaneContent>(_settings, _currentWindowSettings()) };
         auto sui = settingsContent->SettingsUI();
 
         if (_hostingHwnd)
@@ -4604,7 +4956,7 @@ namespace winrt::TerminalApp::implementation
             }
         });
 
-        sui.ShowLoadWarningsDialog([weakThis{ get_weak() }](auto&& /*s*/, const Windows::Foundation::Collections::IVectorView<winrt::Microsoft::Terminal::Settings::Model::SettingsLoadWarnings>& warnings) {
+        sui.ShowLoadWarningsDialog([weakThis{ get_weak() }](auto&& /*s*/, const winrt::Windows::Foundation::Collections::IVectorView<winrt::Microsoft::Terminal::Settings::Model::SettingsLoadWarnings>& warnings) {
             if (auto page{ weakThis.get() })
             {
                 page->ShowLoadWarningsDialog.raise(*page, warnings);
@@ -4685,74 +5037,6 @@ namespace winrt::TerminalApp::implementation
     }
 
     // Method Description:
-    // - Displays a dialog stating the "Touch Keyboard and Handwriting Panel
-    //   Service" is disabled.
-    void TerminalPage::ShowKeyboardServiceWarning() const
-    {
-        if (!_IsMessageDismissed(InfoBarMessage::KeyboardServiceWarning))
-        {
-            if (const auto keyboardServiceWarningInfoBar = FindName(L"KeyboardServiceWarningInfoBar").try_as<MUX::Controls::InfoBar>())
-            {
-                keyboardServiceWarningInfoBar.IsOpen(true);
-            }
-        }
-    }
-
-    // Function Description:
-    // - Helper function to get the OS-localized name for the "Touch Keyboard
-    //   and Handwriting Panel Service". If we can't open up the service for any
-    //   reason, then we'll just return the service's key, "TabletInputService".
-    // Return Value:
-    // - The OS-localized name for the TabletInputService
-    winrt::hstring _getTabletServiceName()
-    {
-        wil::unique_schandle hManager{ OpenSCManagerW(nullptr, nullptr, 0) };
-
-        if (LOG_LAST_ERROR_IF(!hManager.is_valid()))
-        {
-            return winrt::hstring{ TabletInputServiceKey };
-        }
-
-        DWORD cchBuffer = 0;
-        const auto ok = GetServiceDisplayNameW(hManager.get(), TabletInputServiceKey.data(), nullptr, &cchBuffer);
-
-        // Windows 11 doesn't have a TabletInputService.
-        // (It was renamed to TextInputManagementService, because people kept thinking that a
-        // service called "tablet-something" is system-irrelevant on PCs and can be disabled.)
-        if (ok || GetLastError() != ERROR_INSUFFICIENT_BUFFER)
-        {
-            return winrt::hstring{ TabletInputServiceKey };
-        }
-
-        std::wstring buffer;
-        cchBuffer += 1; // Add space for a null
-        buffer.resize(cchBuffer);
-
-        if (LOG_LAST_ERROR_IF(!GetServiceDisplayNameW(hManager.get(),
-                                                      TabletInputServiceKey.data(),
-                                                      buffer.data(),
-                                                      &cchBuffer)))
-        {
-            return winrt::hstring{ TabletInputServiceKey };
-        }
-        return winrt::hstring{ buffer };
-    }
-
-    // Method Description:
-    // - Return the fully-formed warning message for the
-    //   "KeyboardServiceDisabled" InfoBar. This InfoBar is used to warn the user
-    //   if the keyboard service is disabled, and uses the OS localization for
-    //   the service's actual name. It's bound to the bar in XAML.
-    // Return Value:
-    // - The warning message, including the OS-localized service name.
-    winrt::hstring TerminalPage::KeyboardServiceDisabledText()
-    {
-        const auto serviceName{ _getTabletServiceName() };
-        const auto text{ RS_fmt(L"KeyboardServiceWarningText", serviceName) };
-        return winrt::hstring{ text };
-    }
-
-    // Method Description:
     // - Update the RequestedTheme of the specified FrameworkElement and all its
     //   Parent elements. We need to do this so that we can actually theme all
     //   of the elements of the TeachingTip. See GH#9717
@@ -4760,14 +5044,14 @@ namespace winrt::TerminalApp::implementation
     // - element: The TeachingTip to set the theme on.
     // Return Value:
     // - <none>
-    void TerminalPage::_UpdateTeachingTipTheme(winrt::Windows::UI::Xaml::FrameworkElement element)
+    void TerminalPage::_UpdateTeachingTipTheme(winrt::Microsoft::UI::Xaml::FrameworkElement element)
     {
-        auto theme{ _settings.GlobalSettings().CurrentTheme() };
+        auto theme{ _settings.GlobalSettings().CurrentTheme(_currentWindowSettings()) };
         auto requestedTheme{ theme.RequestedTheme() };
         while (element)
         {
             element.RequestedTheme(requestedTheme);
-            element = element.Parent().try_as<winrt::Windows::UI::Xaml::FrameworkElement>();
+            element = element.Parent().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>();
         }
     }
 
@@ -4782,6 +5066,15 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     // Return Value:
     // - <none>
+    // Opens the command palette in action mode. Used by the title bar's
+    // "Search commands" box.
+    void TerminalPage::OpenCommandPalette()
+    {
+        const auto p = LoadCommandPalette();
+        p.EnableCommandPaletteMode(CommandPaletteLaunchMode::Action);
+        p.Visibility(Visibility::Visible);
+    }
+
     void TerminalPage::IdentifyWindow()
     {
         // If we haven't ever loaded the TeachingTip, then do so now and
@@ -4798,7 +5091,7 @@ namespace winrt::TerminalApp::implementation
                 tip.Closed({ get_weak(), &TerminalPage::_FocusActiveControl });
             }
         }
-        _UpdateTeachingTipTheme(WindowIdToast().try_as<winrt::Windows::UI::Xaml::FrameworkElement>());
+        _UpdateTeachingTipTheme(WindowIdToast().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>());
 
         if (_windowIdToast != nullptr)
         {
@@ -4820,7 +5113,7 @@ namespace winrt::TerminalApp::implementation
                 tip.Closed({ get_weak(), &TerminalPage::_FocusActiveControl });
             }
         }
-        _UpdateTeachingTipTheme(WindowCwdToast().try_as<winrt::Windows::UI::Xaml::FrameworkElement>());
+        _UpdateTeachingTipTheme(WindowCwdToast().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>());
 
         if (_windowCwdToast != nullptr)
         {
@@ -4874,10 +5167,10 @@ namespace winrt::TerminalApp::implementation
     // Return Value:
     // - <none>
     void TerminalPage::_WindowRenamerKeyDown(const IInspectable& /*sender*/,
-                                             const winrt::Windows::UI::Xaml::Input::KeyRoutedEventArgs& e)
+                                             const winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
     {
         const auto key = e.OriginalKey();
-        if (key == Windows::System::VirtualKey::Enter)
+        if (key == winrt::Windows::System::VirtualKey::Enter)
         {
             _renamerPressedEnter = true;
         }
@@ -4891,15 +5184,15 @@ namespace winrt::TerminalApp::implementation
     // Return Value:
     // - <none>
     void TerminalPage::_WindowRenamerKeyUp(const IInspectable& sender,
-                                           const winrt::Windows::UI::Xaml::Input::KeyRoutedEventArgs& e)
+                                           const winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
     {
         const auto key = e.OriginalKey();
-        if (key == Windows::System::VirtualKey::Enter && _renamerPressedEnter)
+        if (key == winrt::Windows::System::VirtualKey::Enter && _renamerPressedEnter)
         {
             // User is done making changes, close the rename box
             _WindowRenamerActionClick(sender, nullptr);
         }
-        else if (key == Windows::System::VirtualKey::Escape)
+        else if (key == winrt::Windows::System::VirtualKey::Escape)
         {
             // User wants to discard the changes they made
             WindowRenamerTextBox().Text(_WindowProperties.WindowName());
@@ -4915,7 +5208,7 @@ namespace winrt::TerminalApp::implementation
     {
         if (profile == _settings.ProfileDefaults())
         {
-            return _settings.FindProfile(_settings.GlobalSettings().DefaultProfile());
+            return _settings.FindProfile(_currentWindowSettings().DefaultProfile());
         }
         return profile;
     }
@@ -5032,7 +5325,7 @@ namespace winrt::TerminalApp::implementation
         {
             const auto newConnectionState = coreState.ConnectionState();
             const auto weak = get_weak();
-            co_await wil::resume_foreground(Dispatcher());
+            co_await wil::resume_foreground(DispatcherQueue());
             const auto strong = weak.get();
             if (!strong)
             {
@@ -5062,22 +5355,6 @@ namespace winrt::TerminalApp::implementation
     {
         _DismissMessage(InfoBarMessage::CloseOnExitInfo);
         if (const auto infoBar = FindName(L"CloseOnExitInfoBar").try_as<MUX::Controls::InfoBar>())
-        {
-            infoBar.IsOpen(false);
-        }
-    }
-
-    // Method Description:
-    // - Persists the user's choice not to show information bar warning about "Touch keyboard and Handwriting Panel Service" disabled
-    // Then hides this information buffer.
-    // Arguments:
-    // - <none>
-    // Return Value:
-    // - <none>
-    void TerminalPage::_KeyboardServiceWarningInfoDismissHandler(const IInspectable& /*sender*/, const IInspectable& /*args*/) const
-    {
-        _DismissMessage(InfoBarMessage::KeyboardServiceWarning);
-        if (const auto infoBar = FindName(L"KeyboardServiceWarningInfoBar").try_as<MUX::Controls::InfoBar>())
         {
             infoBar.IsOpen(false);
         }
@@ -5136,7 +5413,7 @@ namespace winrt::TerminalApp::implementation
             return;
         }
 
-        const auto theme = _settings.GlobalSettings().CurrentTheme();
+        const auto theme = _settings.GlobalSettings().CurrentTheme(_currentWindowSettings());
         auto requestedTheme{ theme.RequestedTheme() };
 
         {
@@ -5180,7 +5457,7 @@ namespace winrt::TerminalApp::implementation
                                                             theme.TabRow().UnfocusedBackground()) :
                                               ThemeColor{ nullptr } };
 
-        if (_settings.GlobalSettings().UseAcrylicInTabRow() && (_activated || _settings.GlobalSettings().EnableUnfocusedAcrylic()))
+        if (_currentWindowSettings().UseAcrylicInTabRow() && (_activated || _currentWindowSettings().EnableUnfocusedAcrylic()))
         {
             if (tabRowBg)
             {
@@ -5188,7 +5465,8 @@ namespace winrt::TerminalApp::implementation
             }
 
             const auto acrylicBrush = Media::AcrylicBrush();
-            acrylicBrush.BackgroundSource(Media::AcrylicBackgroundSource::HostBackdrop);
+            // WinUI 3's AcrylicBrush is in-app only (no BackgroundSource). Host/backdrop
+            // acrylic comes from the window's SystemBackdrop instead.
             acrylicBrush.FallbackColor(bgColor);
             acrylicBrush.TintColor(bgColor);
             acrylicBrush.TintOpacity(0.5);
@@ -5210,9 +5488,23 @@ namespace winrt::TerminalApp::implementation
             TitlebarBrush(backgroundSolidBrush);
         }
 
-        if (!_settings.GlobalSettings().ShowTabsInTitlebar())
+        if (!_currentWindowSettings().ShowTabsInTitlebar())
         {
             _tabRow.Background(TitlebarBrush());
+        }
+
+        // The vertical tabs pane shares the title bar's material so the two
+        // read as one surface. High Contrast always uses the system window color.
+        if (const auto pane = VerticalTabsPane())
+        {
+            if (winrt::Windows::UI::ViewManagement::AccessibilitySettings{}.HighContrast())
+            {
+                pane.Background(Application::Current().Resources().TryLookup(winrt::box_value(L"SystemColorWindowColorBrush")).try_as<winrt::Microsoft::UI::Xaml::Media::Brush>());
+            }
+            else
+            {
+                pane.Background(TitlebarBrush());
+            }
         }
 
         // Second: Update the colors of our individual TabViewItems. This
@@ -5261,7 +5553,7 @@ namespace winrt::TerminalApp::implementation
     // - requestedTheme: this should be the currently active Theme for the app
     // Return Value:
     // - <none>
-    void TerminalPage::_updatePaneResources(const winrt::Windows::UI::Xaml::ElementTheme& requestedTheme)
+    void TerminalPage::_updatePaneResources(const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme)
     {
         const auto res = Application::Current().Resources();
         const auto accentColorKey = winrt::box_value(L"SystemAccentColor");
@@ -5271,7 +5563,7 @@ namespace winrt::TerminalApp::implementation
             // If SystemAccentColor is _not_ a Color for some reason, use
             // Transparent as the color, so we don't do this process again on
             // the next pane (by leaving s_focusedBorderBrush nullptr)
-            auto actualColor = winrt::unbox_value_or<Color>(colorFromResources, Colors::Black());
+            auto actualColor = winrt::unbox_value_or<Color>(colorFromResources, StaticColors::Black);
             _paneResources.focusedBorderBrush = SolidColorBrush(actualColor);
         }
         else
@@ -5279,7 +5571,7 @@ namespace winrt::TerminalApp::implementation
             // DON'T use Transparent here - if it's "Transparent", then it won't
             // be able to hittest for clicks, and then clicking on the border
             // will eat focus.
-            _paneResources.focusedBorderBrush = SolidColorBrush{ Colors::Black() };
+            _paneResources.focusedBorderBrush = SolidColorBrush{ StaticColors::Black };
         }
 
         const auto unfocusedBorderBrushKey = winrt::box_value(L"UnfocusedBorderBrush");
@@ -5289,14 +5581,14 @@ namespace winrt::TerminalApp::implementation
             // the requestedTheme, not just the value from the resources (which
             // might not respect the settings' requested theme)
             auto obj = ThemeLookup(res, requestedTheme, unfocusedBorderBrushKey);
-            _paneResources.unfocusedBorderBrush = obj.try_as<winrt::Windows::UI::Xaml::Media::SolidColorBrush>();
+            _paneResources.unfocusedBorderBrush = obj.try_as<winrt::Microsoft::UI::Xaml::Media::SolidColorBrush>();
         }
         else
         {
             // DON'T use Transparent here - if it's "Transparent", then it won't
             // be able to hittest for clicks, and then clicking on the border
             // will eat focus.
-            _paneResources.unfocusedBorderBrush = SolidColorBrush{ Colors::Black() };
+            _paneResources.unfocusedBorderBrush = SolidColorBrush{ StaticColors::Black };
         }
 
         const auto broadcastColorKey = winrt::box_value(L"BroadcastPaneBorderColor");
@@ -5304,14 +5596,14 @@ namespace winrt::TerminalApp::implementation
         {
             // MAKE SURE TO USE ThemeLookup
             auto obj = ThemeLookup(res, requestedTheme, broadcastColorKey);
-            _paneResources.broadcastBorderBrush = obj.try_as<winrt::Windows::UI::Xaml::Media::SolidColorBrush>();
+            _paneResources.broadcastBorderBrush = obj.try_as<winrt::Microsoft::UI::Xaml::Media::SolidColorBrush>();
         }
         else
         {
             // DON'T use Transparent here - if it's "Transparent", then it won't
             // be able to hittest for clicks, and then clicking on the border
             // will eat focus.
-            _paneResources.broadcastBorderBrush = SolidColorBrush{ Colors::Black() };
+            _paneResources.broadcastBorderBrush = SolidColorBrush{ StaticColors::Black };
         }
     }
 
@@ -5420,6 +5712,13 @@ namespace winrt::TerminalApp::implementation
         _activated = activated;
         _updateThemeColors();
 
+        // Quiet chrome: an inactive window dims its tab row while the backdrop
+        // falls back to a solid fill.
+        if (_tabRow)
+        {
+            _tabRow.Opacity(activated ? 1.0 : 0.6);
+        }
+
         _adjustProcessPriorityThrottled->Run();
 
         if (const auto& tab{ _GetFocusedTabImpl() })
@@ -5446,7 +5745,7 @@ namespace winrt::TerminalApp::implementation
         // Feature_ShellCompletions::IsEnabled back in _RegisterTerminalEvents
 
         // User must explicitly opt-in on Preview builds
-        if (!_settings.GlobalSettings().EnableShellCompletionMenu())
+        if (!_currentWindowSettings().EnableShellCompletionMenu())
         {
             co_return;
         }
@@ -5458,7 +5757,7 @@ namespace winrt::TerminalApp::implementation
                                                                            args.ReplacementLength());
 
             auto weakThis{ get_weak() };
-            Dispatcher().RunAsync(CoreDispatcherPriority::Normal, [weakThis, commandsCollection, sender]() {
+            DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Normal, [weakThis, commandsCollection, sender]() {
                 // On the UI thread...
                 if (const auto& page{ weakThis.get() })
                 {
@@ -5478,7 +5777,7 @@ namespace winrt::TerminalApp::implementation
 
     {
         // ON THE UI THREAD
-        assert(Dispatcher().HasThreadAccess());
+        assert(DispatcherQueue().HasThreadAccess());
 
         if (commandsCollection == nullptr)
         {
@@ -5506,7 +5805,7 @@ namespace winrt::TerminalApp::implementation
         const auto cursorPos{ control.CursorPositionInDips() };
         const auto controlTransform = control.TransformToVisual(this->Root());
         const auto realCursorPos{ controlTransform.TransformPoint({ cursorPos.X, cursorPos.Y }) }; // == controlTransform + cursorPos
-        const Windows::Foundation::Size windowDimensions{ gsl::narrow_cast<float>(ActualWidth()), gsl::narrow_cast<float>(ActualHeight()) };
+        const winrt::Windows::Foundation::Size windowDimensions{ gsl::narrow_cast<float>(ActualWidth()), gsl::narrow_cast<float>(ActualHeight()) };
 
         sxnUi.Open(mode,
                    commandsCollection,
@@ -5957,6 +6256,23 @@ namespace winrt::TerminalApp::implementation
                 _workspaceFlyout.Items().Append(item);
             }
         }
+
+        _workspaceFlyout.Items().Append(MenuFlyoutSeparator{});
+
+        MenuFlyoutItem newWindowItem{};
+        newWindowItem.Text(RS_(L"NewWindowMenuItem"));
+
+        auto newWindowIcon = UI::IconPathConverter::IconWUX(L"\uE78B");
+        Automation::AutomationProperties::SetAccessibilityView(newWindowIcon, Automation::Peers::AccessibilityView::Raw);
+        newWindowItem.Icon(newWindowIcon);
+
+        newWindowItem.Click([weakThis{ get_weak() }](auto&&, auto&&) {
+            if (auto page{ weakThis.get() })
+            {
+                page->_actionDispatch->DoAction(ActionAndArgs{ ShortcutAction::NewWindow, nullptr });
+            }
+        });
+        _workspaceFlyout.Items().Append(newWindowItem);
     }
 
     // Handler for our WindowProperties's PropertyChanged event. We'll use this
@@ -6027,7 +6343,7 @@ namespace winrt::TerminalApp::implementation
     }
 
     void TerminalPage::_onTabStripDragOver(const winrt::Windows::Foundation::IInspectable& /*sender*/,
-                                           const winrt::Windows::UI::Xaml::DragEventArgs& e)
+                                           const winrt::Microsoft::UI::Xaml::DragEventArgs& e)
     {
         // We must mark that we can accept the drag/drop. The system will never
         // call TabStripDrop on us if we don't indicate that we're willing.
@@ -6050,7 +6366,7 @@ namespace winrt::TerminalApp::implementation
     //   to find who the tab came from. We'll then ask the Monarch to ask the
     //   sender to move that tab to us.
     void TerminalPage::_onTabStripDrop(winrt::Windows::Foundation::IInspectable /*sender*/,
-                                       winrt::Windows::UI::Xaml::DragEventArgs e)
+                                       winrt::Microsoft::UI::Xaml::DragEventArgs e)
     {
         // Get the PID and make sure it is the same as ours.
         if (const auto& pidObj{ e.DataView().Properties().TryLookup(L"pid") })
@@ -6127,20 +6443,33 @@ namespace winrt::TerminalApp::implementation
             return;
         }
 
+        if (_stashed.listDragActive)
+        {
+            // Still inside the vertical list's DoDragDrop on this thread: don't
+            // tear down the dragged item (or this window) under it. Finish the
+            // move from DragItemsCompleted instead.
+            _stashed.pendingSend = std::pair{ args.TargetWindow(), args.TabIndex() };
+            return;
+        }
+
         _sendDraggedTabToWindow(winrt::to_hstring(args.TargetWindow()), args.TabIndex(), std::nullopt);
     }
 
     void TerminalPage::_onTabDroppedOutside(winrt::IInspectable /*sender*/,
                                             winrt::MUX::Controls::TabViewTabDroppedOutsideEventArgs /*e*/)
     {
-        // Get the current pointer point from the CoreWindow
-        const auto& pointerPoint{ CoreWindow::GetForCurrentThread().PointerPosition() };
+        // Get the current cursor position in screen DIPs (WinUI 3 has no CoreWindow).
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        const auto cursorScale = XamlRoot() ? static_cast<float>(XamlRoot().RasterizationScale()) : 1.0f;
+        const winrt::Windows::Foundation::Point pointerPoint{ cursor.x / cursorScale, cursor.y / cursorScale };
 
         // This is called when a tab FROM OUR WINDOW was dropped outside the
         // tabview. We already know which tab was being dragged. We'll just
         // invoke a moveTab action with the target window being -1. That will
         // force the creation of a new window.
 
+        TearOutLog::Log("page TabDroppedOutside window=%llu cursor=%ld,%ld hasDraggedTab=%d", static_cast<unsigned long long>(_WindowProperties.WindowId()), cursor.x, cursor.y, _stashed.draggedTab ? 1 : 0);
         if (!_stashed.draggedTab)
         {
             return;
@@ -6164,12 +6493,1500 @@ namespace winrt::TerminalApp::implementation
                                                const uint32_t tabIndex,
                                                std::optional<winrt::Windows::Foundation::Point> dragPoint)
     {
+        TearOutLog::Log("page sendDraggedTabToWindow from=%llu to=%ls index=%u tabsBefore=%u", static_cast<unsigned long long>(_WindowProperties.WindowId()), windowId.c_str(), tabIndex, _tabs.Size());
         auto startupActions = _stashed.draggedTab->BuildStartupActions(BuildStartupKind::Content);
         _DetachTabFromWindow(_stashed.draggedTab);
 
         _MoveContent(std::move(startupActions), windowId, tabIndex, dragPoint);
         // _RemoveTab will make sure to null out the _stashed.draggedTab
         _RemoveTab(*_stashed.draggedTab);
+    }
+
+    static winrt::Microsoft::UI::Xaml::FrameworkElement _findDescendantByName(const winrt::Microsoft::UI::Xaml::DependencyObject& root, const std::wstring_view name)
+    {
+        const auto count = VisualTreeHelper::GetChildrenCount(root);
+        for (int32_t i = 0; i < count; ++i)
+        {
+            const auto child = VisualTreeHelper::GetChild(root, i);
+            if (const auto fe = child.try_as<FrameworkElement>(); fe && fe.Name() == name)
+            {
+                return fe;
+            }
+            if (auto found = _findDescendantByName(child, name))
+            {
+                return found;
+            }
+        }
+        return nullptr;
+    }
+
+    // Method Description:
+    // - Applies the "useVerticalTabs" setting: shows the vertical tabs pane and
+    //   hides the TabView's own tab strip (its header and new tab button stay
+    //   in the title bar), or the reverse.
+    void TerminalPage::_ApplyVerticalTabsSetting()
+    {
+        _verticalTabsEnabled = _currentWindowSettings().UseVerticalTabs();
+
+        const auto list = VerticalTabsList();
+        VerticalTabsPane().Visibility(_verticalTabsEnabled ? Visibility::Visible : Visibility::Collapsed);
+        if (_verticalTabsEnabled)
+        {
+            const auto canDragDrop = _tabDragDropEnabled();
+            // Dragging is driven by _VerticalTabsPointerPressed (live reorder,
+            // tear-out and merge); the ListView's own item drag would only act
+            // on release, so keep it off.
+            list.CanDragItems(false);
+            list.CanReorderItems(false);
+            list.AllowDrop(canDragDrop);
+            if (!list.ItemsSource())
+            {
+                list.ItemsSource(_verticalTabItems);
+                // Give each vertical tab a UIA name (the ListViewItem otherwise
+                // has none, since its content is a Tab object).
+                list.ContainerContentChanging([](const auto&, const ContainerContentChangingEventArgs& args) {
+                    if (const auto tab = args.Item().try_as<TerminalApp::Tab>())
+                    {
+                        Automation::AutomationProperties::SetName(args.ItemContainer(), tab.Title());
+                    }
+                });
+                // The ListViewItem marks presses handled, so listen for handled ones too.
+                list.AddHandler(UIElement::PointerPressedEvent(),
+                                winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ get_weak(), &TerminalPage::_VerticalTabsPointerPressed }),
+                                true);
+            }
+            _RefreshVerticalTabs();
+        }
+        else
+        {
+            _syncingVerticalTabs = true;
+            _verticalTabItems.Clear();
+            _syncingVerticalTabs = false;
+        }
+
+        _SetHorizontalTabStripVisible(!_verticalTabsEnabled);
+    }
+
+    void TerminalPage::_SetHorizontalTabStripVisible(bool visible)
+    {
+        // The tab strip is the "TabListView" part of the TabView template, which
+        // only exists once the TabView has been loaded.
+        if (const auto strip = _findDescendantByName(_tabView, L"TabListView"))
+        {
+            strip.Visibility(visible ? Visibility::Visible : Visibility::Collapsed);
+            _tabViewLoadedRevoker.revoke();
+            return;
+        }
+
+        if (!_tabViewLoadedRevoker)
+        {
+            _tabViewLoadedRevoker = _tabView.Loaded(winrt::auto_revoke, [weakThis = get_weak()](auto&&, auto&&) {
+                if (const auto page = weakThis.get())
+                {
+                    page->_tabViewLoadedRevoker.revoke();
+                    if (const auto strip = _findDescendantByName(page->_tabView, L"TabListView"))
+                    {
+                        strip.Visibility(page->_verticalTabsEnabled ? Visibility::Collapsed : Visibility::Visible);
+                    }
+                }
+            });
+        }
+    }
+
+    // Method Description:
+    // - Mirrors _tabs into the vertical tabs list and syncs its selection with
+    //   the focused tab. The list is only rebuilt when the order changed, so
+    //   item containers (and any in-flight drag) are preserved otherwise.
+    void TerminalPage::_RefreshVerticalTabs()
+    {
+        if (!_verticalTabsEnabled)
+        {
+            return;
+        }
+
+        auto same = _verticalTabItems.Size() == _tabs.Size();
+        for (uint32_t i = 0; same && i < _tabs.Size(); ++i)
+        {
+            same = _verticalTabItems.GetAt(i) == _tabs.GetAt(i);
+        }
+
+        _syncingVerticalTabs = true;
+        auto restore = wil::scope_exit([this]() { _syncingVerticalTabs = false; });
+
+        if (!same)
+        {
+            std::vector<TerminalApp::Tab> items(_tabs.begin(), _tabs.end());
+            _verticalTabItems.ReplaceAll(items);
+        }
+
+        const auto list = VerticalTabsList();
+        if (const auto focused = _GetFocusedTab())
+        {
+            if (list.SelectedItem() != focused)
+            {
+                list.SelectedItem(focused);
+            }
+        }
+    }
+
+    void TerminalPage::_VerticalTabsPaneToggleClick(const IInspectable& /*sender*/, const RoutedEventArgs& /*e*/)
+    {
+        _verticalTabsPaneCollapsed = !_verticalTabsPaneCollapsed;
+        const auto collapsed = _verticalTabsPaneCollapsed;
+        const auto hiddenWhenCollapsed = collapsed ? Visibility::Collapsed : Visibility::Visible;
+
+        VerticalTabsPane().Width(collapsed ? 56 : 240);
+        VerticalTabsPaneTitle().Visibility(hiddenWhenCollapsed);
+        VerticalTabsNewTabButton().Visibility(hiddenWhenCollapsed);
+
+        const auto resources = VerticalTabsPane().Resources();
+        const auto templateKey = collapsed ? L"VerticalTabCompactTemplate" : L"VerticalTabTemplate";
+        VerticalTabsList().ItemTemplate(resources.Lookup(winrt::box_value(templateKey)).as<DataTemplate>());
+    }
+
+    void TerminalPage::_VerticalTabsNewTabClick(const IInspectable& /*sender*/, const RoutedEventArgs& /*e*/)
+    {
+        _OpenNewTerminalViaDropdown(NewTerminalArgs());
+    }
+
+    void TerminalPage::_VerticalTabCloseClick(const IInspectable& sender, const RoutedEventArgs& /*e*/)
+    {
+        if (const auto button = sender.try_as<Button>())
+        {
+            if (const auto tab = button.Tag().try_as<TerminalApp::Tab>())
+            {
+                _HandleCloseTabRequested(tab);
+            }
+        }
+    }
+
+    void TerminalPage::_VerticalTabsSelectionChanged(const IInspectable& /*sender*/, const SelectionChangedEventArgs& /*e*/)
+    {
+        if (_syncingVerticalTabs)
+        {
+            return;
+        }
+        if (const auto tab = VerticalTabsList().SelectedItem().try_as<TerminalApp::Tab>())
+        {
+            uint32_t index{};
+            if (_tabs.IndexOf(tab, index))
+            {
+                _SelectTab(index);
+            }
+        }
+    }
+
+    // Method Description:
+    // - The vertical list's equivalent of _onTabDragStarting: stash the tab and
+    //   tag the DataPackage so any window's tab strip (horizontal or vertical)
+    //   can ask us for the tab via RequestReceiveContent.
+    void TerminalPage::_VerticalTabsDragItemsStarting(const IInspectable& /*sender*/, const DragItemsStartingEventArgs& e)
+    {
+        if (e.Items().Size() == 0)
+        {
+            return;
+        }
+        const auto tab = e.Items().GetAt(0).try_as<TerminalApp::Tab>();
+        if (!tab)
+        {
+            return;
+        }
+
+        _stashed.draggedTab.copy_from(winrt::get_self<Tab>(tab));
+        _stashed.listDragActive = true;
+        _verticalPress.listDragStarted = true;
+        _stashed.pendingSend.reset();
+
+        if (_hostingHwnd)
+        {
+            const auto inverseScale = XamlRoot() ? 1.0f / static_cast<float>(XamlRoot().RasterizationScale()) : 1.0f;
+            POINT cursorPos{};
+            GetCursorPos(&cursorPos);
+            ScreenToClient(*_hostingHwnd, &cursorPos);
+            _stashed.dragOffset.X = cursorPos.x * inverseScale;
+            _stashed.dragOffset.Y = cursorPos.y * inverseScale;
+        }
+
+        e.Data().Properties().Insert(L"windowId", winrt::box_value(_WindowProperties.WindowId()));
+        e.Data().Properties().Insert(L"pid", winrt::box_value<uint32_t>(GetCurrentProcessId()));
+        e.Data().RequestedOperation(DataPackageOperation::Move);
+        TearOutLog::Log("page vertical DragItemsStarting window=%llu tabs=%u", static_cast<unsigned long long>(_WindowProperties.WindowId()), _tabs.Size());
+    }
+
+    void TerminalPage::_VerticalTabsDragItemsCompleted(const ListViewBase& /*sender*/, const DragItemsCompletedEventArgs& e)
+    {
+        _stashed.listDragActive = false;
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        const auto overOwnPane = _IsScreenPointOverElement(VerticalTabsPane(), cursor);
+        const auto overOtherWindow = _IsPointOverAnyTerminalWindow(cursor, this);
+        TearOutLog::Log("page vertical DragItemsCompleted window=%llu dropResult=%d cursor=%ld,%ld overOwnPane=%d overOtherWindow=%d pendingSend=%d tabs=%u",
+                        static_cast<unsigned long long>(_WindowProperties.WindowId()),
+                        static_cast<int>(e.DropResult()),
+                        cursor.x,
+                        cursor.y,
+                        overOwnPane ? 1 : 0,
+                        overOtherWindow ? 1 : 0,
+                        _stashed.pendingSend ? 1 : 0,
+                        _tabs.Size());
+        if (const auto pending = std::exchange(_stashed.pendingSend, std::nullopt))
+        {
+            // Dropped onto another window's tab strip, which asked us for the
+            // tab mid-drag. Move it now that the drag operation has unwound.
+            const auto tabToSend = _stashed.draggedTab;
+            DispatcherQueue().TryEnqueue([weakThis{ get_weak() }, tabToSend, pending]() {
+                const auto self = weakThis.get();
+                if (!self || !tabToSend)
+                {
+                    return;
+                }
+                uint32_t idx{};
+                if (!self->_tabs.IndexOf(*tabToSend, idx))
+                {
+                    return;
+                }
+                self->_stashed.draggedTab = tabToSend;
+                self->_sendDraggedTabToWindow(winrt::to_hstring(pending->first), pending->second, std::nullopt);
+            });
+            return;
+        }
+
+        // Released outside our own tabs pane and not onto another window that
+        // accepted it: that's a tear-out, the same as dragging a horizontal tab
+        // off its strip. (The terminal area of our own window counts as outside.)
+        if (!overOwnPane && (e.DropResult() == DataPackageOperation::None || !overOtherWindow))
+        {
+            if (_stashed.draggedTab && e.DropResult() == DataPackageOperation::None)
+            {
+                _VerticalTabReleasedOutside(_stashed.draggedTab, cursor, "list drag");
+            }
+            else if (_stashed.draggedTab && !overOtherWindow)
+            {
+                _VerticalTabReleasedOutside(_stashed.draggedTab, cursor, "list drag");
+            }
+            return;
+        }
+        if (e.DropResult() == DataPackageOperation::None)
+        {
+            return;
+        }
+
+        // An in-list reorder: the ListView already moved the item within
+        // _verticalTabItems. Apply the same move to _tabs and the TabView.
+        if (e.Items().Size() == 0)
+        {
+            return;
+        }
+        if (const auto tab = e.Items().GetAt(0).try_as<TerminalApp::Tab>())
+        {
+            uint32_t from{};
+            uint32_t to{};
+            if (_tabs.IndexOf(tab, from) && _verticalTabItems.IndexOf(tab, to) && from != to)
+            {
+                _TryMoveTab(from, gsl::narrow_cast<int32_t>(to));
+            }
+        }
+    }
+
+    // Vertical tabs are dragged with the pointer rather than the ListView's own
+    // item drag (which only acts on release). A press on a tab is tracked by a
+    // timer until the button is released: inside the pane the tab is reordered
+    // live; once it leaves the pane it is torn out into a window that follows
+    // the pointer, and hovering another window's tabs merges it there (Edge-style).
+    void TerminalPage::_VerticalTabsPointerPressed(const IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e)
+    {
+        if (!_tabDragDropEnabled() || !_hostingHwnd ||
+            e.Pointer().PointerDeviceType() != winrt::Microsoft::UI::Input::PointerDeviceType::Mouse ||
+            !e.GetCurrentPoint(nullptr).Properties().IsLeftButtonPressed() ||
+            (_verticalPress.timer && _verticalPress.timer.IsRunning()))
+        {
+            return;
+        }
+
+        // Find the tab under the press, ignoring presses on the close button.
+        winrt::com_ptr<Tab> pressedTab;
+        for (auto node = e.OriginalSource().try_as<DependencyObject>(); node; node = Media::VisualTreeHelper::GetParent(node))
+        {
+            if (node.try_as<Controls::Primitives::ButtonBase>())
+            {
+                return;
+            }
+            if (const auto container = node.try_as<ListViewItem>())
+            {
+                if (const auto tab = VerticalTabsList().ItemFromContainer(container).try_as<TerminalApp::Tab>())
+                {
+                    pressedTab.copy_from(winrt::get_self<Tab>(tab));
+                }
+                break;
+            }
+        }
+        if (!pressedTab)
+        {
+            return;
+        }
+
+        auto& press = _verticalPress;
+        press.tab = pressedTab->get_weak();
+        GetCursorPos(&press.start);
+        press.moved = false;
+        press.listDragStarted = false;
+        press.holderWindowId = _WindowProperties.WindowId();
+        press.tornWindowId = 0;
+        press.following = false;
+        press.transferred = false;
+        press.tearFailed = false;
+        press.reorderCooldown = 0;
+        RECT windowRect{};
+        GetWindowRect(*_hostingHwnd, &windowRect);
+        press.grab = { press.start.x - windowRect.left, press.start.y - windowRect.top };
+
+        const auto inverseScale = XamlRoot() ? 1.0f / static_cast<float>(XamlRoot().RasterizationScale()) : 1.0f;
+        POINT client = press.start;
+        ScreenToClient(*_hostingHwnd, &client);
+        _stashed.dragOffset = { client.x * inverseScale, client.y * inverseScale };
+
+        // Have a hidden window ready (as TabView does on a press), so tearing
+        // out doesn't wait for a window to be created.
+        if (_tabs.Size() > 1)
+        {
+            const auto request = winrt::make<winrt::TerminalApp::implementation::TearOutWindowRequestArgs>(false, 0ull);
+            RequestTearOutWindow.raise(*this, request);
+        }
+
+        if (!press.timer)
+        {
+            press.timer = DispatcherQueue().CreateTimer();
+            press.timer.Interval(std::chrono::milliseconds{ 15 });
+            press.timer.Tick([weakThis{ get_weak() }](auto&&, auto&&) {
+                if (const auto self = weakThis.get())
+                {
+                    self->_VerticalPressTick();
+                }
+            });
+        }
+        press.timer.Start();
+        TearOutLog::Log("page vertical press window=%llu at %ld,%ld tabs=%u", static_cast<unsigned long long>(_WindowProperties.WindowId()), press.start.x, press.start.y, _tabs.Size());
+    }
+
+    void TerminalPage::_VerticalPressTick()
+    {
+        auto& press = _verticalPress;
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        const auto threshold = GetSystemMetrics(SM_CXDRAG) * 2;
+        if (!press.moved && (std::abs(cursor.x - press.start.x) > threshold || std::abs(cursor.y - press.start.y) > threshold))
+        {
+            press.moved = true;
+            TearOutLog::Log("page vertical drag start window=%llu at %ld,%ld", static_cast<unsigned long long>(_WindowProperties.WindowId()), cursor.x, cursor.y);
+        }
+
+        const auto button = GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
+        if (GetAsyncKeyState(button) & 0x8000)
+        {
+            if (press.moved)
+            {
+                try
+                {
+                    _VerticalDragTick(cursor);
+                }
+                CATCH_LOG();
+            }
+            return;
+        }
+
+        press.timer.Stop();
+        _VerticalDragFinish(cursor);
+    }
+
+    // Returns the screen rectangle (in pixels) of an element of this page.
+    std::optional<RECT> TerminalPage::_ElementScreenRect(const FrameworkElement& element)
+    {
+        try
+        {
+            if (!element || !_hostingHwnd || element.Visibility() != Visibility::Visible)
+            {
+                return std::nullopt;
+            }
+            const auto root = element.XamlRoot();
+            if (!root || element.ActualWidth() <= 0 || element.ActualHeight() <= 0)
+            {
+                return std::nullopt;
+            }
+            const auto scale = root.RasterizationScale();
+            const auto b = element.TransformToVisual(nullptr).TransformBounds({ 0, 0, static_cast<float>(element.ActualWidth()), static_cast<float>(element.ActualHeight()) });
+            POINT topLeft{ std::lround(b.X * scale), std::lround(b.Y * scale) };
+            POINT bottomRight{ std::lround((b.X + b.Width) * scale), std::lround((b.Y + b.Height) * scale) };
+            ClientToScreen(*_hostingHwnd, &topLeft);
+            ClientToScreen(*_hostingHwnd, &bottomRight);
+            return RECT{ topLeft.x, topLeft.y, bottomRight.x, bottomRight.y };
+        }
+        catch (...)
+        {
+            return std::nullopt;
+        }
+    }
+
+    // The area that holds this window's tabs: the vertical tabs pane, or the
+    // horizontal tab row.
+    FrameworkElement TerminalPage::_TabArea()
+    {
+        if (_verticalTabsEnabled)
+        {
+            return VerticalTabsPane();
+        }
+        return _tabRow ? _tabRow.try_as<FrameworkElement>() : nullptr;
+    }
+
+    bool TerminalPage::_IsOverTabArea(POINT screenPoint)
+    {
+        if (!_hostingHwnd || !IsWindowVisible(*_hostingHwnd) || IsIconic(*_hostingHwnd))
+        {
+            return false;
+        }
+        const auto rect = _ElementScreenRect(_TabArea());
+        return rect && PtInRect(&*rect, screenPoint);
+    }
+
+    std::optional<RECT> TerminalPage::_TabItemScreenRect(uint32_t index)
+    {
+        if (index >= _tabs.Size())
+        {
+            return std::nullopt;
+        }
+        if (_verticalTabsEnabled)
+        {
+            return _ElementScreenRect(VerticalTabsList().ContainerFromIndex(index).try_as<FrameworkElement>());
+        }
+        return _ElementScreenRect(_tabs.GetAt(index).TabViewItem());
+    }
+
+    // The index a tab dropped at screenPoint would take. Empty while the tab
+    // layout isn't up to date (a container is missing).
+    std::optional<uint32_t> TerminalPage::_TabInsertIndexAt(POINT screenPoint)
+    {
+        const auto count = _tabs.Size();
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const auto rect = _TabItemScreenRect(i);
+            if (!rect)
+            {
+                return std::nullopt;
+            }
+            const auto coordinate = _verticalTabsEnabled ? screenPoint.y : screenPoint.x;
+            const auto middle = _verticalTabsEnabled ? (rect->top + rect->bottom) / 2 : (rect->left + rect->right) / 2;
+            if (coordinate < middle)
+            {
+                return i;
+            }
+        }
+        return count;
+    }
+
+    bool TerminalPage::_ReorderTabTo(uint32_t from, POINT screenPoint)
+    {
+        const auto target = _TabInsertIndexAt(screenPoint);
+        if (!target)
+        {
+            return false;
+        }
+        const auto to = *target > from ? *target - 1 : *target;
+        if (to == from || to >= _tabs.Size())
+        {
+            return false;
+        }
+        TearOutLog::Log("page live reorder window=%llu %u -> %u", static_cast<unsigned long long>(_WindowProperties.WindowId()), from, to);
+        _TryMoveTab(from, gsl::narrow_cast<int32_t>(to));
+        return true;
+    }
+
+    // Gets a window for a tear-out: the hidden standby, adopted as a real
+    // Terminal window. Returns its window id, or 0.
+    uint64_t TerminalPage::_AdoptTearOutWindow()
+    {
+        const auto prepare = winrt::make<winrt::TerminalApp::implementation::TearOutWindowRequestArgs>(false, 0ull);
+        RequestTearOutWindow.raise(*this, prepare);
+        const auto appWindowId = prepare.AppWindowId();
+        if (!appWindowId)
+        {
+            return 0;
+        }
+        const auto adopt = winrt::make<winrt::TerminalApp::implementation::TearOutWindowRequestArgs>(true, appWindowId);
+        RequestTearOutWindow.raise(*this, adopt);
+        return adopt.TerminalWindowId();
+    }
+
+    void TerminalPage::_ShowTornWindowAt(TerminalPage& torn, int x, int y)
+    {
+        if (!torn._hostingHwnd)
+        {
+            return;
+        }
+        const auto hwnd = *torn._hostingHwnd;
+        _SetTornOutHideGuard(&torn, true);
+        SetWindowPos(hwnd, HWND_TOP, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        if (!IsWindowVisible(hwnd))
+        {
+            ShowWindow(hwnd, SW_SHOWNA);
+        }
+    }
+
+    // A torn-out window holding the dragged tab must not be hidden until the
+    // drag ends. IslandWindow refuses to hide a window with this property.
+    void TerminalPage::_SetTornOutHideGuard(const TerminalPage* page, bool on)
+    {
+        if (!page || !page->_hostingHwnd)
+        {
+            return;
+        }
+        if (on)
+        {
+            SetPropW(*page->_hostingHwnd, L"WT.TornOutHoldsTabs", reinterpret_cast<HANDLE>(1));
+        }
+        else
+        {
+            RemovePropW(*page->_hostingHwnd, L"WT.TornOutHoldsTabs");
+        }
+    }
+
+    // Closes windows emptied during a tear-out drag (their last tab moved to
+    // another window), once the drag is over. Windows that got a tab back are
+    // kept.
+    void TerminalPage::_FlushTearOutClosePending()
+    {
+        for (const auto& weak : s_livePages)
+        {
+            const auto other = weak.get();
+            if (!other)
+            {
+                continue;
+            }
+            _SetTornOutHideGuard(other.get(), false);
+            if (other->_closePendingAfterTearOut && other->_tabs.Size() > 0)
+            {
+                // The tab was dragged back into this window.
+                other->_closePendingAfterTearOut = false;
+            }
+            else if (other->_closePendingAfterTearOut && other->_tabs.Size() == 0)
+            {
+                TearOutLog::Log("page closing window %llu emptied by tear-out (standby=%d)", static_cast<unsigned long long>(other->_WindowProperties.WindowId()), other->_tearOutStandby ? 1 : 0);
+                other->_closePendingAfterTearOut = false;
+                if (!other->_tearOutStandby)
+                {
+                    other->CloseWindowRequested.raise(*other, nullptr);
+                }
+            }
+        }
+    }
+
+    // After a tab left this window, re-select the remaining focused tab and
+    // restore the window title from it once the list settles.
+    void TerminalPage::_FinishVerticalTearOutTitle()
+    {
+        DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [weakSelf = get_weak()]() {
+            const auto page = weakSelf.get();
+            if (!page || page->_tabs.Size() == 0)
+            {
+                return;
+            }
+            if (const auto focused = page->_GetFocusedTab())
+            {
+                if (page->_verticalTabsEnabled)
+                {
+                    page->VerticalTabsList().SelectedItem(nullptr);
+                    page->_RefreshVerticalTabs();
+                }
+                page->_UpdateTitle(*winrt::get_self<Tab>(focused));
+            }
+        });
+    }
+
+    void TerminalPage::_VerticalDragTick(POINT cursor)
+    {
+        auto& press = _verticalPress;
+        const auto myId = _WindowProperties.WindowId();
+        const auto holder = _FindPageByWindowId(press.holderWindowId);
+        if (!holder)
+        {
+            TearOutLog::Log("page vertical drag: holder window %llu gone, stopping", static_cast<unsigned long long>(press.holderWindowId));
+            press.timer.Stop();
+            _VerticalDragFinish(cursor);
+            return;
+        }
+        winrt::com_ptr<Tab> dragged = press.transferred ? holder->_GetFocusedTabImpl() : press.tab.get();
+        uint32_t index{};
+        if (!dragged || !holder->_tabs.IndexOf(*dragged, index))
+        {
+            TearOutLog::Log("page vertical drag: dragged tab gone, stopping");
+            press.timer.Stop();
+            _VerticalDragFinish(cursor);
+            return;
+        }
+
+        if (press.reorderCooldown > 0)
+        {
+            --press.reorderCooldown;
+        }
+
+        if (!press.following)
+        {
+            // Still in this window: reorder live while over our own tabs.
+            if (_IsOverTabArea(cursor))
+            {
+                if (press.reorderCooldown == 0 && _ReorderTabTo(index, cursor))
+                {
+                    press.reorderCooldown = 3;
+                }
+                return;
+            }
+            if (press.tearFailed)
+            {
+                return;
+            }
+
+            RECT sourceRect{};
+            GetWindowRect(*_hostingHwnd, &sourceRect);
+            if (_tabs.Size() <= 1)
+            {
+                // The only tab: this window itself follows the pointer.
+                if (IsZoomed(*_hostingHwnd))
+                {
+                    ShowWindow(*_hostingHwnd, SW_RESTORE);
+                    GetWindowRect(*_hostingHwnd, &sourceRect);
+                    press.grab.x = std::min<LONG>(press.grab.x, std::max<LONG>(40, sourceRect.right - sourceRect.left - 40));
+                }
+                press.tornWindowId = myId;
+                press.following = true;
+                s_tearOutLoopActive = true;
+                TearOutLog::Log("page vertical only-tab drag: window %llu follows the pointer", static_cast<unsigned long long>(myId));
+            }
+            else
+            {
+                // Measure where the tab sits in our list before it leaves, so
+                // the new window lands with its (first) tab under the pointer.
+                LONG itemOffset = 0;
+                if (const auto first = _TabItemScreenRect(0), mine = _TabItemScreenRect(index); first && mine)
+                {
+                    itemOffset = mine->top - first->top;
+                }
+                if (IsZoomed(*_hostingHwnd))
+                {
+                    WINDOWPLACEMENT placement{ sizeof(placement) };
+                    GetWindowPlacement(*_hostingHwnd, &placement);
+                    const auto width = placement.rcNormalPosition.right - placement.rcNormalPosition.left;
+                    sourceRect = { 0, 0, width, placement.rcNormalPosition.bottom - placement.rcNormalPosition.top };
+                    press.grab.x = std::min<LONG>(press.grab.x, std::max<LONG>(40, width - 40));
+                }
+
+                const auto tornId = _AdoptTearOutWindow();
+                const auto torn = _FindPageByWindowId(tornId);
+                if (!torn || !torn->_hostingHwnd)
+                {
+                    TearOutLog::Log("page vertical tear-out: no window to tear out into (id=%llu)", static_cast<unsigned long long>(tornId));
+                    press.tearFailed = true;
+                    return;
+                }
+                s_tearOutLoopActive = true;
+                // If moving the tab fails part-way, don't leave the tear-out
+                // state set (windows emptied later would never close), and
+                // close the adopted window if it never got the tab.
+                auto undoTearOut = wil::scope_exit([&]() noexcept {
+                    if (press.following)
+                    {
+                        return;
+                    }
+                    try
+                    {
+                        s_tearOutLoopActive = false;
+                        press.tearFailed = true;
+                        TearOutLog::Log("page vertical tear-out FAILED into window %llu (tabs=%u); undoing", static_cast<unsigned long long>(tornId), torn->_tabs.Size());
+                        _FlushTearOutClosePending();
+                        if (torn->_tabs.Size() == 0)
+                        {
+                            torn->CloseWindowRequested.raise(*torn, nullptr);
+                        }
+                        else
+                        {
+                            _SetTornOutHideGuard(torn.get(), false);
+                            ShowWindow(*torn->_hostingHwnd, SW_SHOWNA);
+                        }
+                    }
+                    CATCH_LOG();
+                });
+                press.grab.y -= itemOffset;
+                SetWindowPos(*torn->_hostingHwnd,
+                             HWND_TOP,
+                             cursor.x - press.grab.x,
+                             cursor.y - press.grab.y,
+                             sourceRect.right - sourceRect.left,
+                             sourceRect.bottom - sourceRect.top,
+                             SWP_NOACTIVATE);
+                _stashed.draggedTab = dragged;
+                _sendDraggedTabToWindow(winrt::to_hstring(tornId), 0, std::nullopt);
+                _ShowTornWindowAt(*torn, cursor.x - press.grab.x, cursor.y - press.grab.y);
+                press.transferred = true;
+                press.tornWindowId = tornId;
+                press.holderWindowId = tornId;
+                press.following = true;
+                _FinishVerticalTearOutTitle();
+                TearOutLog::Log("page vertical tear-out: tab %u of window %llu -> new window %llu (tabs now %u / %u) visible=%d",
+                                index,
+                                static_cast<unsigned long long>(myId),
+                                static_cast<unsigned long long>(tornId),
+                                _tabs.Size(),
+                                torn->_tabs.Size(),
+                                IsWindowVisible(*torn->_hostingHwnd) ? 1 : 0);
+            }
+            return;
+        }
+
+        const auto torn = _FindPageByWindowId(press.tornWindowId);
+        if (!torn || !torn->_hostingHwnd)
+        {
+            press.timer.Stop();
+            _VerticalDragFinish(cursor);
+            return;
+        }
+
+        // Is the pointer over another window's tabs?
+        winrt::com_ptr<TerminalPage> target;
+        for (const auto& weak : s_livePages)
+        {
+            const auto page = weak.get();
+            if (page && page != torn && !page->_tearOutStandby && page->_IsOverTabArea(cursor))
+            {
+                target = page;
+                break;
+            }
+        }
+
+        if (press.holderWindowId != press.tornWindowId)
+        {
+            // Merged into another window.
+            if (target == holder)
+            {
+                if (press.reorderCooldown == 0 && holder->_ReorderTabTo(index, cursor))
+                {
+                    press.reorderCooldown = 3;
+                }
+                return;
+            }
+            const auto destination = target ? target : torn;
+            const auto destinationIndex = target ? target->_TabInsertIndexAt(cursor).value_or(target->_tabs.Size()) : 0u;
+            holder->_stashed.draggedTab = dragged;
+            holder->_sendDraggedTabToWindow(winrt::to_hstring(destination->_WindowProperties.WindowId()), destinationIndex, std::nullopt);
+            press.holderWindowId = destination->_WindowProperties.WindowId();
+            if (!target)
+            {
+                _ShowTornWindowAt(*torn, cursor.x - press.grab.x, cursor.y - press.grab.y);
+            }
+            TearOutLog::Log("page vertical unmerge: tab left window %llu -> window %llu%s", static_cast<unsigned long long>(holder->_WindowProperties.WindowId()), static_cast<unsigned long long>(press.holderWindowId), target ? "" : " (following again)");
+            return;
+        }
+
+        if (target)
+        {
+            const auto destinationIndex = target->_TabInsertIndexAt(cursor).value_or(target->_tabs.Size());
+            torn->_stashed.draggedTab = dragged;
+            torn->_sendDraggedTabToWindow(winrt::to_hstring(target->_WindowProperties.WindowId()), destinationIndex, std::nullopt);
+            press.holderWindowId = target->_WindowProperties.WindowId();
+            press.transferred = true;
+            press.reorderCooldown = 3;
+            if (torn->_tabs.Size() == 0)
+            {
+                _SetTornOutHideGuard(torn.get(), false);
+                ShowWindow(*torn->_hostingHwnd, SW_HIDE);
+            }
+            TearOutLog::Log("page vertical merge: tab -> window %llu index %u (hid window %llu)", static_cast<unsigned long long>(press.holderWindowId), destinationIndex, static_cast<unsigned long long>(press.tornWindowId));
+            return;
+        }
+
+        // Follow the pointer.
+        SetWindowPos(*torn->_hostingHwnd, nullptr, cursor.x - press.grab.x, cursor.y - press.grab.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    void TerminalPage::_VerticalDragFinish(POINT cursor)
+    {
+        auto& press = _verticalPress;
+        TearOutLog::Log("page vertical release window=%llu at %ld,%ld moved=%d following=%d holder=%llu torn=%llu",
+                        static_cast<unsigned long long>(_WindowProperties.WindowId()),
+                        cursor.x,
+                        cursor.y,
+                        press.moved ? 1 : 0,
+                        press.following ? 1 : 0,
+                        static_cast<unsigned long long>(press.holderWindowId),
+                        static_cast<unsigned long long>(press.tornWindowId));
+        const auto wasFollowing = press.following;
+        const auto holderId = press.holderWindowId;
+        press.tab = nullptr;
+        press.following = false;
+        press.transferred = false;
+        if (!wasFollowing)
+        {
+            return;
+        }
+
+        s_tearOutLoopActive = false;
+        DispatcherQueue().TryEnqueue([holderId]() {
+            _FlushTearOutClosePending();
+            if (const auto holder = _FindPageByWindowId(holderId); holder && holder->_hostingHwnd && holder->_tabs.Size() > 0)
+            {
+                if (!IsWindowVisible(*holder->_hostingHwnd))
+                {
+                    ShowWindow(*holder->_hostingHwnd, SW_SHOWNA);
+                }
+                SetForegroundWindow(*holder->_hostingHwnd);
+                if (const auto focused = holder->_GetFocusedTab())
+                {
+                    holder->_FinishVerticalTearOutTitle();
+                    focused.Focus(FocusState::Programmatic);
+                }
+                TearOutLog::Log("page vertical drag done: tab in window %llu (tabs=%u)", static_cast<unsigned long long>(holderId), holder->_tabs.Size());
+            }
+        });
+    }
+    // A vertical tab was released outside our tabs pane. Over another Terminal
+    // window, move it there; elsewhere, tear it out into a new window (or, for
+    // the only tab, move this window).
+    void TerminalPage::_VerticalTabReleasedOutside(const winrt::com_ptr<Tab>& tab, POINT cursor, const char* via)
+    {
+        if (_tabs.Size() <= 1)
+        {
+            if (_hostingHwnd)
+            {
+                const auto scale = XamlRoot() ? static_cast<float>(XamlRoot().RasterizationScale()) : 1.0f;
+                SetWindowPos(*_hostingHwnd,
+                             nullptr,
+                             cursor.x - static_cast<int>(_stashed.dragOffset.X * scale),
+                             cursor.y - static_cast<int>(_stashed.dragOffset.Y * scale),
+                             0,
+                             0,
+                             SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                TearOutLog::Log("page vertical only-tab drag (%s): moved window %llu", via, static_cast<unsigned long long>(_WindowProperties.WindowId()));
+            }
+            return;
+        }
+
+        uint64_t targetWindow = 0;
+        for (const auto& weak : s_livePages)
+        {
+            const auto page = weak.get();
+            if (!page || page.get() == this || !page->_hostingHwnd || !IsWindowVisible(*page->_hostingHwnd) || IsIconic(*page->_hostingHwnd))
+            {
+                continue;
+            }
+            RECT bounds{};
+            if (GetWindowRect(*page->_hostingHwnd, &bounds) && PtInRect(&bounds, cursor))
+            {
+                targetWindow = page->_WindowProperties.WindowId();
+                break;
+            }
+        }
+
+        // Defer: we may be inside a drag or pointer callback for this very item.
+        DispatcherQueue().TryEnqueue([weakThis{ get_weak() }, tab, targetWindow, via]() {
+            const auto self = weakThis.get();
+            uint32_t idx{};
+            if (!self || !tab || !self->_tabs.IndexOf(*tab, idx))
+            {
+                TearOutLog::Log("page vertical tear-out (%s) skipped: tab no longer in window", via);
+                return;
+            }
+            self->_stashed.draggedTab = tab;
+            if (targetWindow)
+            {
+                const auto target = _FindPageByWindowId(targetWindow);
+                const auto index = target ? target->_tabs.Size() : 0u;
+                TearOutLog::Log("page vertical drop (%s): moving tab %u of window %llu to window %llu", via, idx, static_cast<unsigned long long>(self->_WindowProperties.WindowId()), static_cast<unsigned long long>(targetWindow));
+                self->_sendDraggedTabToWindow(winrt::to_hstring(targetWindow), index, std::nullopt);
+            }
+            else
+            {
+                TearOutLog::Log("page vertical tear-out (%s): moving tab %u of window %llu to a new window", via, idx, static_cast<unsigned long long>(self->_WindowProperties.WindowId()));
+                self->_onTabDroppedOutside(nullptr, nullptr);
+            }
+
+            // Once the list settles, re-select the remaining focused tab and
+            // restore the window title from it.
+            self->DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [weakSelf = self->get_weak()]() {
+                const auto page = weakSelf.get();
+                if (!page || page->_tabs.Size() == 0)
+                {
+                    return;
+                }
+                if (const auto focused = page->_GetFocusedTab())
+                {
+                    page->VerticalTabsList().SelectedItem(nullptr);
+                    page->_RefreshVerticalTabs();
+                    page->_UpdateTitle(*winrt::get_self<Tab>(focused));
+                }
+            });
+        });
+    }
+
+    static bool _isDragFromWindow(const DragEventArgs& e, const uint64_t windowId)
+    {
+        const auto& props{ e.DataView().Properties() };
+        return winrt::unbox_value_or<uint64_t>(props.TryLookup(L"windowId"), 0) == windowId &&
+               winrt::unbox_value_or<uint32_t>(props.TryLookup(L"pid"), 0u) == GetCurrentProcessId();
+    }
+
+    void TerminalPage::_VerticalTabsDragOver(const IInspectable& sender, const DragEventArgs& e)
+    {
+        // Our own tabs are reordered by the ListView itself.
+        if (_isDragFromWindow(e, _WindowProperties.WindowId()))
+        {
+            return;
+        }
+        _onTabStripDragOver(sender, e);
+    }
+
+    void TerminalPage::_VerticalTabsDrop(const IInspectable& /*sender*/, const DragEventArgs& e)
+    {
+        const auto& props{ e.DataView().Properties() };
+        if (_isDragFromWindow(e, _WindowProperties.WindowId()) ||
+            winrt::unbox_value_or<uint32_t>(props.TryLookup(L"pid"), 0u) != GetCurrentProcessId())
+        {
+            return;
+        }
+        const auto windowIdObj{ props.TryLookup(L"windowId") };
+        if (!windowIdObj)
+        {
+            return;
+        }
+        const auto src{ winrt::unbox_value<uint64_t>(windowIdObj) };
+
+        // Insert above the first item whose vertical midpoint is below the pointer.
+        auto index = -1;
+        const auto list = VerticalTabsList();
+        for (uint32_t i = 0; i < _verticalTabItems.Size(); i++)
+        {
+            if (const auto item{ list.ContainerFromIndex(i).try_as<ListViewItem>() })
+            {
+                if (e.GetPosition(item).Y < item.ActualHeight() / 2)
+                {
+                    index = gsl::narrow_cast<int>(i);
+                    break;
+                }
+            }
+        }
+
+        const auto request = winrt::make_self<RequestReceiveContentArgs>(src, _WindowProperties.WindowId(), index);
+        RequestReceiveContent.raise(*this, *request);
+    }
+
+    bool TerminalPage::s_tearOutLoopActive{ false };
+    uint64_t TerminalPage::s_tearOutCloseGuardUntil{ 0 };
+    uint64_t TerminalPage::s_tearOutCloseGuardWindow{ 0 };
+    std::vector<winrt::weak_ref<TerminalPage>> TerminalPage::s_livePages{};
+    uint64_t TerminalPage::s_tearOutAppWindowId{ 0 };
+    TerminalPage::TornOutTab TerminalPage::s_tornOut{};
+
+    winrt::com_ptr<TerminalPage> TerminalPage::_FindPageByWindowId(uint64_t windowId)
+    {
+        if (windowId == 0)
+        {
+            return nullptr;
+        }
+        for (const auto& weak : s_livePages)
+        {
+            if (const auto page = weak.get(); page && page->_WindowProperties.WindowId() == windowId)
+            {
+                return page;
+            }
+        }
+        return nullptr;
+    }
+
+    // Finds the page and tab for a TabViewItem that TabView reports in its
+    // tear-out events. After a tear-out that's the original item, which no
+    // longer belongs to any page: map it to the tab now holding the session.
+    std::pair<winrt::com_ptr<TerminalPage>, winrt::com_ptr<Tab>> TerminalPage::_ResolveDraggedTab(const winrt::MUX::Controls::TabViewItem& item)
+    {
+        if (!item)
+        {
+            return {};
+        }
+        if (const auto owner = _FindPageOwningTabViewItem(item))
+        {
+            return { owner, owner->_GetTabImpl(owner->_GetTabByTabViewItem(item)) };
+        }
+        if (const auto torn = s_tornOut.item.get(); torn && torn == item)
+        {
+            if (const auto page = _FindPageByWindowId(s_tornOut.currentWindowId))
+            {
+                return { page, page->_GetFocusedTabImpl() };
+            }
+        }
+        return {};
+    }
+
+    winrt::com_ptr<TerminalPage> TerminalPage::_FindPageOwningTabViewItem(const winrt::MUX::Controls::TabViewItem& item)
+    {
+        winrt::com_ptr<TerminalPage> found;
+        std::erase_if(s_livePages, [&](const auto& weak) {
+            const auto page = weak.get();
+            if (!page)
+            {
+                return true;
+            }
+            if (!found)
+            {
+                for (const auto& tab : page->_tabs)
+                {
+                    if (tab.TabViewItem() == item)
+                    {
+                        found = page;
+                        break;
+                    }
+                }
+            }
+            return false;
+        });
+        return found;
+    }
+
+    // Tracks the TabView-driven move-size loop of our window, so that a window
+    // emptied mid-drag (its last tab was dropped onto another window) is only
+    // closed once the loop has finished.
+    void TerminalPage::_hookTearOutMoveSize()
+    {
+        if (_nonClientPointerSource)
+        {
+            return;
+        }
+        try
+        {
+            const auto xamlRoot = _tabView.XamlRoot();
+            if (!xamlRoot)
+            {
+                return;
+            }
+            const auto appWindowId = xamlRoot.ContentIslandEnvironment().AppWindowId();
+            _nonClientPointerSource = winrt::Microsoft::UI::Input::InputNonClientPointerSource::GetForWindowId(appWindowId);
+            _enteringMoveSizeToken = _nonClientPointerSource.EnteringMoveSize([](auto&&, auto&&) {
+                s_tearOutLoopActive = true;
+            });
+            _exitedMoveSizeToken = _nonClientPointerSource.ExitedMoveSize([weakThis{ get_weak() }](auto&&, auto&&) {
+                s_tearOutLoopActive = false;
+                // Only a drag that actually tore a tab out arms the close guard,
+                // and only for the window holding it; plain moves/snaps don't.
+                if (s_tornOut.tornWindowId && s_tornOut.currentWindowId == s_tornOut.tornWindowId)
+                {
+                    s_tearOutCloseGuardWindow = s_tornOut.tornWindowId;
+                    s_tearOutCloseGuardUntil = GetTickCount64() + 1000;
+                }
+                TearOutLog::Log("page ExitedMoveSize tornWindow=%llu currentWindow=%llu mergedIntoVertical=%d", static_cast<unsigned long long>(s_tornOut.tornWindowId), static_cast<unsigned long long>(s_tornOut.currentWindowId), s_tornOut.mergedIntoVertical ? 1 : 0);
+                const auto page = weakThis.get();
+                if (!page)
+                {
+                    return;
+                }
+                if (page->_tearOutHoverTimer)
+                {
+                    page->_tearOutHoverTimer.Stop();
+                }
+                page->DispatcherQueue().TryEnqueue([weakThis]() {
+                    if (const auto self = weakThis.get())
+                    {
+                        self->_TryDropTornOutTabOnVerticalPane();
+                    }
+                    s_tornOut = {};
+                    _FlushTearOutClosePending();
+                });
+            });
+        }
+        CATCH_LOG();
+    }
+
+    void TerminalPage::_onTabTearOutWindowRequested(const winrt::MUX::Controls::TabView& /*sender*/,
+                                                    const winrt::MUX::Controls::TabViewTabTearOutWindowRequestedEventArgs& args)
+    {
+        // TabView asks for a window up front (on every tab press). We hand it a
+        // hidden, pre-initialized standby window; it is only adopted as a real
+        // Terminal window if the tab actually gets torn out.
+        const auto request = winrt::make<winrt::TerminalApp::implementation::TearOutWindowRequestArgs>(false, 0ull);
+        RequestTearOutWindow.raise(*this, request);
+        s_tearOutAppWindowId = request.AppWindowId();
+        TearOutLog::Log("page TabTearOutWindowRequested window=%llu tabs=%u -> appWindowId=%llu", static_cast<unsigned long long>(_WindowProperties.WindowId()), _tabs.Size(), static_cast<unsigned long long>(s_tearOutAppWindowId));
+        if (s_tearOutAppWindowId)
+        {
+            args.NewWindowId(winrt::Microsoft::UI::WindowId{ s_tearOutAppWindowId });
+        }
+    }
+
+    void TerminalPage::_onTabTearOutRequested(const winrt::MUX::Controls::TabView& /*sender*/,
+                                              const winrt::MUX::Controls::TabViewTabTearOutRequestedEventArgs& args)
+    {
+        const auto tabs = args.Tabs();
+        if (tabs.empty())
+        {
+            return;
+        }
+        const auto item = tabs[0].try_as<winrt::MUX::Controls::TabViewItem>();
+        const auto [owner, tabImpl] = _ResolveDraggedTab(item);
+        TearOutLog::Log("page TabTearOutRequested raisedOn=%llu NewWindowId=%llu storedAppWindowId=%llu owner=%llu ownerTabs=%u tornWindow=%llu currentWindow=%llu",
+                        static_cast<unsigned long long>(_WindowProperties.WindowId()),
+                        static_cast<unsigned long long>(args.NewWindowId().Value),
+                        static_cast<unsigned long long>(s_tearOutAppWindowId),
+                        owner ? static_cast<unsigned long long>(owner->_WindowProperties.WindowId()) : 0ull,
+                        owner ? owner->_tabs.Size() : 0u,
+                        static_cast<unsigned long long>(s_tornOut.tornWindowId),
+                        static_cast<unsigned long long>(s_tornOut.currentWindowId));
+        if (!owner || !tabImpl)
+        {
+            TearOutLog::Log("page TabTearOutRequested: dragged tab not found, ignoring");
+            return;
+        }
+
+        // The tab was torn out earlier in this same gesture, dropped onto a
+        // window, and is now being torn out again: TabView re-shows the window
+        // it originally tore out into, so send the session back there.
+        if (const auto tornWindow = _FindPageByWindowId(s_tornOut.tornWindowId);
+            tornWindow && tornWindow != owner && s_tornOut.item.get() == item)
+        {
+            tornWindow->_closePendingAfterTearOut = false;
+            owner->_stashed.draggedTab = tabImpl;
+            owner->_sendDraggedTabToWindow(winrt::to_hstring(s_tornOut.tornWindowId), 0, std::nullopt);
+            s_tornOut.currentWindowId = s_tornOut.tornWindowId;
+            _SetTornOutHideGuard(tornWindow.get(), true);
+            _EnsureTornOutWindowShown(s_tornOut.tornWindowId);
+            return;
+        }
+
+        // NOTE: args.NewWindowId() is never filled in by TabView; use the
+        // window we handed out in TabTearOutWindowRequested.
+        const auto request = winrt::make<winrt::TerminalApp::implementation::TearOutWindowRequestArgs>(true, s_tearOutAppWindowId);
+        owner->RequestTearOutWindow.raise(*owner, request);
+        const auto terminalWindowId = request.TerminalWindowId();
+        TearOutLog::Log("page TabTearOutRequested adopted appWindowId=%llu as terminal window %llu", static_cast<unsigned long long>(s_tearOutAppWindowId), static_cast<unsigned long long>(terminalWindowId));
+        if (terminalWindowId == 0)
+        {
+            return;
+        }
+
+        owner->_stashed.draggedTab = tabImpl;
+        owner->_sendDraggedTabToWindow(winrt::to_hstring(terminalWindowId), 0, std::nullopt);
+        s_tornOut = { winrt::make_weak(item), terminalWindowId, terminalWindowId };
+        if (const auto torn = _FindPageByWindowId(terminalWindowId))
+        {
+            _SetTornOutHideGuard(torn.get(), true);
+            TearOutLog::Log("page TabTearOutRequested moved: source %llu now has %u tabs, torn window %llu has %u tabs", static_cast<unsigned long long>(owner->_WindowProperties.WindowId()), owner->_tabs.Size(), static_cast<unsigned long long>(terminalWindowId), torn->_tabs.Size());
+        }
+        _EnsureTornOutWindowShown(terminalWindowId);
+
+        // TabView only merges into horizontal tab strips; watch for the torn
+        // window being dragged over a vertical tabs pane ourselves.
+        if (!_tearOutHoverTimer)
+        {
+            _tearOutHoverTimer = DispatcherQueue().CreateTimer();
+            _tearOutHoverTimer.Interval(std::chrono::milliseconds{ 30 });
+            _tearOutHoverTimer.Tick([weakThis{ get_weak() }](auto&&, auto&&) {
+                if (const auto self = weakThis.get())
+                {
+                    try
+                    {
+                        self->_TearOutHoverTick();
+                    }
+                    CATCH_LOG();
+                }
+            });
+        }
+        _tearOutHoverTimer.Start();
+    }
+
+    void TerminalPage::_TearOutHoverTick()
+    {
+        if (!s_tearOutLoopActive || !s_tornOut.item.get())
+        {
+            _tearOutHoverTimer.Stop();
+            return;
+        }
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        const auto torn = _FindPageByWindowId(s_tornOut.tornWindowId);
+        if (!torn || !torn->_hostingHwnd)
+        {
+            return;
+        }
+
+        winrt::com_ptr<TerminalPage> target;
+        for (const auto& weak : s_livePages)
+        {
+            const auto page = weak.get();
+            if (page && page != torn && page->_verticalTabsEnabled && !page->_tearOutStandby && page->_IsOverTabArea(cursor))
+            {
+                target = page;
+                break;
+            }
+        }
+
+        if (s_tornOut.mergedIntoVertical)
+        {
+            const auto holder = _FindPageByWindowId(s_tornOut.currentWindowId);
+            const auto dragged = holder ? holder->_GetFocusedTabImpl() : nullptr;
+            if (!holder || !dragged)
+            {
+                s_tornOut.mergedIntoVertical = false;
+                return;
+            }
+            uint32_t index{};
+            if (target == holder)
+            {
+                if (holder->_tabs.IndexOf(*dragged, index))
+                {
+                    holder->_ReorderTabTo(index, cursor);
+                }
+                return;
+            }
+            const auto destination = target ? target : torn;
+            const auto destinationIndex = target ? target->_TabInsertIndexAt(cursor).value_or(target->_tabs.Size()) : 0u;
+            holder->_stashed.draggedTab = dragged;
+            holder->_sendDraggedTabToWindow(winrt::to_hstring(destination->_WindowProperties.WindowId()), destinationIndex, std::nullopt);
+            s_tornOut.currentWindowId = destination->_WindowProperties.WindowId();
+            s_tornOut.mergedIntoVertical = target != nullptr;
+            if (!target)
+            {
+                _SetTornOutHideGuard(torn.get(), true);
+                ShowWindow(*torn->_hostingHwnd, SW_SHOWNA);
+            }
+            TearOutLog::Log("page tear-out hover: tab left vertical pane of window %llu -> window %llu", static_cast<unsigned long long>(holder->_WindowProperties.WindowId()), static_cast<unsigned long long>(s_tornOut.currentWindowId));
+            return;
+        }
+
+        if (target && s_tornOut.currentWindowId == s_tornOut.tornWindowId && torn->_tabs.Size() == 1)
+        {
+            const auto destinationIndex = target->_TabInsertIndexAt(cursor).value_or(target->_tabs.Size());
+            torn->_stashed.draggedTab = torn->_GetFocusedTabImpl();
+            if (!torn->_stashed.draggedTab)
+            {
+                return;
+            }
+            torn->_sendDraggedTabToWindow(winrt::to_hstring(target->_WindowProperties.WindowId()), destinationIndex, std::nullopt);
+            s_tornOut.currentWindowId = target->_WindowProperties.WindowId();
+            s_tornOut.mergedIntoVertical = true;
+            if (torn->_tabs.Size() == 0)
+            {
+                _SetTornOutHideGuard(torn.get(), false);
+                ShowWindow(*torn->_hostingHwnd, SW_HIDE);
+            }
+            TearOutLog::Log("page tear-out hover: merged torn tab into vertical pane of window %llu index %u", static_cast<unsigned long long>(s_tornOut.currentWindowId), destinationIndex);
+        }
+    }
+
+    // TabView shows the torn-out window right after TabTearOutRequested, but it
+    // also queued a Hide() when the drag started (to let the window paint once).
+    // If that Hide runs late, the window holding the moved session stays hidden
+    // and TabView would close it on release. Re-show it after that Hide; a
+    // window that really was merged away has no tabs and is left alone.
+    void TerminalPage::_EnsureTornOutWindowShown(uint64_t terminalWindowId)
+    {
+        const auto page = _FindPageByWindowId(terminalWindowId);
+        if (!page)
+        {
+            return;
+        }
+        page->DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [terminalWindowId]() {
+            const auto torn = _FindPageByWindowId(terminalWindowId);
+            if (!torn || !torn->_hostingHwnd || torn->_tabs.Size() == 0)
+            {
+                return;
+            }
+            const auto visible = IsWindowVisible(*torn->_hostingHwnd);
+            TearOutLog::Log("page EnsureTornOutWindowShown window=%llu tabs=%u visible=%d", static_cast<unsigned long long>(terminalWindowId), torn->_tabs.Size(), visible ? 1 : 0);
+            if (!visible)
+            {
+                ShowWindow(*torn->_hostingHwnd, SW_SHOWNA);
+            }
+        });
+    }
+
+    bool TerminalPage::_IsPointOverAnyTerminalWindow(POINT screenPoint, const TerminalPage* exclude)
+    {
+        for (const auto& weak : s_livePages)
+        {
+            const auto page = weak.get();
+            if (!page || page.get() == exclude || !page->_hostingHwnd || !IsWindowVisible(*page->_hostingHwnd) || IsIconic(*page->_hostingHwnd))
+            {
+                continue;
+            }
+            RECT bounds{};
+            if (GetWindowRect(*page->_hostingHwnd, &bounds) && PtInRect(&bounds, screenPoint))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool TerminalPage::_IsScreenPointOverElement(const FrameworkElement& element, POINT screenPoint)
+    {
+        try
+        {
+            const auto root = element ? element.XamlRoot() : nullptr;
+            if (!root || !_hostingHwnd || element.Visibility() != Visibility::Visible)
+            {
+                return false;
+            }
+            POINT client = screenPoint;
+            ScreenToClient(*_hostingHwnd, &client);
+            const auto scale = static_cast<float>(root.RasterizationScale());
+            const winrt::Windows::Foundation::Point pt{ client.x / scale, client.y / scale };
+            const auto bounds = element.TransformToVisual(nullptr).TransformBounds({ 0, 0, static_cast<float>(element.ActualWidth()), static_cast<float>(element.ActualHeight()) });
+            return pt.X >= bounds.X && pt.X < bounds.X + bounds.Width &&
+                   pt.Y >= bounds.Y && pt.Y < bounds.Y + bounds.Height;
+        }
+        catch (...)
+        {
+            return false;
+        }
+    }
+
+    void TerminalPage::_onExternalTornOutTabsDropping(const winrt::MUX::Controls::TabView& /*sender*/,
+                                                      const winrt::MUX::Controls::TabViewExternalTornOutTabsDroppingEventArgs& args)
+    {
+        const auto tabs = args.Tabs();
+        if (!tabs.empty())
+        {
+            const auto [owner, tabImpl] = _ResolveDraggedTab(tabs[0].try_as<winrt::MUX::Controls::TabViewItem>());
+            // Never "drop" a tab onto the window it's already in: TabView would
+            // hide that window and close it, session and all, on release. Nor
+            // onto the torn-out window itself (it travels with the pointer).
+            args.AllowDrop(owner && tabImpl && owner.get() != this && _WindowProperties.WindowId() != s_tornOut.tornWindowId);
+            TearOutLog::Log("page ExternalTornOutTabsDropping target=%llu owner=%llu allow=%d", static_cast<unsigned long long>(_WindowProperties.WindowId()), owner ? static_cast<unsigned long long>(owner->_WindowProperties.WindowId()) : 0ull, args.AllowDrop() ? 1 : 0);
+        }
+    }
+
+    void TerminalPage::_onExternalTornOutTabsDropped(const winrt::MUX::Controls::TabView& /*sender*/,
+                                                     const winrt::MUX::Controls::TabViewExternalTornOutTabsDroppedEventArgs& args)
+    {
+        const auto tabs = args.Tabs();
+        if (tabs.empty())
+        {
+            return;
+        }
+        const auto item = tabs[0].try_as<winrt::MUX::Controls::TabViewItem>();
+        const auto [source, tabImpl] = _ResolveDraggedTab(item);
+        if (!source || !tabImpl || source.get() == this)
+        {
+            return;
+        }
+
+        const auto dropIndex = std::max(0, args.DropIndex());
+        TearOutLog::Log("page ExternalTornOutTabsDropped target=%llu source=%llu index=%d", static_cast<unsigned long long>(_WindowProperties.WindowId()), static_cast<unsigned long long>(source->_WindowProperties.WindowId()), dropIndex);
+        source->_stashed.draggedTab = tabImpl;
+        source->_sendDraggedTabToWindow(winrt::to_hstring(_WindowProperties.WindowId()), gsl::narrow_cast<uint32_t>(dropIndex), std::nullopt);
+        if (s_tornOut.item.get() == item)
+        {
+            s_tornOut.currentWindowId = _WindowProperties.WindowId();
+            s_tornOut.mergedIntoVertical = false;
+        }
+    }
+
+    // A torn-out tab released over another window's vertical tabs pane: TabView
+    // only knows about horizontal tab strips, so merge it into that pane here.
+    bool TerminalPage::_TryDropTornOutTabOnVerticalPane()
+    {
+        if (!s_tornOut.item.get() || s_tornOut.currentWindowId != s_tornOut.tornWindowId)
+        {
+            return false;
+        }
+        const auto holder = _FindPageByWindowId(s_tornOut.tornWindowId);
+        if (!holder || holder->_tabs.Size() != 1)
+        {
+            return false;
+        }
+
+        POINT cursor{};
+        if (!GetCursorPos(&cursor))
+        {
+            return false;
+        }
+
+        for (const auto& weak : s_livePages)
+        {
+            const auto target = weak.get();
+            if (!target || target == holder || !target->_verticalTabsEnabled || !target->_hostingHwnd ||
+                !IsWindowVisible(*target->_hostingHwnd) || IsIconic(*target->_hostingHwnd))
+            {
+                continue;
+            }
+            try
+            {
+                const auto pane = target->VerticalTabsPane();
+                const auto root = pane.XamlRoot();
+                if (!root)
+                {
+                    continue;
+                }
+                POINT client = cursor;
+                ScreenToClient(*target->_hostingHwnd, &client);
+                const auto scale = static_cast<float>(root.RasterizationScale());
+                const winrt::Windows::Foundation::Point pt{ client.x / scale, client.y / scale };
+                const auto bounds = pane.TransformToVisual(nullptr).TransformBounds({ 0, 0, static_cast<float>(pane.ActualWidth()), static_cast<float>(pane.ActualHeight()) });
+                if (pt.X < bounds.X || pt.X >= bounds.X + bounds.Width ||
+                    pt.Y < bounds.Y || pt.Y >= bounds.Y + bounds.Height)
+                {
+                    continue;
+                }
+
+                auto index = static_cast<uint32_t>(-1);
+                const auto list = target->VerticalTabsList();
+                for (uint32_t i = 0; i < target->_verticalTabItems.Size(); i++)
+                {
+                    if (const auto container = list.ContainerFromIndex(i).try_as<ListViewItem>())
+                    {
+                        const auto r = container.TransformToVisual(nullptr).TransformBounds({ 0, 0, static_cast<float>(container.ActualWidth()), static_cast<float>(container.ActualHeight()) });
+                        if (pt.Y < r.Y + r.Height / 2)
+                        {
+                            index = i;
+                            break;
+                        }
+                    }
+                }
+
+                holder->_stashed.draggedTab = holder->_GetFocusedTabImpl();
+                if (!holder->_stashed.draggedTab)
+                {
+                    return false;
+                }
+                holder->_sendDraggedTabToWindow(winrt::to_hstring(target->_WindowProperties.WindowId()), index, std::nullopt);
+                return true;
+            }
+            CATCH_LOG();
+        }
+        return false;
+    }
+
+    // TabView reorders its own TabItems while dragging with CanTearOutTabs; it
+    // does not raise TabDragStarting/Completed, so mirror the order into _tabs.
+    void TerminalPage::_SyncTabsToTabViewOrder()
+    {
+        const auto items = _tabView.TabItems();
+        const auto count = items.Size();
+        if (count != _tabs.Size())
+        {
+            return;
+        }
+
+        std::vector<winrt::TerminalApp::Tab> ordered;
+        ordered.reserve(count);
+        auto changed = false;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const auto tab = _GetTabByTabViewItem(items.GetAt(i));
+            if (!tab)
+            {
+                return;
+            }
+            changed |= (tab != _tabs.GetAt(i));
+            ordered.emplace_back(tab);
+        }
+
+        if (changed)
+        {
+            _tabs.ReplaceAll(ordered);
+            _UpdateTabIndices();
+        }
     }
 
     /// <summary>

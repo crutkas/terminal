@@ -14,6 +14,7 @@
 #include "../../types/inc/utils.hpp"
 #include "../../inc/til/string.h"
 #include <til/io.h>
+#include <TearOutLog.h>
 
 #include "TabRowControl.h"
 #include "DebugTapConnection.h"
@@ -25,8 +26,8 @@
 
 using namespace winrt;
 using namespace winrt::Windows::Foundation::Collections;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::System;
 using namespace winrt::Windows::ApplicationModel::DataTransfer;
@@ -44,8 +45,8 @@ using namespace ::Microsoft::Console;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
+    namespace WUX = Microsoft::UI::Xaml;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
 }
 
 namespace winrt::TerminalApp::implementation
@@ -74,7 +75,7 @@ namespace winrt::TerminalApp::implementation
             {
                 return S_FALSE;
             }
-            const auto settings{ Settings::TerminalSettings::CreateWithNewTerminalArgs(_settings, newTerminalArgs) };
+            const auto settings{ Settings::TerminalSettings::CreateWithNewTerminalArgs(_settings, _currentWindowSettings(), newTerminalArgs) };
 
             // Try to handle auto-elevation
             if (_maybeElevate(newTerminalArgs, settings, profile))
@@ -102,11 +103,17 @@ namespace winrt::TerminalApp::implementation
     {
         newTabImpl->Initialize();
 
+        // Push the current settings into the tab on when it's initialized.
+        // _RefreshUIForSettingsReload will also do this when settings are hot
+        // reloaded, but we need this here to make sure we pass our current
+        // window settings to the tab too.
+        newTabImpl->UpdateSettings(_settings, _currentWindowSettings());
+
         // If insert position is not passed, calculate it
         if (insertPosition == -1)
         {
             insertPosition = _tabs.Size();
-            if (_settings.GlobalSettings().NewTabPosition() == NewTabPosition::AfterCurrentTab)
+            if (_currentWindowSettings().NewTabPosition() == NewTabPosition::AfterCurrentTab)
             {
                 auto currentTabIndex = _GetFocusedTabIndex();
                 if (currentTabIndex.has_value())
@@ -233,7 +240,7 @@ namespace winrt::TerminalApp::implementation
         if (const auto content{ tab.GetActiveContent() })
         {
             const auto& icon{ content.Icon() };
-            const auto theme = _settings.GlobalSettings().CurrentTheme();
+            const auto theme = _settings.GlobalSettings().CurrentTheme(_currentWindowSettings());
             const auto iconStyle = (theme && theme.Tab()) ? theme.Tab().IconStyle() : IconStyle::Default;
 
             tab.UpdateIcon(icon, iconStyle);
@@ -244,7 +251,7 @@ namespace winrt::TerminalApp::implementation
     // - Handle changes to the tab width set by the user
     void TerminalPage::_UpdateTabWidthMode()
     {
-        _tabView.TabWidthMode(_settings.GlobalSettings().TabWidthMode());
+        _tabView.TabWidthMode(_currentWindowSettings().TabWidthMode());
     }
 
     // Method Description:
@@ -257,9 +264,9 @@ namespace winrt::TerminalApp::implementation
         // - there is more than one tab, or the user has chosen to always show tabs
         const auto isVisible = !_isInFocusMode &&
                                (!_isFullscreen || _showTabsFullscreen) &&
-                               (_settings.GlobalSettings().ShowTabsInTitlebar() ||
+                               (_currentWindowSettings().ShowTabsInTitlebar() ||
                                 (_tabs.Size() > 1) ||
-                                _settings.GlobalSettings().AlwaysShowTabs());
+                                _currentWindowSettings().AlwaysShowTabs());
 
         if (_tabView)
         {
@@ -298,11 +305,8 @@ namespace winrt::TerminalApp::implementation
             // In the future, it may be preferable to just duplicate the
             // current control's live settings (which will include changes
             // made through VT).
-            uint32_t insertPosition = _tabs.Size();
-            if (_settings.GlobalSettings().NewTabPosition() == NewTabPosition::AfterCurrentTab)
-            {
-                insertPosition = tab.TabViewIndex() + 1;
-            }
+            // Duplicate tabs intentionally ignore NewTabPosition() and always open next to the source tab.
+            const auto insertPosition = tab.TabViewIndex() + 1;
             _CreateNewTabFromPane(_MakePane(nullptr, tab, nullptr), insertPosition);
 
             const auto runtimeTabText{ tab.GetTabText() };
@@ -350,7 +354,7 @@ namespace winrt::TerminalApp::implementation
 
                     // GH#20188: yield before the dialog so that the Enter from the Command Palette doesn't leak into the terminal.
                     // Low priority, so the Command Palette's close paints first.
-                    co_await wil::resume_foreground(Dispatcher(), CoreDispatcherPriority::Low);
+                    co_await wil::resume_foreground(DispatcherQueue(), winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low);
                     path = co_await SaveFilePicker(*_hostingHwnd, [filename = std::move(filename)](auto&& dialog) {
                         THROW_IF_FAILED(dialog->SetClientGuid(clientGuidExportFile));
                         try
@@ -533,11 +537,30 @@ namespace winrt::TerminalApp::implementation
         // To close the window here, we need to close the hosting window.
         if (_tabs.Size() == 0)
         {
-            // If we are supposed to save state, make sure we clear it out
-            // if the user manually closed all tabs.
-            // Do this only if we are the last window; the monarch will notice
-            // we are missing and remove us that way otherwise.
-            CloseWindowRequested.raise(*this, nullptr);
+            // An emptied torn-out window may be hidden again (merged away).
+            _SetTornOutHideGuard(this, false);
+            TearOutLog::Log("page RemoveTab emptied window=%llu loopActive=%d standby=%d createdAsStandby=%d -> %s",
+                            static_cast<unsigned long long>(_WindowProperties.WindowId()),
+                            s_tearOutLoopActive ? 1 : 0,
+                            _tearOutStandby ? 1 : 0,
+                            _createdAsTearOutStandby ? 1 : 0,
+                            s_tearOutLoopActive ? "close pending" : (_tearOutStandby ? "kept (standby)" : "CloseWindowRequested"));
+            // While the TabView tear-out move-size loop is running, closing a
+            // window would destroy it under the loop. TabView posts WM_CLOSE to
+            // an emptied, hidden torn-out window once the loop exits; we also
+            // flush pending closes from our own ExitedMoveSize hook.
+            if (s_tearOutLoopActive)
+            {
+                _closePendingAfterTearOut = true;
+            }
+            else if (!_tearOutStandby)
+            {
+                // If we are supposed to save state, make sure we clear it out
+                // if the user manually closed all tabs.
+                // Do this only if we are the last window; the monarch will notice
+                // we are missing and remove us that way otherwise.
+                CloseWindowRequested.raise(*this, nullptr);
+            }
         }
         else if (focusedTabIndex.has_value() && focusedTabIndex.value() == gsl::narrow_cast<uint32_t>(tabIndex))
         {
@@ -549,6 +572,13 @@ namespace winrt::TerminalApp::implementation
             const auto newSelectedTab = _mruTabs.GetAt(0);
             _UpdatedSelectedTab(newSelectedTab);
             _tabView.SelectedItem(newSelectedTab.TabViewItem());
+        }
+
+        // TabView's tear-out reads the item at SelectedIndex right after we
+        // remove the torn tab; never leave it at -1 while tabs remain.
+        if (_tabs.Size() > 0 && _tabView.SelectedIndex() < 0)
+        {
+            _tabView.SelectedIndex(0);
         }
 
         // GH#5559 - If we were in the middle of a drag/drop, end it by clearing
@@ -563,10 +593,10 @@ namespace winrt::TerminalApp::implementation
 
     // Method Description:
     // - Sets focus to the tab to the right or left the currently selected tab.
-    void TerminalPage::_SelectNextTab(const bool bMoveRight, const Windows::Foundation::IReference<Microsoft::Terminal::Settings::Model::TabSwitcherMode>& customTabSwitcherMode)
+    void TerminalPage::_SelectNextTab(const bool bMoveRight, const winrt::Windows::Foundation::IReference<Microsoft::Terminal::Settings::Model::TabSwitcherMode>& customTabSwitcherMode)
     {
         const auto index{ _GetFocusedTabIndex().value_or(0) };
-        const auto tabSwitchMode = customTabSwitcherMode ? customTabSwitcherMode.Value() : _settings.GlobalSettings().TabSwitcherMode();
+        const auto tabSwitchMode = customTabSwitcherMode ? customTabSwitcherMode.Value() : _currentWindowSettings().TabSwitcherMode();
         if (tabSwitchMode == TabSwitcherMode::Disabled)
         {
             auto tabCount = _tabs.Size();
@@ -728,9 +758,9 @@ namespace winrt::TerminalApp::implementation
         //          sometimes set focus to an incorrect tab after removing some tabs
         auto weakThis{ get_weak() };
 
-        if (!_tabView.Dispatcher().HasThreadAccess())
+        if (!_tabView.DispatcherQueue().HasThreadAccess())
         {
-            co_await winrt::resume_foreground(_tabView.Dispatcher());
+            co_await wil::resume_foreground(_tabView.DispatcherQueue());
         }
 
         if (auto page{ weakThis.get() })
@@ -837,7 +867,7 @@ namespace winrt::TerminalApp::implementation
                 const auto weak = get_weak();
 
                 // Check if we should warn before closing a single pane
-                // (only triggers on Always — Automatic doesn't warn for single pane)
+                // (only triggers on Always. Automatic doesn't warn for single pane)
                 const auto setting = _settings.GlobalSettings().ConfirmOnClose();
                 if (setting == ConfirmOnClose::Always)
                 {
@@ -991,19 +1021,25 @@ namespace winrt::TerminalApp::implementation
     // Arguments:
     // - sender: the control that originated this event
     // - eventArgs: the event's constituent arguments
-    void TerminalPage::_OnTabItemsChanged(const IInspectable& /*sender*/, const Windows::Foundation::Collections::IVectorChangedEventArgs& eventArgs)
+    void TerminalPage::_OnTabItemsChanged(const IInspectable& /*sender*/, const winrt::Windows::Foundation::Collections::IVectorChangedEventArgs& eventArgs)
     {
         if (_rearranging)
         {
-            if (eventArgs.CollectionChange() == Windows::Foundation::Collections::CollectionChange::ItemRemoved)
+            if (eventArgs.CollectionChange() == winrt::Windows::Foundation::Collections::CollectionChange::ItemRemoved)
             {
                 _rearrangeFrom = eventArgs.Index();
             }
 
-            if (eventArgs.CollectionChange() == Windows::Foundation::Collections::CollectionChange::ItemInserted)
+            if (eventArgs.CollectionChange() == winrt::Windows::Foundation::Collections::CollectionChange::ItemInserted)
             {
                 _rearrangeTo = eventArgs.Index();
             }
+        }
+        else if (eventArgs.CollectionChange() == winrt::Windows::Foundation::Collections::CollectionChange::ItemInserted)
+        {
+            // The tear-out reorder (TabView::DragTabWithinTabView) moves items
+            // directly without TabDragStarting/Completed. Keep _tabs in step.
+            _SyncTabsToTabViewOrder();
         }
 
         if (const auto p = CommandPaletteElement())
@@ -1013,7 +1049,7 @@ namespace winrt::TerminalApp::implementation
         _UpdateTabView();
     }
 
-    void TerminalPage::_OnTabPointerPressed(const IInspectable& sender, const Windows::UI::Xaml::Input::PointerRoutedEventArgs& e)
+    void TerminalPage::_OnTabPointerPressed(const IInspectable& sender, const Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e)
     {
         if (!_tabItemMiddleClickHookEnabled || !e.GetCurrentPoint(nullptr).Properties().IsMiddleButtonPressed())
         {
@@ -1063,7 +1099,7 @@ namespace winrt::TerminalApp::implementation
         // `TabViewItem` that still contains a `Tab` which has actually already been removed.
         // First we must yield once, to flush out whatever TabView is currently doing.
         const auto weak = get_weak();
-        co_await wil::resume_foreground(Dispatcher());
+        co_await wil::resume_foreground(DispatcherQueue());
         const auto strong = weak.get();
         if (!strong)
         {
@@ -1115,6 +1151,7 @@ namespace winrt::TerminalApp::implementation
             }
 
             tab.TabViewItem().StartBringIntoView();
+            _RefreshVerticalTabs();
 
             // Raise an event that our title changed
             TitleChanged.raise(*this, nullptr);
@@ -1135,7 +1172,7 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalPage::_UpdateBackground(const winrt::Microsoft::Terminal::Settings::Model::Profile& profile)
     {
-        if (profile && _settings.GlobalSettings().UseBackgroundImageForWindow())
+        if (profile && _currentWindowSettings().UseBackgroundImageForWindow())
         {
             _SetBackgroundImage(profile.DefaultAppearance());
         }
@@ -1152,11 +1189,15 @@ namespace winrt::TerminalApp::implementation
         if (!_rearranging && !_removing)
         {
             auto tabView = sender.as<MUX::Controls::TabView>();
-            auto selectedIndex = tabView.SelectedIndex();
-            if (selectedIndex >= 0 && selectedIndex < gsl::narrow_cast<int32_t>(_tabs.Size()))
+            // Look the tab up by its TabViewItem rather than by index: the
+            // TabView reorders its items itself during a tear-out drag, and
+            // _tabs is only re-synced afterwards.
+            if (const auto item = tabView.SelectedItem().try_as<MUX::Controls::TabViewItem>())
             {
-                const auto tab{ _tabs.GetAt(selectedIndex) };
-                _UpdatedSelectedTab(tab);
+                if (const auto tab{ _GetTabByTabViewItem(item) })
+                {
+                    _UpdatedSelectedTab(tab);
+                }
             }
         }
     }
@@ -1176,6 +1217,7 @@ namespace winrt::TerminalApp::implementation
             auto tabImpl{ winrt::get_self<Tab>(tab) };
             tabImpl->UpdateTabViewIndex(i, size);
         }
+        _RefreshVerticalTabs();
     }
 
     // Method Description:
@@ -1390,7 +1432,7 @@ namespace winrt::TerminalApp::implementation
             {
                 // The toast Activated callback runs on a background thread.
                 // Marshal to the UI thread for tab focus and window summon.
-                page->Dispatcher().RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::Normal, [weakPage{ page->get_weak() }, weakTab, weakContent]() {
+                page->DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Normal, [weakPage{ page->get_weak() }, weakTab, weakContent]() {
                     if (const auto p{ weakPage.get() })
                     {
                         if (const auto t{ weakTab.get() })

@@ -19,7 +19,7 @@ namespace TerminalApp
         BottomUp
     };
 
-    [default_interface] runtimeclass SuggestionsControl : Windows.UI.Xaml.Controls.UserControl, Windows.UI.Xaml.Data.INotifyPropertyChanged, Microsoft.Terminal.UI.IDirectKeyListener
+    [default_interface] runtimeclass SuggestionsControl : Microsoft.UI.Xaml.Controls.UserControl, Microsoft.UI.Xaml.Data.INotifyPropertyChanged, Microsoft.Terminal.UI.IDirectKeyListener
     {
         SuggestionsControl();
 
@@ -28,7 +28,7 @@ namespace TerminalApp
         String ControlName { get; };
         String ParentCommandName { get; };
 
-        Windows.UI.Xaml.FrameworkElement SelectedItem { get; };
+        Microsoft.UI.Xaml.FrameworkElement SelectedItem { get; };
 
         Windows.Foundation.Collections.IObservableVector<FilteredCommand> FilteredActions { get; };
 

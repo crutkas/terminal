@@ -72,7 +72,7 @@ HRESULT RunOnUIThread(const TFunction& function)
 {
     auto m = winrt::Windows::ApplicationModel::Core::CoreApplication::MainView();
     auto cw = m.CoreWindow();
-    auto d = cw.Dispatcher();
+    auto d = cw.DispatcherQueue();
 
     // Create an event so we can wait for the callback to complete
     details::Event completedEvent;
@@ -83,7 +83,7 @@ HRESULT RunOnUIThread(const TFunction& function)
 
     auto invokeResult = E_FAIL;
 
-    auto asyncAction = d.RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::Normal,
+    auto asyncAction = d.RunAsync(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Normal,
                                   [&invokeResult, &function]() {
                                       invokeResult = WEX::SafeInvoke([&]() -> bool { function(); return true; });
                                   });

@@ -248,6 +248,13 @@ void TilWinRtHelpersTests::TestTypedEvent()
 
 void TilWinRtHelpersTests::TestPropertyChanged()
 {
+#ifndef WINRT_Microsoft_UI_Xaml_Data_H
+    // til::property_changed_event is keyed on the WinUI 3 projection header,
+    // which this test project does not reference (only the system Windows.UI.Xaml
+    // one, from pch.h). TerminalApp and TerminalControl compile it everywhere.
+    Log::Comment(L"til::property_changed_event needs the Microsoft.UI.Xaml.Data projection; not available here.");
+    return;
+#else
     auto handler = [&](const auto& /*sender*/, const auto& args) -> void {
         VERIFY_ARE_EQUAL(L"BackgroundBrush", args.PropertyName());
     };
@@ -263,4 +270,5 @@ void TilWinRtHelpersTests::TestPropertyChanged()
 
     // winrt::Windows::Foundation::IInspectable mySender{};
     // PropertyChanged.raise(mySender, winrt::Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"BackgroundBrush" });
+#endif
 }

@@ -11,7 +11,7 @@
 namespace winrt::TerminalApp::implementation
 {
     struct ActionPaletteItem :
-        public winrt::implements<ActionPaletteItem, IPaletteItem, winrt::Windows::UI::Xaml::Data::INotifyPropertyChanged>,
+        public winrt::implements<ActionPaletteItem, IPaletteItem, winrt::Microsoft::UI::Xaml::Data::INotifyPropertyChanged>,
         BasePaletteItem<ActionPaletteItem, winrt::TerminalApp::PaletteItemType::Action>
     {
         ActionPaletteItem(const Microsoft::Terminal::Settings::Model::Command& command, const winrt::hstring keyChordText) :
@@ -67,14 +67,14 @@ namespace winrt::TerminalApp::implementation
         WINRT_PROPERTY(Microsoft::Terminal::Settings::Model::Command, Command, nullptr);
 
     private:
-        Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _commandChangedRevoker;
+        Microsoft::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _commandChangedRevoker;
         winrt::hstring _name;
         winrt::hstring _subtitle;
         winrt::hstring _keyChordText;
     };
 
     struct CommandLinePaletteItem :
-        public winrt::implements<CommandLinePaletteItem, IPaletteItem, winrt::Windows::UI::Xaml::Data::INotifyPropertyChanged>,
+        public winrt::implements<CommandLinePaletteItem, IPaletteItem, winrt::Microsoft::UI::Xaml::Data::INotifyPropertyChanged>,
         BasePaletteItem<CommandLinePaletteItem, winrt::TerminalApp::PaletteItemType::CommandLine>
     {
         CommandLinePaletteItem(const winrt::hstring& commandLine) :
@@ -153,7 +153,7 @@ namespace winrt::TerminalApp::implementation
 
     private:
         winrt::weak_ref<winrt::TerminalApp::Tab> _tab;
-        Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _tabChangedRevoker;
-        Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _tabStatusChangedRevoker;
+        Microsoft::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _tabChangedRevoker;
+        Microsoft::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _tabStatusChangedRevoker;
     };
 }

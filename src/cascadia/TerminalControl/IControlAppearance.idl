@@ -7,9 +7,9 @@ namespace Microsoft.Terminal.Control
     {
         String BackgroundImage { get; };
         Single BackgroundImageOpacity { get; };
-        Windows.UI.Xaml.Media.Stretch BackgroundImageStretchMode { get; };
-        Windows.UI.Xaml.HorizontalAlignment BackgroundImageHorizontalAlignment { get; };
-        Windows.UI.Xaml.VerticalAlignment BackgroundImageVerticalAlignment { get; };
+        Microsoft.UI.Xaml.Media.Stretch BackgroundImageStretchMode { get; };
+        Microsoft.UI.Xaml.HorizontalAlignment BackgroundImageHorizontalAlignment { get; };
+        Microsoft.UI.Xaml.VerticalAlignment BackgroundImageVerticalAlignment { get; };
         // IntenseIsBold and IntenseIsBright are in Core Appearance
         Single Opacity { get; };
         Boolean UseAcrylic { get; };

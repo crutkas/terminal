@@ -510,6 +510,7 @@ namespace Microsoft::Console::VirtualTerminal::DispatchTypes
         MemoryChecksum = DECPrivateStatus(63),
         DataIntegrity = DECPrivateStatus(75),
         MultipleSessionStatus = DECPrivateStatus(85),
+        ColorSchemeReport = DECPrivateStatus(996),
     };
 
     using ANSIStandardMode = FlaggedEnumValue<0x00000000>;
@@ -529,6 +530,7 @@ namespace Microsoft::Console::VirtualTerminal::DispatchTypes
         ATT610_StartCursorBlink = DECPrivateMode(12),
         DECTCEM_TextCursorEnableMode = DECPrivateMode(25),
         XTERM_EnableDECCOLMSupport = DECPrivateMode(40),
+        ATT_AlternateScreenBuffer = DECPrivateMode(47),
         DECPCCM_PageCursorCouplingMode = DECPrivateMode(64),
         DECNKM_NumericKeypadMode = DECPrivateMode(66),
         DECBKM_BackarrowKeyMode = DECPrivateMode(67),
@@ -542,10 +544,16 @@ namespace Microsoft::Console::VirtualTerminal::DispatchTypes
         UTF8_EXTENDED_MODE = DECPrivateMode(1005),
         SGR_EXTENDED_MODE = DECPrivateMode(1006),
         ALTERNATE_SCROLL = DECPrivateMode(1007),
+        URXVT_EXTENDED_MODE = DECPrivateMode(1015),
+        SGR_PIXEL_EXTENDED_MODE = DECPrivateMode(1016),
+        XTERM_AlternateScreenBuffer = DECPrivateMode(1047),
+        XTERM_SaveCursor = DECPrivateMode(1048),
         ASB_AlternateScreenBuffer = DECPrivateMode(1049),
         XTERM_BracketedPasteMode = DECPrivateMode(2004),
         SO_SynchronizedOutput = DECPrivateMode(2026),
         GCM_GraphemeClusterMode = DECPrivateMode(2027),
+        CSU_ColorSchemeUpdates = DECPrivateMode(2031),
+        IBR_InBandResize = DECPrivateMode(2048),
         W32IM_Win32InputMode = DECPrivateMode(9001),
     };
 
@@ -590,7 +598,9 @@ namespace Microsoft::Console::VirtualTerminal::DispatchTypes
         ResizeWindowInCharacters = 8,
         ReportTextSizeInPixels = 14,
         ReportCharacterCellSize = 16,
-        ReportTextSizeInCharacters = 18
+        ReportTextSizeInCharacters = 18,
+        PushTitle = 22,
+        PopTitle = 23
     };
 
     enum class CursorStyle : VTInt

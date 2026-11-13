@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "Terminal.hpp"
 #include "../../terminal/adapter/adaptDispatch.hpp"
+#include "../../terminal/adapter/SixelParser.hpp"
 #include "../../terminal/parser/OutputStateMachineEngine.hpp"
 #include "../../inc/unicode.hpp"
 #include "../../types/inc/utils.hpp"
@@ -42,12 +43,15 @@ Terminal::Terminal(TestDummyMarker) :
 
 void Terminal::Create(til::size viewportSize, til::CoordType scrollbackLines, Renderer& renderer)
 {
+    viewportSize.width = std::max(viewportSize.width, MINIMUM_VISIBLE_CELLS);
+    viewportSize.height = std::max(viewportSize.height, MINIMUM_VISIBLE_CELLS);
     _mutableViewport = Viewport::FromDimensions({ 0, 0 }, viewportSize);
     _scrollbackLines = scrollbackLines;
     const til::size bufferSize{ viewportSize.width,
                                 Utils::ClampToShortMax(viewportSize.height + scrollbackLines, 1) };
     const TextAttribute attr{};
     const UINT cursorSize = 12;
+    _renderer = &renderer;
     _mainBuffer = std::make_unique<TextBuffer>(bufferSize, attr, cursorSize, true, &renderer);
 
     auto dispatch = std::make_unique<AdaptDispatch>(*this, &renderer, _renderSettings, _terminalInput);
@@ -75,8 +79,8 @@ void Terminal::HardResetWithoutErase()
 void Terminal::CreateFromSettings(ICoreSettings settings,
                                   Renderer& renderer)
 {
-    const til::size viewportSize{ Utils::ClampToShortMax(settings.InitialCols(), 1),
-                                  Utils::ClampToShortMax(settings.InitialRows(), 1) };
+    const til::size viewportSize{ Utils::ClampToShortMax(settings.InitialCols(), MINIMUM_VISIBLE_CELLS),
+                                  Utils::ClampToShortMax(settings.InitialRows(), MINIMUM_VISIBLE_CELLS) };
 
     // TODO:MSFT:20642297 - Support infinite scrollback here, if HistorySize is -1
     Create(viewportSize, Utils::ClampToShortMax(settings.HistorySize(), 0), renderer);
@@ -225,6 +229,13 @@ void Terminal::UpdateColorScheme(const ICoreScheme& scheme)
 {
     auto& renderSettings = GetRenderSettings();
 
+    static constexpr auto isDark = [](const RenderSettings& rs) noexcept {
+        const auto reversed = rs.GetRenderMode(RenderSettings::Mode::ScreenReversed);
+        const auto bg = rs.GetColorAlias(reversed ? ColorAlias::DefaultForeground : ColorAlias::DefaultBackground);
+        return 0.2126f * GetRValue(bg) + 0.7152f * GetGValue(bg) + 0.0722f * GetBValue(bg) < 128.0f;
+    };
+    const auto wasDark = isDark(renderSettings);
+
     const til::color newBackgroundColor{ scheme.DefaultBackground() };
     renderSettings.SetColorAlias(ColorAlias::DefaultBackground, TextColor::DEFAULT_BACKGROUND, newBackgroundColor);
     const til::color newForegroundColor{ scheme.DefaultForeground() };
@@ -244,10 +255,31 @@ void Terminal::UpdateColorScheme(const ICoreScheme& scheme)
         renderSettings.SetColorTableEntry(i, til::color{ til::at(colors, i) });
     }
 
+    // ?2031: notify the application when the scheme switches between dark and light.
+    const auto nowDark = isDark(renderSettings);
+    if (nowDark != wasDark && _getTerminalInput().GetInputMode(TerminalInput::Mode::ColorSchemeUpdates))
+    {
+        ReturnResponse(nowDark ? L"\x1b[?997;1n" : L"\x1b[?997;2n");
+    }
+
     // Tell the control that the scrollbar has somehow changed. Used as a
     // workaround to force the control to redraw any scrollbar marks whose color
     // may have changed.
     _NotifyScrollEvent();
+}
+
+// Method Description:
+// - ?2048: if in-band resize notifications are enabled, report the new text
+//   area size in characters and (virtual) pixels after a resize. The pixel
+//   size uses the same virtual cell size as the CSI 14/16 t reports.
+void Terminal::NotifyInBandResize()
+{
+    if (_getTerminalInput().GetInputMode(TerminalInput::Mode::InBandResize))
+    {
+        const auto size = _GetMutableViewport().Dimensions();
+        const auto pixels = size * SixelParser::CellSizeForLevel();
+        ReturnResponse(fmt::format(FMT_COMPILE(L"\x1b[48;{};{};{};{}t"), size.height, size.width, pixels.height, pixels.width));
+    }
 }
 
 void Terminal::SetHighContrastMode(bool hc) noexcept
@@ -261,6 +293,15 @@ void Terminal::SetCursorStyle(const DispatchTypes::CursorStyle cursorStyle)
     engine.Dispatch().SetCursorStyle(cursorStyle);
 }
 
+void Terminal::_notifyFontChanged()
+{
+    if (_stateMachine)
+    {
+        auto& engine = reinterpret_cast<OutputStateMachineEngine&>(_stateMachine->Engine());
+        static_cast<AdaptDispatch&>(engine.Dispatch()).NotifyFontChanged();
+    }
+}
+
 void Terminal::SetOptionalFeatures(winrt::Microsoft::Terminal::Core::ICoreSettings settings)
 {
     auto& engine = reinterpret_cast<OutputStateMachineEngine&>(_stateMachine->Engine());
@@ -268,6 +309,7 @@ void Terminal::SetOptionalFeatures(winrt::Microsoft::Terminal::Core::ICoreSettin
     features.set(ITermDispatch::OptionalFeature::ChecksumReport, settings.AllowVtChecksumReport());
     features.set(ITermDispatch::OptionalFeature::ClipboardWrite, settings.AllowVtClipboardWrite());
     features.set(ITermDispatch::OptionalFeature::DesktopNotification, settings.AllowOscNotifications());
+    features.set(ITermDispatch::OptionalFeature::KittyLocalMedia, settings.AllowKittyLocalMedia());
     engine.Dispatch().SetOptionalFeatures(features);
 }
 
@@ -289,14 +331,27 @@ std::wstring_view Terminal::GetWorkingDirectory() noexcept
 // - S_OK if we successfully resized the terminal, S_FALSE if there was
 //      nothing to do (the viewportSize is the same as our current size), or an
 //      appropriate HRESULT for failing to resize.
-[[nodiscard]] HRESULT Terminal::UserResize(const til::size viewportSize) noexcept
+[[nodiscard]] HRESULT Terminal::UserResize(const til::size requestedSize) noexcept
 try
 {
+    const til::size viewportSize{
+        std::max(requestedSize.width, MINIMUM_VISIBLE_CELLS),
+        std::max(requestedSize.height, MINIMUM_VISIBLE_CELLS)
+    };
+
     const auto oldDimensions = _GetMutableViewport().Dimensions();
     if (viewportSize == oldDimensions)
     {
         return S_FALSE;
     }
+    const auto synchronizeImagePlacements = [&]() {
+        if (!_stateMachine)
+        {
+            return true;
+        }
+        auto& engine = reinterpret_cast<OutputStateMachineEngine&>(_stateMachine->Engine());
+        return static_cast<AdaptDispatch&>(engine.Dispatch()).SynchronizeImagePlacements();
+    };
 
     if (_inAltBuffer())
     {
@@ -304,19 +359,33 @@ try
         // Deferring the reflow of the main buffer has the benefit that it avoids destroying the state
         // of the text buffer any more than necessary. For ConPTY in particular a reflow is destructive,
         // because it "forgets" text that wraps beyond the top of its viewport when shrinking it.
-        _deferredResize = viewportSize;
+        const auto previousDeferredResize = _deferredResize;
+        const auto previousAltBufferSize = _altBufferSize;
+        const auto previousMutableViewport = _mutableViewport;
+        auto altSnapshot = _altBuffer->CreateResizeSnapshot();
 
         // GH#3494: We don't need to reflow the alt buffer. Apps that use the alt buffer will
         // redraw themselves. This prevents graphical artifacts and is consistent with VTE.
         _altBuffer->ResizeTraditional(viewportSize);
 
         _altBufferSize = viewportSize;
+        if (!synchronizeImagePlacements())
+        {
+            _altBuffer->RestoreResizeSnapshot(*altSnapshot);
+            _deferredResize = previousDeferredResize;
+            _altBufferSize = previousAltBufferSize;
+            _mutableViewport = previousMutableViewport;
+            LOG_HR(E_FAIL);
+            return E_FAIL;
+        }
+        _deferredResize = viewportSize;
         _altBuffer->TriggerRedrawAll();
         return S_OK;
     }
 
     const auto newBufferHeight = std::clamp(viewportSize.height + _scrollbackLines, 1, SHRT_MAX);
     const til::size bufferSize{ viewportSize.width, newBufferHeight };
+    const auto previousMutableViewport = _mutableViewport;
 
     // If the original buffer had _no_ scroll offset, then we should be at the
     // bottom in the new buffer as well. Track that case now.
@@ -455,6 +524,13 @@ try
     _mutableViewport = Viewport::FromDimensions({ 0, proposedTop }, viewportSize);
 
     _mainBuffer.swap(newTextBuffer);
+    if (!synchronizeImagePlacements())
+    {
+        // Reflow is speculative until the relative image registry follows it.
+        _mainBuffer.swap(newTextBuffer);
+        _mutableViewport = previousMutableViewport;
+        return E_FAIL;
+    }
 
     // GH#3494: Maintain scrollbar position during resize
     // Make sure that we don't scroll past the mutableViewport at the bottom of the buffer
@@ -869,13 +945,13 @@ WORD Terminal::_VirtualKeyFromScanCode(const WORD scanCode) noexcept
 // Method Description:
 // - Returns any virtual key code that produces the given character.
 // Arguments:
-// - scanCode: The keyboard's scan code.
+// - ch: The character to find a virtual key code for.
 // Return Value:
 // - The virtual key code. 0 if no mapping can be found.
 WORD Terminal::_VirtualKeyFromCharacter(const wchar_t ch) noexcept
 {
-    const auto vkey = LOWORD(VkKeyScanW(ch));
-    return vkey == -1 ? 0 : vkey;
+    const auto vkey = VkKeyScanW(ch);
+    return vkey == -1 ? 0 : LOBYTE(vkey);
 }
 
 // Method Description:

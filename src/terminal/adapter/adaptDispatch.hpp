@@ -30,6 +30,8 @@ class AdapterTest;
 
 namespace Microsoft::Console::VirtualTerminal
 {
+    class KittyParser;
+
     class AdaptDispatch : public ITermDispatch
     {
         using Renderer = Microsoft::Console::Render::Renderer;
@@ -37,6 +39,9 @@ namespace Microsoft::Console::VirtualTerminal
 
     public:
         AdaptDispatch(ITerminalApi& api, Renderer* renderer, RenderSettings& renderSettings, TerminalInput& terminalInput) noexcept;
+        ~AdaptDispatch() override;
+
+        void NotifyFontChanged();
 
         void UnknownSequence() noexcept override;
         void Print(const wchar_t wchPrintable) override;
@@ -79,6 +84,7 @@ namespace Microsoft::Console::VirtualTerminal
         void DeviceAttributes() override; // DA1
         void SecondaryDeviceAttributes() override; // DA2
         void TertiaryDeviceAttributes() override; // DA3
+        void RequestTerminalNameVersion() override; // XTVERSION
         void Vt52DeviceAttributes() override; // VT52 Identify
         void RequestTerminalParameters(const DispatchTypes::ReportingPermission permission) override; // DECREQTPARM
         void ScrollUp(const VTInt distance) override; // SU
@@ -100,8 +106,8 @@ namespace Microsoft::Console::VirtualTerminal
         void SetAnsiMode(const bool ansiMode) override; // DECANM
         void SetKittyKeyboardProtocol(const VTParameter flags, const VTParameter mode) noexcept override; // KKP
         void QueryKittyKeyboardProtocol() override; // KKP
-        void PushKittyKeyboardProtocol(const VTParameter flags) override; // KKP
-        void PopKittyKeyboardProtocol(const VTParameter count) override; // KKP
+        void PushKittyKeyboardProtocol(const VTParameter flags) noexcept override; // KKP
+        void PopKittyKeyboardProtocol(const VTParameter count) noexcept override; // KKP
         void SetTopBottomScrollingMargins(const VTInt topMargin,
                                           const VTInt bottomMargin) override; // DECSTBM
         void SetLeftRightScrollingMargins(const VTInt leftMargin,
@@ -169,6 +175,10 @@ namespace Microsoft::Console::VirtualTerminal
                                        const DispatchTypes::SixelBackground backgroundSelect,
                                        const VTParameter backgroundColor) override; // SIXEL
 
+        StringHandler KittyGraphics() override; // Kitty graphics protocol (APC G)
+        bool SynchronizeImagePlacements() const;
+        void NotifyMainBufferRestored() noexcept;
+
         StringHandler DownloadDRCS(const VTInt fontNumber,
                                    const VTParameter startChar,
                                    const DispatchTypes::DrcsEraseControl eraseControl,
@@ -199,6 +209,8 @@ namespace Microsoft::Console::VirtualTerminal
         void SetOptionalFeatures(const til::enumset<OptionalFeature> features) noexcept override;
 
     private:
+        class ImageMutationGuard;
+
         enum class Mode
         {
             InsertReplace,
@@ -209,7 +221,8 @@ namespace Microsoft::Console::VirtualTerminal
             SixelDisplay,
             EraseColor,
             RectangularChangeExtent,
-            PageCursorCoupling
+            PageCursorCoupling,
+            SaveCursor1048
         };
         enum class ScrollDirection
         {
@@ -244,13 +257,29 @@ namespace Microsoft::Console::VirtualTerminal
             std::optional<TextColor> background;
             std::optional<TextColor> underlineColor;
         };
+        struct ImageMutationNotification
+        {
+            enum class Kind : uint8_t
+            {
+                ViewportPosition,
+                BufferRotation,
+                NewText,
+            };
+
+            Kind kind = Kind::ViewportPosition;
+            til::point viewportPosition;
+            int rotation = 0;
+            TextBuffer* textBuffer = nullptr;
+            std::wstring text;
+        };
 
         void _WriteToBuffer(const std::wstring_view string);
         std::pair<int, int> _GetVerticalMargins(const Page& page, const bool absolute) noexcept;
         std::pair<int, int> _GetHorizontalMargins(const til::CoordType bufferWidth) noexcept;
         void _CursorMovePosition(const Offset rowOffset, const Offset colOffset, const bool clampInMargins);
-        void _FillRect(const Page& page, const til::rect& fillRect, const std::wstring_view& fillChar, const TextAttribute& fillAttrs) const;
+        void _FillRect(const Page& page, const til::rect& fillRect, const std::wstring_view& fillChar, const TextAttribute& fillAttrs);
         void _SelectiveEraseRect(const Page& page, const til::rect& eraseRect);
+        static std::vector<til::rect> _UnprotectedSpans(const Page& page, const til::rect& eraseRect);
         void _ChangeRectAttributes(const Page& page, const til::rect& changeRect, const ChangeOps& changeOps);
         void _ChangeRectOrStreamAttributes(const til::rect& changeArea, const ChangeOps& changeOps);
         til::rect _CalculateRectArea(const Page& page, const VTInt top, const VTInt left, const VTInt bottom, const VTInt right);
@@ -272,6 +301,11 @@ namespace Microsoft::Console::VirtualTerminal
                                              const bool homeCursor = false);
 
         bool _DoLineFeed(const Page& page, const bool withReturn, const bool wrapForced);
+        void _SetViewportPosition(const til::point position);
+        void _NotifyBufferRotation(int delta);
+        void _TriggerNewTextNotification(TextBuffer& buffer, std::wstring_view text);
+        void _FlushImageMutationNotifications() noexcept;
+        void _DiscardImageMutationNotifications() noexcept;
 
         void _DeviceStatusReport(const wchar_t* parameters) const;
         void _CursorPositionReport(const bool extendedReport);
@@ -279,7 +313,9 @@ namespace Microsoft::Console::VirtualTerminal
         void _MacroChecksumReport(const VTParameter id) const;
 
         void _SetColumnMode(const bool enable);
-        void _SetAlternateScreenBufferMode(const bool enable);
+        void _SetAlternateScreenBufferMode(const bool enable, const bool saveCursor = true);
+        void _ReportInBandResize();
+        bool _IsDarkColorScheme() const noexcept;
         void _ModeParamsHelper(const DispatchTypes::ModeParams param, const bool enable);
 
         void _ClearSingleTabStop();
@@ -304,6 +340,7 @@ namespace Microsoft::Console::VirtualTerminal
 
         void _ReturnCsiResponse(const std::wstring_view response) const;
         void _ReturnDcsResponse(const std::wstring_view response) const;
+        void _ReturnApcResponse(const std::wstring_view response) const;
         void _ReturnOscResponse(const std::wstring_view response) const;
 
         std::vector<uint8_t> _tabStopColumns;
@@ -316,7 +353,16 @@ namespace Microsoft::Console::VirtualTerminal
         TerminalOutput _termOutput;
         PageManager _pages;
         friend class SixelParser;
+        uint64_t _nextSixelLayerId = 1;
         std::shared_ptr<SixelParser> _sixelParser;
+        friend class KittyParser;
+        std::unique_ptr<KittyParser> _kittyParser;
+        size_t _imageMutationDepth = 0;
+        bool _imageMutationNotificationsActive = false;
+        std::vector<ImageMutationNotification> _pendingImageMutationNotifications;
+        std::optional<til::point> _speculativeViewportOrigin;
+        std::optional<size_t> _testThrowAfterRowMutationCountdown;
+        std::function<void(std::wstring_view)> _testOnNewTextNotification;
         std::unique_ptr<FontBuffer> _fontBuffer;
         std::shared_ptr<MacroBuffer> _macroBuffer;
         std::optional<unsigned int> _initialCodePage;
@@ -335,6 +381,10 @@ namespace Microsoft::Console::VirtualTerminal
         til::enumset<Mode> _modes{ Mode::PageCursorCoupling };
 
         SgrStack _sgrStack;
+
+        static constexpr size_t TitleStackMaxSize = 10;
+        std::wstring _windowTitle;
+        std::vector<std::wstring> _titleStack;
 
         void _SetUnderlineStyleHelper(const VTParameter option, TextAttribute& attr) noexcept;
         size_t _SetRgbColorsHelper(const VTParameters options,

@@ -57,6 +57,11 @@ HRESULT RenderEngineBase::PrepareRenderInfo(RenderFrameInfo /*info*/) noexcept
     return S_FALSE;
 }
 
+HRESULT RenderEngineBase::PrepareImageFrame(ImageFrameInfo /*info*/) noexcept
+{
+    return S_FALSE;
+}
+
 HRESULT RenderEngineBase::ResetLineTransform() noexcept
 {
     return S_FALSE;
@@ -69,9 +74,15 @@ HRESULT RenderEngineBase::PrepareLineTransform(const LineRendition /*lineRenditi
     return S_FALSE;
 }
 
-HRESULT RenderEngineBase::PaintImageSlice(const ImageSlice& /*imageSlice*/,
-                                          const til::CoordType /*targetRow*/,
-                                          const til::CoordType /*viewportLeft*/) noexcept
+HRESULT RenderEngineBase::BeginRowImages(const til::CoordType /*targetRow*/,
+                                         const til::CoordType /*viewportLeft*/,
+                                         const std::span<const uint8_t> /*defaultBackgroundMask*/,
+                                         const std::span<const COLORREF> /*cellBackgrounds*/) noexcept
+{
+    return S_FALSE;
+}
+
+HRESULT RenderEngineBase::EndRowImages() noexcept
 {
     return S_FALSE;
 }
@@ -88,10 +99,12 @@ HRESULT RenderEngineBase::PaintImageSlice(const ImageSlice& /*imageSlice*/,
 
 // Method Description:
 // - Blocks until the engine is able to render without blocking.
-void RenderEngineBase::WaitUntilCanRender() noexcept
+bool RenderEngineBase::WaitUntilCanRender(HANDLE shutdownEvent) noexcept
 {
     // Throttle the render loop a bit by default (~60 FPS), improving throughput.
-    Sleep(8);
+    const auto res = WaitForSingleObject(shutdownEvent, 8);
+    FAIL_FAST_LAST_ERROR_IF(res == WAIT_FAILED);
+    return res == WAIT_TIMEOUT;
 }
 
 void RenderEngineBase::UpdateHyperlinkHoveredId(const uint16_t /*hoveredId*/) noexcept

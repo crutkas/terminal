@@ -3,7 +3,7 @@
 
 namespace TerminalApp
 {
-    [default_interface] runtimeclass AboutDialog : Windows.UI.Xaml.Controls.ContentDialog, Windows.UI.Xaml.Data.INotifyPropertyChanged
+    [default_interface] runtimeclass AboutDialog : Microsoft.UI.Xaml.Controls.ContentDialog, Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         AboutDialog();
 

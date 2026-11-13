@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <future>
 #include "AppLogic.h"
 #include "AppLogic.g.cpp"
 #include "SettingsLoadEventArgs.h"
@@ -13,8 +14,8 @@
 
 using namespace winrt::Windows::ApplicationModel;
 using namespace winrt::Windows::ApplicationModel::DataTransfer;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::System;
 using namespace winrt::Microsoft::Terminal;
@@ -25,7 +26,7 @@ using namespace ::TerminalApp;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -90,7 +91,7 @@ namespace winrt::TerminalApp::implementation
     AppLogic* AppLogic::Current() noexcept
     try
     {
-        if (auto currentXamlApp{ winrt::Windows::UI::Xaml::Application::Current().try_as<winrt::TerminalApp::App>() })
+        if (auto currentXamlApp{ winrt::Microsoft::UI::Xaml::Application::Current().try_as<winrt::TerminalApp::App>() })
         {
             if (auto appLogicPointer{ winrt::get_self<AppLogic>(currentXamlApp.Logic()) })
             {
@@ -194,7 +195,7 @@ namespace winrt::TerminalApp::implementation
             g_hTerminalAppProvider,
             "AppCreated",
             TraceLoggingDescription("Event emitted when the application is started"),
-            TraceLoggingBool(_settings.GlobalSettings().ShowTabsInTitlebar(), "TabsInTitlebar"),
+            TraceLoggingBool(_settings.WindowSettingsDefaults().ShowTabsInTitlebar(), "TabsInTitlebar"),
             TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
             TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
     }
@@ -203,13 +204,38 @@ namespace winrt::TerminalApp::implementation
     // - Attempt to load the settings. If we fail for any reason, returns an error.
     // Return Value:
     // - S_OK if we successfully parsed the settings; otherwise, an appropriate HRESULT.
+    // The initial settings load (file I/O, JSON parsing, dynamic profile
+    // generators) doesn't depend on XAML, so it runs on a background thread
+    // while the UI thread initializes XAML. Consumed by the first _TryLoadSettings.
+    static std::future<CascadiaSettings> s_settingsPrefetch;
+
+    void AppLogic::StartSettingsPrefetch()
+    {
+        if (!s_settingsPrefetch.valid())
+        {
+            s_settingsPrefetch = std::async(std::launch::async, []() {
+                // Windows.Storage APIs used during the load require the MTA.
+                const auto hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                const auto uninit = wil::scope_exit([hr]() {
+                    if (SUCCEEDED(hr))
+                    {
+                        CoUninitialize();
+                    }
+                });
+                auto settings = CascadiaSettings::LoadAll();
+                WT_STARTUP_MARK("settingsPrefetched");
+                return settings;
+            });
+        }
+    }
+
     [[nodiscard]] HRESULT AppLogic::_TryLoadSettings() noexcept
     {
         auto hr = E_FAIL;
 
         try
         {
-            auto newSettings = CascadiaSettings::LoadAll();
+            auto newSettings = !_loadedInitialSettings && s_settingsPrefetch.valid() ? s_settingsPrefetch.get() : CascadiaSettings::LoadAll();
 
             if (newSettings.GetLoadingError())
             {
@@ -228,27 +254,6 @@ namespace winrt::TerminalApp::implementation
                 _warnings.push_back(newSettings.Warnings().GetAt(i));
             }
 
-            _hasSettingsStartupActions = false;
-            const auto startupActions = newSettings.GlobalSettings().StartupActions();
-            if (!startupActions.empty())
-            {
-                _settingsAppArgs.FullResetState();
-
-                ExecuteCommandlineArgs args{ newSettings.GlobalSettings().StartupActions() };
-                auto result = _settingsAppArgs.ParseArgs(args);
-                if (result == 0)
-                {
-                    _hasSettingsStartupActions = true;
-
-                    // Validation also injects new-tab command if implicit new-tab was provided.
-                    _settingsAppArgs.ValidateStartupCommands();
-                }
-                else
-                {
-                    _warnings.push_back(SettingsLoadWarnings::FailedToParseStartupActions);
-                }
-            }
-
             _settings = std::move(newSettings);
 
             hr = _warnings.empty() ? S_OK : S_FALSE;
@@ -265,11 +270,6 @@ namespace winrt::TerminalApp::implementation
             LOG_HR(hr);
         }
         return hr;
-    }
-
-    bool AppLogic::HasSettingsStartupActions() const noexcept
-    {
-        return _hasSettingsStartupActions;
     }
 
     // Call this function after loading your _settings.
@@ -489,18 +489,41 @@ namespace winrt::TerminalApp::implementation
         return _settings;
     }
 
-    Windows::Foundation::Collections::IMapView<Microsoft::Terminal::Control::KeyChord, Microsoft::Terminal::Settings::Model::Command> AppLogic::GlobalHotkeys()
+    winrt::Windows::Foundation::Collections::IMapView<Microsoft::Terminal::Control::KeyChord, Microsoft::Terminal::Settings::Model::Command> AppLogic::GlobalHotkeys()
     {
         return _settings.GlobalSettings().ActionMap().GlobalHotkeys();
     }
 
-    TerminalApp::TerminalWindow AppLogic::CreateNewWindow()
+    TerminalApp::TerminalWindow AppLogic::CreateNewWindow(const winrt::hstring& windowName)
     {
         auto warnings{ winrt::multi_threaded_vector<SettingsLoadWarnings>() };
         for (auto&& warn : _warnings)
         {
             warnings.Append(warn);
         }
+
+        // Look up the StartupActions for _this_ window's settings (which
+        // may differ from the defaults if the user has per-window-name
+        // overrides). Parse them here, per-window, rather than once globally,
+        // so that each window can have its own startupActions.
+        ::TerminalApp::AppCommandlineArgs settingsAppArgs;
+        auto hasSettingsStartupActions = false;
+        const auto startupActions = _settings.WindowSettings(windowName).StartupActions();
+        if (!startupActions.empty())
+        {
+            ExecuteCommandlineArgs cmdlineArgs{ startupActions };
+            if (settingsAppArgs.ParseArgs(cmdlineArgs) == 0)
+            {
+                hasSettingsStartupActions = true;
+                // Validation also injects new-tab command if implicit new-tab was provided.
+                settingsAppArgs.ValidateStartupCommands();
+            }
+            else
+            {
+                warnings.Append(SettingsLoadWarnings::FailedToParseStartupActions);
+            }
+        }
+
         auto ev = winrt::make_self<SettingsLoadEventArgs>(false,
                                                           _settingsLoadedResult,
                                                           _settingsLoadExceptionText,
@@ -509,9 +532,9 @@ namespace winrt::TerminalApp::implementation
 
         auto window = winrt::make_self<implementation::TerminalWindow>(*ev, _contentManager);
 
-        if (_hasSettingsStartupActions)
+        if (hasSettingsStartupActions)
         {
-            window->SetSettingsStartupArgs(_settingsAppArgs.GetStartupActions());
+            window->SetSettingsStartupArgs(settingsAppArgs.GetStartupActions());
         }
         return *window;
     }

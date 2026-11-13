@@ -365,7 +365,11 @@ TerminalInput::OutputType TerminalInput::HandleMouse(const til::point position, 
             {
                 return _GenerateUtf8Sequence(position, realButton, isHover, modifierKeyState, delta);
             }
-            else if (_inputMode.test(Mode::SgrMouseEncoding))
+            else if (_inputMode.test(Mode::UrxvtMouseEncoding))
+            {
+                return _GenerateUrxvtSequence(position, realButton, isHover, modifierKeyState, delta);
+            }
+            else if (_inputMode.any(Mode::SgrMouseEncoding, Mode::SgrPixelMouseEncoding))
             {
                 // For SGR encoding, if no physical buttons were pressed,
                 // then we want to handle hovers with WM_MOUSEMOVE.
@@ -473,7 +477,27 @@ TerminalInput::OutputType TerminalInput::_GenerateSGRSequence(const til::point p
     // Format for SGR events is:
     // "\x1b[<%d;%d;%d;%c", xButton, x+1, y+1, isRelease? 'm' : 'M'
     const auto xbutton = _windowsButtonToSGREncoding(button, isHover, modifierKeyState, delta);
+    if (_inputMode.test(Mode::SgrPixelMouseEncoding))
+    {
+        // SGR-Pixels (?1016) reports coordinates in the same virtual pixel space
+        // that we report for the cell size (CSI 16 t) and text area (CSI 14 t),
+        // so that applications can map the coordinates back to cells. We report
+        // the center of the cell.
+        static constexpr til::size virtualCellSize{ 10, 20 };
+        const auto px = position.x * virtualCellSize.width + virtualCellSize.width / 2;
+        const auto py = position.y * virtualCellSize.height + virtualCellSize.height / 2;
+        return fmt::format(FMT_COMPILE(L"{}<{};{};{}{}"), _csi, xbutton, px + 1, py + 1, isRelease ? L'm' : L'M');
+    }
     return fmt::format(FMT_COMPILE(L"{}<{};{};{}{}"), _csi, xbutton, position.x + 1, position.y + 1, isRelease ? L'm' : L'M');
+}
+
+// Routine Description:
+// - Generates a sequence encoding the mouse event according to the urxvt (?1015) scheme:
+//     CSI Cb ; Cx ; Cy M - where Cb is the X10 button code plus 32, in decimal.
+TerminalInput::OutputType TerminalInput::_GenerateUrxvtSequence(const til::point position, const unsigned int button, const bool isHover, const short modifierKeyState, const short delta)
+{
+    const auto encodedButton = static_cast<int>(_windowsButtonToXEncoding(button, isHover, modifierKeyState, delta));
+    return fmt::format(FMT_COMPILE(L"{}{};{};{}M"), _csi, encodedButton, position.x + 1, position.y + 1);
 }
 
 // Routine Description:

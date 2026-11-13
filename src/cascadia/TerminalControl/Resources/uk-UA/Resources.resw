@@ -145,19 +145,19 @@
     <value>Вставити текст</value>
     <comment>The displayed caption for dragging text onto a terminal.</comment>
   </data>
-  <data name="SearchBox_CaseSensitivity.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_CaseSensitivity.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Чутливість до регістру</value>
     <comment>The name of the case sensitivity button on the search box control for accessibility.</comment>
   </data>
-  <data name="SearchBox_SearchForwards.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_SearchForwards.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Пошук вперед</value>
     <comment>The name of the search forward button for accessibility.</comment>
   </data>
-  <data name="SearchBox_SearchBackwards.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_SearchBackwards.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Пошук назад</value>
     <comment>The name of the search backward button for accessibility.</comment>
   </data>
-  <data name="SearchBox_TextBox.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_TextBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Знайти</value>
     <comment>The name of the text box on the search box control for accessibility. This should match "SearchBox_TextBox.PlaceholderText"</comment>
   </data>
@@ -165,7 +165,7 @@
     <value>термінал</value>
     <comment>The type of control that the terminal adheres to. Used to identify how a user can interact with this kind of control.</comment>
   </data>
-  <data name="SearchBox_Close.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_Close.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Закрити вікно пошуку</value>
     <comment>The explanation of the search box close button used by Narrator and other screen readers.</comment>
   </data>
@@ -312,7 +312,7 @@
   <data name="QuickFixButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Швидке виправлення</value>
   </data>
-  <data name="QuickFixButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="QuickFixButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Швидке виправлення</value>
   </data>
   <data name="SessionRestoreMessage" xml:space="preserve">
@@ -323,7 +323,7 @@
     <value>Регулярний вираз</value>
     <comment>The tooltip text for the button on the search box control governing the use of "regular expressions" ("regex").</comment>
   </data>
-  <data name="SearchBox_RegularExpression.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="SearchBox_RegularExpression.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Пошук за регулярним виразом</value>
     <comment>The accessibility description text for the button on the search box control governing the use of "regular expressions" ("regex").</comment>
   </data>
@@ -335,7 +335,7 @@
     <value>Доступно швидке виправлення</value>
     <comment>"Quick fix" is referencing the same feature as "QuickFixButton.ToolTipService.ToolTip".</comment>
   </data>
-  <data name="QuickFixMenu.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="QuickFixMenu.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Швидке виправлення</value>
   </data>
   <data name="PreviewTextAnnouncement" xml:space="preserve">

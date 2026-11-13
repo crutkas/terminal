@@ -27,27 +27,109 @@
 
     <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="Auto" />
     </Grid.ColumnDefinitions>
 
+    <!--  The app icon anchors the window, like other Windows 11 apps.  -->
+    <Image x:Name="AppIcon"
+           Grid.Column="0"
+           Width="16"
+           Height="16"
+           Margin="14,0,6,0"
+           VerticalAlignment="Center"
+           AutomationProperties.AccessibilityView="Raw"
+           IsHitTestVisible="False">
+        <Image.Source>
+            <BitmapImage DecodePixelHeight="32"
+                         DecodePixelWidth="32"
+                         UriSource="ms-appx:///Images/Square44x44Logo.png" />
+        </Image.Source>
+    </Image>
+
     <ContentPresenter x:Name="ContentRoot"
-                      Grid.Column="0" />
+                      Grid.Column="1" />
 
     <Border x:Name="DragBar"
-            Grid.Column="1"
+            Grid.Column="2"
             MinWidth="45.0"
             DoubleTapped="DragBar_DoubleTapped" />
 
-    <local:MinMaxCloseControl x:Name="MinMaxCloseControl"
-                              Grid.Column="2"
-                              HorizontalAlignment="Right" />
+    <!--
+        The command palette's entry point. The drag bar's input sink window has a
+        hole cut out over this button (see NonClientIslandWindow), so it gets
+        XAML input like any other control.
+    -->
+    <Button x:Name="CommandSearchButton"
+            Grid.Column="3"
+            Width="248"
+            Height="30"
+            Margin="0,2,6,0"
+            Padding="10,0,5,0"
+            HorizontalContentAlignment="Stretch"
+            VerticalAlignment="Center"
+            AutomationProperties.AcceleratorKey="Control+Shift+P"
+            AutomationProperties.Name="Search commands"
+            ToolTipService.ToolTip="Command palette (Ctrl+Shift+P)">
+        <Button.Resources>
+            <ResourceDictionary>
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Default">
+                        <StaticResource x:Key="ButtonBackground"
+                                        ResourceKey="ControlFillColorSecondaryBrush" />
+                        <StaticResource x:Key="ButtonBackgroundPointerOver"
+                                        ResourceKey="ControlFillColorDefaultBrush" />
+                        <StaticResource x:Key="ButtonBorderBrush"
+                                        ResourceKey="ControlStrokeColorDefaultBrush" />
+                        <StaticResource x:Key="ButtonBorderBrushPointerOver"
+                                        ResourceKey="ControlStrokeColorDefaultBrush" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Light">
+                        <StaticResource x:Key="ButtonBackground"
+                                        ResourceKey="ControlFillColorSecondaryBrush" />
+                        <StaticResource x:Key="ButtonBackgroundPointerOver"
+                                        ResourceKey="ControlFillColorDefaultBrush" />
+                        <StaticResource x:Key="ButtonBorderBrush"
+                                        ResourceKey="ControlStrokeColorDefaultBrush" />
+                        <StaticResource x:Key="ButtonBorderBrushPointerOver"
+                                        ResourceKey="ControlStrokeColorDefaultBrush" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast" />
+                </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+        </Button.Resources>
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                      FontSize="13"
+                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                      Glyph="&#xE721;" />
+            <TextBlock Grid.Column="1"
+                       VerticalAlignment="Center"
+                       FontSize="12"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                       Text="Search commands" />
+            <Border Grid.Column="2"
+                    Padding="5,1,5,2"
+                    VerticalAlignment="Center"
+                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="3">
+                <TextBlock FontSize="10.5"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                           Text="Ctrl+Shift+P" />
+            </Border>
+        </Grid>
+    </Button>
 
-    <!--  This border needs to be added manually until GH#10320 is fixed  -->
-    <Border Grid.Column="1"
-            Grid.ColumnSpan="2"
-            Height="1"
-            VerticalAlignment="Bottom"
-            Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+    <local:MinMaxCloseControl x:Name="MinMaxCloseControl"
+                              Grid.Column="4"
+                              HorizontalAlignment="Right" />
 </Grid>
 

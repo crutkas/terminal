@@ -31,18 +31,21 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         Editor::ColorTableEntry ColorEntryAt(uint32_t index);
         bool IsDefaultScheme();
+        bool IsInUse();
+        bool IsDark();
+        winrt::Microsoft::UI::Xaml::Media::Brush BrushAt(uint32_t index);
         void RefreshIsDefault();
         bool IsEditable() const;
 
-        void DeleteConfirmation_Click(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Windows::UI::Xaml::RoutedEventArgs& e);
-        void SetAsDefault_Click(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Windows::UI::Xaml::RoutedEventArgs& e);
-        void Duplicate_Click(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Windows::UI::Xaml::RoutedEventArgs& e);
+        void DeleteConfirmation_Click(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void SetAsDefault_Click(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void Duplicate_Click(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
 
         // DON'T YOU DARE ADD A `WINRT_CALLBACK(PropertyChanged` TO A CLASS DERIVED FROM ViewModelHelper. Do this instead:
         using ViewModelHelper<ColorSchemeViewModel>::PropertyChanged;
 
-        WINRT_PROPERTY(Windows::Foundation::Collections::IVector<Editor::ColorTableEntry>, NonBrightColorTable, nullptr);
-        WINRT_PROPERTY(Windows::Foundation::Collections::IVector<Editor::ColorTableEntry>, BrightColorTable, nullptr);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IVector<Editor::ColorTableEntry>, NonBrightColorTable, nullptr);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IVector<Editor::ColorTableEntry>, BrightColorTable, nullptr);
 
         WINRT_OBSERVABLE_PROPERTY(Editor::ColorTableEntry, ForegroundColor, _propertyChangedHandlers, nullptr);
         WINRT_OBSERVABLE_PROPERTY(Editor::ColorTableEntry, BackgroundColor, _propertyChangedHandlers, nullptr);
@@ -55,14 +58,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Model::CascadiaSettings _settings;
         weak_ref<Editor::ColorSchemesPageViewModel> _parentPageVM{ nullptr };
 
-        void _ColorEntryChangedHandler(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::Data::PropertyChangedEventArgs& args);
+        void _ColorEntryChangedHandler(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args);
     };
 
     struct ColorTableEntry : ColorTableEntryT<ColorTableEntry>
     {
     public:
-        ColorTableEntry(uint8_t index, Windows::UI::Color color);
-        ColorTableEntry(std::wstring_view tag, Windows::UI::Color color);
+        ColorTableEntry(uint8_t index, winrt::Windows::UI::Color color);
+        ColorTableEntry(std::wstring_view tag, winrt::Windows::UI::Color color);
 
         hstring AccessibleName() const
         {
@@ -75,13 +78,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
 
         til::property_changed_event PropertyChanged;
-        WINRT_OBSERVABLE_PROPERTY(Windows::UI::Color, Color, PropertyChanged.raise);
+        WINRT_OBSERVABLE_PROPERTY(winrt::Windows::UI::Color, Color, PropertyChanged.raise);
         WINRT_OBSERVABLE_PROPERTY(winrt::hstring, Name, PropertyChanged.raise);
         WINRT_OBSERVABLE_PROPERTY(IInspectable, Tag, PropertyChanged.raise);
 
     private:
-        Windows::UI::Color _color;
+        winrt::Windows::UI::Color _color;
 
-        void _PropertyChangedHandler(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::Data::PropertyChangedEventArgs& args);
+        void _PropertyChangedHandler(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args);
     };
 };

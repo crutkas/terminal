@@ -2,15 +2,16 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <StaticColors.h>
 #include "NullableColorPicker.h"
 #include "NullableColorPicker.g.cpp"
 
 using namespace winrt;
 using namespace winrt::Windows::UI;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Navigation;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Media;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Media;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
 using namespace winrt::Microsoft::UI::Xaml::Controls;
@@ -18,12 +19,12 @@ using namespace winrt::Microsoft::UI::Xaml::Controls;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
+    namespace WUX = Microsoft::UI::Xaml;
 }
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
-    static constexpr bool equalsColor(Windows::UI::Color a, Microsoft::Terminal::Core::Color b)
+    static constexpr bool equalsColor(winrt::Windows::UI::Color a, Microsoft::Terminal::Core::Color b)
     {
         return a.R == b.R && a.G == b.G && a.B == b.B;
     }
@@ -59,7 +60,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             _CurrentColorProperty =
                 DependencyProperty::Register(
                     L"CurrentColor",
-                    xaml_typename<Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>>(),
+                    xaml_typename<winrt::Windows::Foundation::IReference<Microsoft::Terminal::Core::Color>>(),
                     xaml_typename<Editor::NullableColorPicker>(),
                     PropertyMetadata{ nullptr, PropertyChangedCallback{ &NullableColorPicker::_OnCurrentColorValueChanged } });
         }
@@ -86,9 +87,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             _NullColorPreviewProperty =
                 DependencyProperty::Register(
                     L"NullColorPreview",
-                    xaml_typename<Windows::UI::Color>(),
+                    xaml_typename<winrt::Windows::UI::Color>(),
                     xaml_typename<Editor::NullableColorPicker>(),
-                    PropertyMetadata{ box_value(Windows::UI::Colors::Transparent()) });
+                    PropertyMetadata{ box_value(StaticColors::Transparent) });
         }
     }
 
@@ -110,24 +111,24 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    SolidColorBrush NullableColorPicker::CalculateBorderBrush(const Windows::UI::Color& color)
+    SolidColorBrush NullableColorPicker::CalculateBorderBrush(const winrt::Windows::UI::Color& color)
     {
         static constexpr auto isColorLight = [](const winrt::Windows::UI::Color& clr) -> bool {
             return (((5 * clr.G) + (2 * clr.R) + clr.B) > (8 * 128));
         };
         if (isColorLight(color))
         {
-            return SolidColorBrush(Colors::Black());
+            return SolidColorBrush(StaticColors::Black);
         }
         else
         {
-            return SolidColorBrush(Colors::White());
+            return SolidColorBrush(StaticColors::White);
         }
     }
 
     void NullableColorPicker::ColorChip_Clicked(const IInspectable& sender, const RoutedEventArgs& /*args*/)
     {
-        const auto& btn = sender.as<Windows::UI::Xaml::Controls::Primitives::ToggleButton>();
+        const auto& btn = sender.as<Microsoft::UI::Xaml::Controls::Primitives::ToggleButton>();
         const auto& colorEntryColor = btn.DataContext().as<Editor::ColorTableEntry>().Color();
         const Microsoft::Terminal::Core::Color terminalColor{ colorEntryColor.R, colorEntryColor.G, colorEntryColor.B, colorEntryColor.A };
         CurrentColor(terminalColor);
@@ -163,7 +164,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (CurrentColor())
         {
             const auto& terminalColor = CurrentColor().Value();
-            const Windows::UI::Color winuiColor{
+            const winrt::Windows::UI::Color winuiColor{
                 .A = terminalColor.A,
                 .R = terminalColor.R,
                 .G = terminalColor.G,
@@ -178,7 +179,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void NullableColorPicker::Flyout_Closing(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Windows::UI::Xaml::Controls::Primitives::FlyoutBaseClosingEventArgs& /*args*/)
+    void NullableColorPicker::Flyout_Closing(const winrt::Windows::Foundation::IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Controls::Primitives::FlyoutBaseClosingEventArgs& /*args*/)
     {
         const auto& selectedColor = ColorPickerControl().Color();
         const Microsoft::Terminal::Core::Color terminalColor{ selectedColor.R, selectedColor.G, selectedColor.B, selectedColor.A };

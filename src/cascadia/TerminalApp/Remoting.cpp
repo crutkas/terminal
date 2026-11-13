@@ -7,6 +7,7 @@
 #include "CommandlineArgs.g.cpp"
 #include "RequestReceiveContentArgs.g.cpp"
 #include "SummonWindowBehavior.g.cpp"
+#include "TearOutWindowRequestArgs.g.cpp"
 #include "WindowRequestedArgs.g.cpp"
 
 using namespace winrt;

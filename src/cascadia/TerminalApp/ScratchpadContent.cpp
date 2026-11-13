@@ -5,21 +5,21 @@
 #include "ScratchpadContent.h"
 
 using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 
 namespace winrt::TerminalApp::implementation
 {
     ScratchpadContent::ScratchpadContent()
     {
-        _root = winrt::Windows::UI::Xaml::Controls::Grid{};
+        _root = winrt::Microsoft::UI::Xaml::Controls::Grid{};
         // Vertical and HorizontalAlignment are Stretch by default
 
-        auto res = Windows::UI::Xaml::Application::Current().Resources();
+        auto res = Microsoft::UI::Xaml::Application::Current().Resources();
         auto bg = res.Lookup(winrt::box_value(L"UnfocusedBorderBrush"));
         _root.Background(bg.try_as<Media::Brush>());
 
-        _box = winrt::Windows::UI::Xaml::Controls::TextBox{};
+        _box = winrt::Microsoft::UI::Xaml::Controls::TextBox{};
         _box.ContextFlyout(winrt::Microsoft::Terminal::UI::TextMenuFlyout{});
         _box.Margin({ 10, 10, 10, 10 });
         _box.AcceptsReturn(true);
@@ -27,12 +27,13 @@ namespace winrt::TerminalApp::implementation
         _root.Children().Append(_box);
     }
 
-    void ScratchpadContent::UpdateSettings(const CascadiaSettings& /*settings*/)
+    void ScratchpadContent::UpdateSettings(const CascadiaSettings& /*settings*/,
+                                           const winrt::Microsoft::Terminal::Settings::Model::WindowSettings& /*windowSettings*/)
     {
         // Nothing to do.
     }
 
-    winrt::Windows::UI::Xaml::FrameworkElement ScratchpadContent::GetRoot()
+    winrt::Microsoft::UI::Xaml::FrameworkElement ScratchpadContent::GetRoot()
     {
         return _root;
     }
@@ -40,7 +41,7 @@ namespace winrt::TerminalApp::implementation
     {
         return { 1, 1 };
     }
-    void ScratchpadContent::Focus(winrt::Windows::UI::Xaml::FocusState reason)
+    void ScratchpadContent::Focus(winrt::Microsoft::UI::Xaml::FocusState reason)
     {
         _box.Focus(reason);
     }
@@ -59,7 +60,7 @@ namespace winrt::TerminalApp::implementation
         return winrt::hstring{ glyph };
     }
 
-    winrt::Windows::UI::Xaml::Media::Brush ScratchpadContent::BackgroundBrush()
+    winrt::Microsoft::UI::Xaml::Media::Brush ScratchpadContent::BackgroundBrush()
     {
         return _root.Background();
     }

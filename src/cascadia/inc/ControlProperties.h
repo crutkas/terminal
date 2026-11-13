@@ -23,9 +23,9 @@
     X(bool, UseAcrylic, false)                                                                                                                  \
     X(winrt::hstring, BackgroundImage)                                                                                                          \
     X(float, BackgroundImageOpacity, 1.0f)                                                                                                      \
-    X(winrt::Windows::UI::Xaml::Media::Stretch, BackgroundImageStretchMode, winrt::Windows::UI::Xaml::Media::Stretch::UniformToFill)            \
-    X(winrt::Windows::UI::Xaml::HorizontalAlignment, BackgroundImageHorizontalAlignment, winrt::Windows::UI::Xaml::HorizontalAlignment::Center) \
-    X(winrt::Windows::UI::Xaml::VerticalAlignment, BackgroundImageVerticalAlignment, winrt::Windows::UI::Xaml::VerticalAlignment::Center)       \
+    X(winrt::Microsoft::UI::Xaml::Media::Stretch, BackgroundImageStretchMode, winrt::Microsoft::UI::Xaml::Media::Stretch::UniformToFill)            \
+    X(winrt::Microsoft::UI::Xaml::HorizontalAlignment, BackgroundImageHorizontalAlignment, winrt::Microsoft::UI::Xaml::HorizontalAlignment::Center) \
+    X(winrt::Microsoft::UI::Xaml::VerticalAlignment, BackgroundImageVerticalAlignment, winrt::Microsoft::UI::Xaml::VerticalAlignment::Center)       \
     X(bool, RetroTerminalEffect, false)                                                                                                         \
     X(winrt::hstring, PixelShaderPath)                                                                                                          \
     X(winrt::hstring, PixelShaderImagePath)
@@ -42,6 +42,7 @@
     X(winrt::hstring, WordDelimiters, DEFAULT_WORD_DELIMITERS)                                                    \
     X(bool, CopyOnSelect, false)                                                                                  \
     X(bool, FocusFollowMouse, false)                                                                              \
+    X(bool, ShowResizeOverlay, true)                                                                              \
     X(bool, ScrollToZoom, true)                                                                                   \
     X(bool, ScrollToChangeOpacity, true)                                                                          \
     X(winrt::Windows::Foundation::IReference<winrt::Microsoft::Terminal::Core::Color>, TabColor, nullptr)         \
@@ -50,6 +51,7 @@
     X(bool, SuppressApplicationTitle)                                                                             \
     X(bool, ForceVTInput, false)                                                                                  \
     X(bool, AllowKittyKeyboardMode, true)                                                                         \
+    X(bool, AllowKittyLocalMedia, false)                                                                          \
     X(winrt::hstring, StartingTitle)                                                                              \
     X(bool, DetectURLs, true)                                                                                     \
     X(bool, AutoMarkPrompts)                                                                                      \

@@ -57,6 +57,12 @@ namespace Microsoft.Terminal.Core
         Int32 Y;
     };
 
+    struct Size
+    {
+        Int32 Width;
+        Int32 Height;
+    };
+
     // Same thing here, but with padding. Can't use Windows.UI.Thickness, so
     // we'll declare our own.
     struct Padding {
@@ -122,6 +128,7 @@ namespace Microsoft.Terminal.Core
 
         Boolean ForceVTInput { get; };
         Boolean AllowKittyKeyboardMode { get; };
+        Boolean AllowKittyLocalMedia { get; };
         Boolean AllowVtChecksumReport { get; };
         Boolean AllowVtClipboardWrite { get; };
         Boolean AllowOscNotifications { get; };

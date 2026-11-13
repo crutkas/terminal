@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <StaticColors.h>
 #include "CodeBlock.h"
 #include "MarkdownToXaml.h"
 
@@ -10,8 +11,8 @@
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
-    using IInspectable = Windows::Foundation::IInspectable;
+    namespace WUX = Microsoft::UI::Xaml;
+    using IInspectable = winrt::Windows::Foundation::IInspectable;
 }
 using namespace winrt;
 
@@ -368,8 +369,8 @@ void MarkdownToXaml::_RenderNode(cmark_node* node, cmark_event_type ev_type)
 
     case CMARK_NODE_STRONG:
         _NewRun().FontWeight(entering ?
-                                 winrt::Windows::UI::Text::FontWeights::Bold() :
-                                 winrt::Windows::UI::Text::FontWeights::Normal());
+                                 StaticFontWeights::Bold :
+                                 StaticFontWeights::Normal);
         break;
 
     case CMARK_NODE_EMPH:

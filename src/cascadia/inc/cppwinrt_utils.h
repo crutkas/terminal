@@ -113,7 +113,7 @@ protected:                                       \
 // method signatures and define them both for you.
 #define FORWARDED_TYPED_EVENT(name, sender, args, handler, handlerName)                    \
 public:                                                                                    \
-    winrt::event_token name(const Windows::Foundation::TypedEventHandler<sender, args>& h) \
+    winrt::event_token name(const winrt::Windows::Foundation::TypedEventHandler<sender, args>& h) \
     {                                                                                      \
         return handler->handlerName(h);                                                    \
     }                                                                                      \
@@ -125,7 +125,7 @@ public:                                                                         
 // Same thing, but handler is a projected type, not an implementation
 #define PROJECTED_FORWARDED_TYPED_EVENT(name, sender, args, handler, handlerName)          \
 public:                                                                                    \
-    winrt::event_token name(const Windows::Foundation::TypedEventHandler<sender, args>& h) \
+    winrt::event_token name(const winrt::Windows::Foundation::TypedEventHandler<sender, args>& h) \
     {                                                                                      \
         return handler.handlerName(h);                                                     \
     }                                                                                      \
@@ -193,7 +193,7 @@ public:                                                                         
         if (_##name != value)                                                             \
         {                                                                                 \
             _##name = value;                                                              \
-            event(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L## #name }); \
+            event(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L## #name }); \
         }                                                                                 \
     };                                                                                    \
                                                                                           \
@@ -210,7 +210,7 @@ protected:                                                                      
 #ifndef DEPENDENCY_PROPERTY
 #define DEPENDENCY_PROPERTY(type, name)                                                       \
 public:                                                                                       \
-    static winrt::Windows::UI::Xaml::DependencyProperty name##Property()                      \
+    static winrt::Microsoft::UI::Xaml::DependencyProperty name##Property()                      \
     {                                                                                         \
         return _##name##Property;                                                             \
     }                                                                                         \
@@ -241,17 +241,17 @@ public:                                                                         
     }                                                                                         \
                                                                                               \
 private:                                                                                      \
-    static winrt::Windows::UI::Xaml::DependencyProperty _##name##Property;
+    static winrt::Microsoft::UI::Xaml::DependencyProperty _##name##Property;
 #endif
 
 #ifndef ATTACHED_DEPENDENCY_PROPERTY
 #define ATTACHED_DEPENDENCY_PROPERTY(type, name)                                                       \
 public:                                                                                                \
-    static winrt::Windows::UI::Xaml::DependencyProperty name##Property()                               \
+    static winrt::Microsoft::UI::Xaml::DependencyProperty name##Property()                               \
     {                                                                                                  \
         return _##name##Property;                                                                      \
     }                                                                                                  \
-    static type Get##name(winrt::Windows::UI::Xaml::DependencyObject const& target)                    \
+    static type Get##name(winrt::Microsoft::UI::Xaml::DependencyObject const& target)                    \
     {                                                                                                  \
         auto&& temp{ target.GetValue(_##name##Property) };                                             \
         if (temp)                                                                                      \
@@ -268,13 +268,13 @@ public:                                                                         
             return {};                                                                                 \
         }                                                                                              \
     }                                                                                                  \
-    static void Set##name(winrt::Windows::UI::Xaml::DependencyObject const& target, const type& value) \
+    static void Set##name(winrt::Microsoft::UI::Xaml::DependencyObject const& target, const type& value) \
     {                                                                                                  \
         target.SetValue(_##name##Property, winrt::box_value(value));                                   \
     }                                                                                                  \
                                                                                                        \
 private:                                                                                               \
-    static winrt::Windows::UI::Xaml::DependencyProperty _##name##Property;
+    static winrt::Microsoft::UI::Xaml::DependencyProperty _##name##Property;
 #endif
 
 // Use this macro for quickly defining the factory_implementation part of a
@@ -339,14 +339,14 @@ std::vector<wil::com_ptr<T>> SafeArrayToOwningVector(SAFEARRAY* safeArray)
         {                                                                                                         \
             className() = default;                                                                                \
                                                                                                                   \
-            Windows::Foundation::IInspectable Convert(const Windows::Foundation::IInspectable& value,             \
-                                                      const Windows::UI::Xaml::Interop::TypeName& targetType,     \
-                                                      const Windows::Foundation::IInspectable& parameter,         \
+            winrt::Windows::Foundation::IInspectable Convert(const winrt::Windows::Foundation::IInspectable& value,             \
+                                                      const winrt::Windows::UI::Xaml::Interop::TypeName& targetType,     \
+                                                      const winrt::Windows::Foundation::IInspectable& parameter,         \
                                                       const hstring& language);                                   \
                                                                                                                   \
-            Windows::Foundation::IInspectable ConvertBack(const Windows::Foundation::IInspectable& value,         \
-                                                          const Windows::UI::Xaml::Interop::TypeName& targetType, \
-                                                          const Windows::Foundation::IInspectable& parameter,     \
+            winrt::Windows::Foundation::IInspectable ConvertBack(const winrt::Windows::Foundation::IInspectable& value,         \
+                                                          const winrt::Windows::UI::Xaml::Interop::TypeName& targetType, \
+                                                          const winrt::Windows::Foundation::IInspectable& parameter,     \
                                                           const hstring& language);                               \
         };                                                                                                        \
     }                                                                                                             \
@@ -356,9 +356,9 @@ std::vector<wil::com_ptr<T>> SafeArrayToOwningVector(SAFEARRAY* safeArray)
         BASIC_FACTORY(className);                                                                                 \
     }
 
-#ifdef WINRT_Windows_UI_Xaml_H
+#ifdef WINRT_Microsoft_UI_Xaml_H
 
-inline ::winrt::hstring XamlThicknessToOptimalString(const ::winrt::Windows::UI::Xaml::Thickness& t)
+inline ::winrt::hstring XamlThicknessToOptimalString(const ::winrt::Microsoft::UI::Xaml::Thickness& t)
 {
     if (t.Left == t.Right)
     {
@@ -375,7 +375,7 @@ inline ::winrt::hstring XamlThicknessToOptimalString(const ::winrt::Windows::UI:
     return ::winrt::hstring{ fmt::format(FMT_COMPILE(L"{},{},{},{}"), t.Left, t.Top, t.Right, t.Bottom) };
 }
 
-inline ::winrt::Windows::UI::Xaml::Thickness StringToXamlThickness(std::wstring_view padding)
+inline ::winrt::Microsoft::UI::Xaml::Thickness StringToXamlThickness(std::wstring_view padding)
 try
 {
     uintptr_t count{ 0 };

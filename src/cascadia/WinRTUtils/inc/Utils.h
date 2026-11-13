@@ -56,8 +56,8 @@ winrt::Windows::Foundation::IAsyncOperation<winrt::hstring> SaveFilePicker(HWND 
 
 winrt::Windows::Foundation::IAsyncOperation<winrt::hstring> OpenImagePicker(HWND parentHwnd);
 
-#ifdef WINRT_Windows_UI_Xaml_H
-// Only compile me if Windows.UI.Xaml is already included.
+#ifdef WINRT_Microsoft_UI_Xaml_H
+// Only compile me if Microsoft.UI.Xaml is already included.
 //
 // XAML Hacks:
 //
@@ -71,12 +71,12 @@ winrt::Windows::Foundation::IAsyncOperation<winrt::hstring> OpenImagePicker(HWND
 // Otherwise this'll throw like any other Lookup for a resource that
 // isn't there.
 winrt::Windows::Foundation::IInspectable ThemeLookup(const auto& res,
-                                                     const winrt::Windows::UI::Xaml::ElementTheme& requestedTheme,
+                                                     const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme,
                                                      const winrt::Windows::Foundation::IInspectable& key)
 {
     // You want the Default version of the resource? Great, the App is
     // always in the OS theme. Just look it up and be done.
-    if (requestedTheme == winrt::Windows::UI::Xaml::ElementTheme::Default)
+    if (requestedTheme == winrt::Microsoft::UI::Xaml::ElementTheme::Default)
     {
         return res.Lookup(key);
     }
@@ -84,7 +84,7 @@ winrt::Windows::Foundation::IInspectable ThemeLookup(const auto& res,
     static const auto darkKey = winrt::box_value(L"Dark");
     // There isn't an ElementTheme::HighContrast.
 
-    const auto requestedThemeKey = requestedTheme == winrt::Windows::UI::Xaml::ElementTheme::Dark ? darkKey : lightKey;
+    const auto requestedThemeKey = requestedTheme == winrt::Microsoft::UI::Xaml::ElementTheme::Dark ? darkKey : lightKey;
     for (const auto& dictionary : res.MergedDictionaries())
     {
         // Don't look in the MUX resources. They come first. A person
@@ -106,7 +106,7 @@ winrt::Windows::Foundation::IInspectable ThemeLookup(const auto& res,
                 continue;
             }
             // Look for the requested resource in this dict.
-            const auto themeDictionary = dict.as<winrt::Windows::UI::Xaml::ResourceDictionary>();
+            const auto themeDictionary = dict.as<winrt::Microsoft::UI::Xaml::ResourceDictionary>();
             if (themeDictionary.HasKey(key))
             {
                 return themeDictionary.Lookup(key);

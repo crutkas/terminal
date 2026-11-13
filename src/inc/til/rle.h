@@ -461,6 +461,12 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
         {
             _check_indices(start_index, end_index);
 
+            if (start_index < end_index && _runs.size() == 1 &&
+                _runs.front().length == _total_length && _runs.front().value == value)
+            {
+                return;
+            }
+
             const rle_type replacement{ value, gsl::narrow_cast<size_type>(end_index - start_index) };
             _replace_unchecked(start_index, end_index, { &replacement, 1 });
         }
@@ -622,6 +628,10 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
         {
             explicit rle_scanner(It begin, It end) noexcept :
                 it(std::move(begin)), end(std::move(end)) {}
+
+            // Starts scanning at `begin`, whose first index is `begin_total`.
+            explicit rle_scanner(It begin, It end, size_type begin_total) noexcept :
+                it(std::move(begin)), end(std::move(end)), total(begin_total) {}
 
             std::pair<It, size_type> scan(size_type index) noexcept
             {
@@ -866,7 +876,23 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
 
             // TODO GH#10135: Ensure replacements contains no runs with .length == 0.
 
-            rle_scanner scanner{ _runs.begin(), _runs.end() };
+            // Streaming output writes into the trailing run (the blank remainder of a row that a line
+            // feed just reset). Seek there directly: walking every preceding run made rows with dense
+            // per-cell attribute changes quadratic. No earlier run can end after start_index here,
+            // so this finds exactly the run a scan from the front would.
+            auto scan_begin = _runs.begin();
+            size_type scan_total = 0;
+            if (!_runs.empty())
+            {
+                const size_type last_start = _total_length - _runs.back().length;
+                if (start_index >= last_start && start_index < _total_length)
+                {
+                    scan_begin = _runs.end() - 1;
+                    scan_total = last_start;
+                }
+            }
+
+            rle_scanner scanner{ scan_begin, _runs.end(), scan_total };
             auto [begin, begin_pos] = scanner.scan(start_index);
             auto [end, end_pos] = scanner.scan(end_index);
 
@@ -1030,6 +1056,8 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
 
         template<typename It>
         rle_scanner(It b, It e) -> rle_scanner<It>;
+        template<typename It>
+        rle_scanner(It b, It e, size_type t) -> rle_scanner<It>;
     };
 
     template<typename T, typename S = std::size_t>
@@ -1039,7 +1067,7 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
     using small_rle = basic_rle<T, S, til::small_vector<rle_pair<T, S>, N>>;
 };
 
-#ifdef __WEX_COMMON_H__
+#ifdef VERIFY_ARE_EQUAL
 namespace WEX::TestExecution
 {
     template<typename T, typename S, typename Container>

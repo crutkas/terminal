@@ -16,9 +16,9 @@ namespace winrt::Microsoft::Terminal::UI::implementation
         return !value;
     }
 
-    winrt::Windows::UI::Xaml::Visibility Converters::InvertedBooleanToVisibility(bool value)
+    winrt::Microsoft::UI::Xaml::Visibility Converters::InvertedBooleanToVisibility(bool value)
     {
-        return value ? winrt::Windows::UI::Xaml::Visibility::Collapsed : winrt::Windows::UI::Xaml::Visibility::Visible;
+        return value ? winrt::Microsoft::UI::Xaml::Visibility::Collapsed : winrt::Microsoft::UI::Xaml::Visibility::Visible;
     }
 
     // Numbers
@@ -48,9 +48,9 @@ namespace winrt::Microsoft::Terminal::UI::implementation
         return !value.empty();
     }
 
-    winrt::Windows::UI::Xaml::Visibility Converters::StringNotEmptyToVisibility(const winrt::hstring& value)
+    winrt::Microsoft::UI::Xaml::Visibility Converters::StringNotEmptyToVisibility(const winrt::hstring& value)
     {
-        return value.empty() ? winrt::Windows::UI::Xaml::Visibility::Collapsed : winrt::Windows::UI::Xaml::Visibility::Visible;
+        return value.empty() ? winrt::Microsoft::UI::Xaml::Visibility::Collapsed : winrt::Microsoft::UI::Xaml::Visibility::Visible;
     }
 
     winrt::hstring Converters::StringOrEmptyIfPlaceholder(const winrt::hstring& placeholder, const winrt::hstring& value)
@@ -71,9 +71,9 @@ namespace winrt::Microsoft::Terminal::UI::implementation
         return winrt::Windows::UI::Text::FontWeight{ val };
     }
 
-    winrt::Windows::UI::Xaml::Media::SolidColorBrush Converters::ColorToBrush(const winrt::Windows::UI::Color color)
+    winrt::Microsoft::UI::Xaml::Media::SolidColorBrush Converters::ColorToBrush(const winrt::Windows::UI::Color color)
     {
-        return Windows::UI::Xaml::Media::SolidColorBrush(color);
+        return Microsoft::UI::Xaml::Media::SolidColorBrush(color);
     }
 
     double Converters::FontWeightToDouble(const winrt::Windows::UI::Text::FontWeight fontWeight)

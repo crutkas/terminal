@@ -53,8 +53,8 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         ActionArgFactory() = default;
 
         static winrt::hstring GetNameForAction(ShortcutAction action);
-        static winrt::hstring GetNameForAction(ShortcutAction action, Windows::ApplicationModel::Resources::Core::ResourceContext context);
-        static Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> AvailableShortcutActionsAndNames();
+        static winrt::hstring GetNameForAction(ShortcutAction action, winrt::Windows::ApplicationModel::Resources::Core::ResourceContext context);
+        static winrt::Windows::Foundation::Collections::IMap<Model::ShortcutAction, winrt::hstring> AvailableShortcutActionsAndNames();
         static Model::IActionArgs GetEmptyArgsForAction(Model::ShortcutAction shortcutAction);
     };
 
@@ -63,11 +63,11 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         void _FinalizeInheritance() override;
 
         // views
-        Windows::Foundation::Collections::IMapView<hstring, Model::ActionAndArgs> AvailableActions();
-        Windows::Foundation::Collections::IMapView<hstring, Model::Command> NameMap();
-        Windows::Foundation::Collections::IMapView<Control::KeyChord, Model::Command> GlobalHotkeys();
-        Windows::Foundation::Collections::IMapView<Control::KeyChord, Model::Command> KeyBindings();
-        Windows::Foundation::Collections::IVectorView<Model::Command> AllCommands();
+        winrt::Windows::Foundation::Collections::IMapView<hstring, Model::ActionAndArgs> AvailableActions();
+        winrt::Windows::Foundation::Collections::IMapView<hstring, Model::Command> NameMap();
+        winrt::Windows::Foundation::Collections::IMapView<Control::KeyChord, Model::Command> GlobalHotkeys();
+        winrt::Windows::Foundation::Collections::IMapView<Control::KeyChord, Model::Command> KeyBindings();
+        winrt::Windows::Foundation::Collections::IVectorView<Model::Command> AllCommands();
         com_ptr<ActionMap> Copy() const;
 
         // queries
@@ -75,7 +75,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         Model::Command GetActionByID(const winrt::hstring& cmdID) const;
         bool IsKeyChordExplicitlyUnbound(const Control::KeyChord& keys) const;
         Control::KeyChord GetKeyBindingForAction(const winrt::hstring& cmdID);
-        Windows::Foundation::Collections::IVector<Control::KeyChord> AllKeyBindingsForAction(const winrt::hstring& cmdID);
+        winrt::Windows::Foundation::Collections::IVector<Control::KeyChord> AllKeyBindingsForAction(const winrt::hstring& cmdID);
 
         // population
         void AddAction(const Model::Command& cmd, const Control::KeyChord& keys);
@@ -97,9 +97,9 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         void AddSendInputAction(winrt::hstring name, winrt::hstring input, const Control::KeyChord keys);
         void UpdateCommandID(const Model::Command& cmd, winrt::hstring newID);
 
-        Windows::Foundation::Collections::IVector<Model::Command> ExpandedCommands();
-        void ExpandCommands(const Windows::Foundation::Collections::IVectorView<Model::Profile>& profiles,
-                            const Windows::Foundation::Collections::IMapView<winrt::hstring, Model::ColorScheme>& schemes);
+        winrt::Windows::Foundation::Collections::IVector<Model::Command> ExpandedCommands();
+        void ExpandCommands(const winrt::Windows::Foundation::Collections::IVectorView<Model::Profile>& profiles,
+                            const winrt::Windows::Foundation::Collections::IMapView<winrt::hstring, Model::ColorScheme>& schemes);
 
         winrt::Windows::Foundation::IAsyncOperation<winrt::Windows::Foundation::Collections::IVector<Model::Command>> FilterToSnippets(winrt::hstring currentCommandline, winrt::hstring currentWorkingDirectory);
 
@@ -123,11 +123,11 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
         static std::unordered_map<hstring, Model::Command> _loadLocalSnippets(const std::filesystem::path& currentWorkingDirectory);
 
-        Windows::Foundation::Collections::IMap<hstring, Model::ActionAndArgs> _AvailableActionsCache{ nullptr };
-        Windows::Foundation::Collections::IMap<hstring, Model::Command> _NameMapCache{ nullptr };
-        Windows::Foundation::Collections::IMap<Control::KeyChord, Model::Command> _GlobalHotkeysCache{ nullptr };
+        winrt::Windows::Foundation::Collections::IMap<hstring, Model::ActionAndArgs> _AvailableActionsCache{ nullptr };
+        winrt::Windows::Foundation::Collections::IMap<hstring, Model::Command> _NameMapCache{ nullptr };
+        winrt::Windows::Foundation::Collections::IMap<Control::KeyChord, Model::Command> _GlobalHotkeysCache{ nullptr };
 
-        Windows::Foundation::Collections::IVector<Model::Command> _ExpandedCommandsCache{ nullptr };
+        winrt::Windows::Foundation::Collections::IVector<Model::Command> _ExpandedCommandsCache{ nullptr };
 
         std::unordered_map<winrt::hstring, Model::Command> _NestedCommands;
         std::vector<Model::Command> _IterableCommands;
@@ -153,8 +153,8 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         // _ResolvedKeyActionMapCache is the map of key chords -> commands defined in all layers, with child layers overriding parent layers
         // This is effectively a combination of _CumulativeKeyMapCache and _CumulativeActionMapCache and its purpose is so that
         // we can give the SUI a view of the key chords and the commands they map to
-        Windows::Foundation::Collections::IMap<Control::KeyChord, Model::Command> _ResolvedKeyToActionMapCache{ nullptr };
-        Windows::Foundation::Collections::IVector<Model::Command> _AllCommandsCache{ nullptr };
+        winrt::Windows::Foundation::Collections::IMap<Control::KeyChord, Model::Command> _ResolvedKeyToActionMapCache{ nullptr };
+        winrt::Windows::Foundation::Collections::IVector<Model::Command> _AllCommandsCache{ nullptr };
 
         til::shared_mutex<std::unordered_map<std::filesystem::path, std::unordered_map<hstring, Model::Command>>> _cwdLocalSnippetsCache{};
 

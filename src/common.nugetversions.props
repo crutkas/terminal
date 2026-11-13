@@ -4,7 +4,7 @@
   <Import Condition="'$(PgoTarget)' == 'true' And ('$(Platform)'=='x64' or '$(Platform)'=='arm64') And '$(PGOBuildMode)'!='' And Exists('$(SolutionDir)\build\PGO\Terminal.PGO.props')" Project="$(SolutionDir)\build\PGO\Terminal.PGO.props" />
 
   <!-- CppWinrt -->
-  <Import Project="$(MSBuildThisFileDirectory)..\packages\Microsoft.Windows.CppWinRT.2.0.250303.1\build\native\Microsoft.Windows.CppWinRT.props" Condition="'$(TerminalCppWinrt)' == 'true' and Exists('$(MSBuildThisFileDirectory)..\packages\Microsoft.Windows.CppWinRT.2.0.250303.1\build\native\Microsoft.Windows.CppWinRT.props')" />
+  <Import Project="$(MSBuildThisFileDirectory)..\packages\Microsoft.Windows.CppWinRT.3.0.260818.1\build\native\Microsoft.Windows.CppWinRT.props" Condition="'$(TerminalCppWinrt)' == 'true' and Exists('$(MSBuildThisFileDirectory)..\packages\Microsoft.Windows.CppWinRT.3.0.260818.1\build\native\Microsoft.Windows.CppWinRT.props')" />
 
   <!-- TAEF -->
   <PropertyGroup>
@@ -36,8 +36,34 @@
     <SeleniumSupportPathRoot>$(MSBuildThisFileDirectory)..\packages\Selenium.Support.3.5.0</SeleniumSupportPathRoot>
   </PropertyGroup>
 
-  <!-- WinUI (which depends on WebView2 as of 2.8.0) -->
-  <Import Project="$(MSBuildThisFileDirectory)..\packages\Microsoft.UI.Xaml.2.8.4\build\native\Microsoft.UI.Xaml.props" Condition="'$(TerminalMUX)' == 'true' and Exists('$(MSBuildThisFileDirectory)..\packages\Microsoft.UI.Xaml.2.8.4\build\native\Microsoft.UI.Xaml.props')" />
+  <!--
+    WinUI 3 / Windows App SDK. This replaces Microsoft.UI.Xaml 2.x on top of system XAML islands.
+    Every project that used to opt into TerminalMUX now gets the Windows App SDK. We consume the
+    component packages directly (not the metapackage) so that the global packages.config model works,
+    and we are framework-dependent on the Windows App Runtime framework package.
+  -->
+  <PropertyGroup>
+    <TerminalWinAppSDK Condition="'$(TerminalWinAppSDK)' == '' and '$(TerminalMUX)' == 'true'">true</TerminalWinAppSDK>
+    <TerminalWinAppSDKVersion>2.6.4</TerminalWinAppSDKVersion>
+    <TerminalMsixBuildToolsVersion>1.7.251221100</TerminalMsixBuildToolsVersion>
+    <TerminalWinAppSDKPackagesRoot>$(MSBuildThisFileDirectory)..\packages\</TerminalWinAppSDKPackagesRoot>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TerminalWinAppSDK)' == 'true'">
+    <UseWinUI>true</UseWinUI>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <!-- We are always packaged (CascadiaPackage); never use the unpackaged bootstrapper or auto-initializers. -->
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+    <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+  </PropertyGroup>
+  <ImportGroup Condition="'$(TerminalWinAppSDK)' == 'true'">
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.Windows.SDK.BuildTools.MSIX.$(TerminalMsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.props" Condition="Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.Windows.SDK.BuildTools.MSIX.$(TerminalMsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.props')" />
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Base.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Base.props" Condition="Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Base.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Base.props')" />
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Foundation.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Foundation.props" Condition="Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Foundation.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Foundation.props')" />
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.InteractiveExperiences.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.InteractiveExperiences.props" Condition="Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.InteractiveExperiences.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.InteractiveExperiences.props')" />
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.WinUI.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.props" Condition="Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.WinUI.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.props')" />
+    <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Runtime.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Runtime.props" Condition="Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Runtime.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Runtime.props')" />
+  </ImportGroup>
 
   <!-- WinGet Interop -->
   <PropertyGroup>

@@ -7,9 +7,9 @@
 #include "EnumEntry.h"
 
 using namespace winrt;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Navigation;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 using namespace winrt::Windows::Foundation::Collections;
 
@@ -22,9 +22,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     constexpr std::wstring_view legacyDarkThemeName{ L"legacyDark" };
     constexpr std::wstring_view legacyLightThemeName{ L"legacyLight" };
 
-    GlobalAppearanceViewModel::GlobalAppearanceViewModel(Model::GlobalAppSettings globalSettings) :
+    GlobalAppearanceViewModel::GlobalAppearanceViewModel(Model::GlobalAppSettings globalSettings, Model::WindowSettings windowSettings) :
         _GlobalSettings{ globalSettings },
-        _ThemeList{ single_threaded_observable_vector<Model::Theme>() }
+        _WindowSettings{ windowSettings },
+        _ThemeList{ single_threaded_observable_vector<Model::Theme>() },
+        _OtherThemeList{ single_threaded_observable_vector<Model::Theme>() }
     {
         INITIALIZE_BINDABLE_ENUM_SETTING(NewTabPosition, NewTabPosition, NewTabPosition, L"Globals_NewTabPosition", L"Content");
         INITIALIZE_BINDABLE_ENUM_SETTING(TabWidthMode, TabViewWidthMode, winrt::Microsoft::UI::Xaml::Controls::TabViewWidthMode, L"Globals_TabWidthMode", L"Content");
@@ -35,18 +37,124 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // - Updates the list of all themes available to choose from.
     void GlobalAppearanceViewModel::_UpdateThemeList()
     {
-        // Surprisingly, though this is called every time we navigate to the page,
-        // the list does not keep growing on each navigation.
-        const auto& ThemeMap{ _GlobalSettings.Themes() };
-        for (const auto& pair : ThemeMap)
+        // Themes come out of a hash map, so give the tiles a stable, sensible
+        // order: Dark, Light, Use Windows theme, user themes, then legacy ones.
+        const auto rank = [](const winrt::hstring& name) {
+            if (name == darkThemeName)
+            {
+                return 0;
+            }
+            if (name == lightThemeName)
+            {
+                return 1;
+            }
+            if (name == systemThemeName)
+            {
+                return 2;
+            }
+            if (name == legacyDarkThemeName || name == legacyLightThemeName || name == legacySystemThemeName)
+            {
+                return 4;
+            }
+            return 3;
+        };
+
+        std::vector<Model::Theme> themes;
+        for (const auto& pair : _GlobalSettings.Themes())
         {
-            _ThemeList.Append(pair.Value());
+            themes.emplace_back(pair.Value());
+        }
+        std::stable_sort(themes.begin(), themes.end(), [&](const auto& a, const auto& b) {
+            const auto ra = rank(a.Name());
+            const auto rb = rank(b.Name());
+            return ra != rb ? ra < rb : a.Name() < b.Name();
+        });
+
+        _ThemeList.Clear();
+        _OtherThemeList.Clear();
+        for (const auto& theme : themes)
+        {
+            _ThemeList.Append(theme);
+            if (rank(theme.Name()) > 2)
+            {
+                _OtherThemeList.Append(theme);
+            }
+        }
+    }
+
+    // Only a plain `"theme": "<name>"` counts as picking one of the theme cards;
+    // a dark/light pair of different themes leaves every card unselected.
+    bool GlobalAppearanceViewModel::_isOnlyThemeSelected(std::wstring_view name) const
+    {
+        const auto pair{ _WindowSettings.Theme() };
+        return pair && pair.DarkName() == name && pair.LightName() == name;
+    }
+
+    void GlobalAppearanceViewModel::_selectTheme(const winrt::hstring& name)
+    {
+        _WindowSettings.Theme(Model::ThemePair{ name });
+        _NotifyChanges(L"CurrentTheme", L"CurrentOtherTheme", L"IsLightThemeSelected", L"IsDarkThemeSelected", L"IsSystemThemeSelected");
+    }
+
+    bool GlobalAppearanceViewModel::IsLightThemeSelected() { return _isOnlyThemeSelected(lightThemeName); }
+    bool GlobalAppearanceViewModel::IsDarkThemeSelected() { return _isOnlyThemeSelected(darkThemeName); }
+    bool GlobalAppearanceViewModel::IsSystemThemeSelected() { return _isOnlyThemeSelected(systemThemeName); }
+
+    // Radio buttons write back `false` when another card gets checked; only a
+    // card becoming checked changes the setting.
+    void GlobalAppearanceViewModel::IsLightThemeSelected(bool value)
+    {
+        if (value && !IsLightThemeSelected())
+        {
+            _selectTheme(winrt::hstring{ lightThemeName });
+        }
+    }
+
+    void GlobalAppearanceViewModel::IsDarkThemeSelected(bool value)
+    {
+        if (value && !IsDarkThemeSelected())
+        {
+            _selectTheme(winrt::hstring{ darkThemeName });
+        }
+    }
+
+    void GlobalAppearanceViewModel::IsSystemThemeSelected(bool value)
+    {
+        if (value && !IsSystemThemeSelected())
+        {
+            _selectTheme(winrt::hstring{ systemThemeName });
+        }
+    }
+
+    // The current theme if it's one of the "More themes" entries, otherwise null,
+    // so the list shows its placeholder while a theme card is selected.
+    winrt::Windows::Foundation::IInspectable GlobalAppearanceViewModel::CurrentOtherTheme()
+    {
+        const auto current{ _GlobalSettings.CurrentTheme(_WindowSettings) };
+        for (const auto& theme : _OtherThemeList)
+        {
+            if (theme == current)
+            {
+                return theme;
+            }
+        }
+        return nullptr;
+    }
+
+    void GlobalAppearanceViewModel::CurrentOtherTheme(const winrt::Windows::Foundation::IInspectable& tag)
+    {
+        if (const auto& theme{ tag.try_as<Model::Theme>() })
+        {
+            if (!_isOnlyThemeSelected(theme.Name()))
+            {
+                _selectTheme(theme.Name());
+            }
         }
     }
 
     winrt::Windows::Foundation::IInspectable GlobalAppearanceViewModel::CurrentTheme()
     {
-        return _GlobalSettings.CurrentTheme();
+        return _GlobalSettings.CurrentTheme(_WindowSettings);
     }
 
     // Get the name out of the newly selected item, stash that as the Theme name
@@ -56,7 +164,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         if (const auto& theme{ tag.try_as<Model::Theme>() })
         {
-            _GlobalSettings.Theme(Model::ThemePair{ theme.Name() });
+            _selectTheme(theme.Name());
         }
     }
 
@@ -103,12 +211,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     bool GlobalAppearanceViewModel::InvertedDisableAnimations()
     {
-        return !_GlobalSettings.DisableAnimations();
+        return !_WindowSettings.DisableAnimations();
     }
 
     void GlobalAppearanceViewModel::InvertedDisableAnimations(bool value)
     {
-        _GlobalSettings.DisableAnimations(!value);
+        _WindowSettings.DisableAnimations(!value);
     }
 
     void GlobalAppearanceViewModel::ShowTitlebarToggled(const winrt::Windows::Foundation::IInspectable& /* sender */, const RoutedEventArgs& /* args */)

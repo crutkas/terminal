@@ -16,6 +16,7 @@
 #include "../../cascadia/terminalcore/ITerminalInput.hpp"
 
 #include <til/generational.h>
+#include <til/io.h>
 #include <til/ticket_lock.h>
 #include <til/winrt.h>
 
@@ -93,6 +94,7 @@ public:
     void UpdateSettings(winrt::Microsoft::Terminal::Core::ICoreSettings settings);
     void UpdateAppearance(const winrt::Microsoft::Terminal::Core::ICoreAppearance& appearance);
     void UpdateColorScheme(const winrt::Microsoft::Terminal::Core::ICoreScheme& scheme);
+    void NotifyInBandResize();
     void SetHighContrastMode(bool hc) noexcept;
     void SetFontInfo(const FontInfo& fontInfo);
     void SetCursorStyle(const ::Microsoft::Console::VirtualTerminal::DispatchTypes::CursorStyle cursorStyle);
@@ -138,6 +140,8 @@ public:
     Microsoft::Console::VirtualTerminal::StateMachine& GetStateMachine() noexcept override;
     BufferState GetBufferAndViewport() noexcept override;
     void SetViewportPosition(const til::point position) noexcept override;
+    void SetViewportPositionInternal(const til::point position) override;
+    void RestoreViewportPositionInternal(const til::point position) override;
     void SetSystemMode(const Mode mode, const bool enabled) noexcept override;
     bool GetSystemMode(const Mode mode) const noexcept override;
     void ReturnAnswerback() override;
@@ -166,6 +170,14 @@ public:
     void SearchMissingCommand(const std::wstring_view command) override;
 
     void ShowNotification(const std::wstring_view title, const std::wstring_view body) override;
+    std::wstring GetHostIdentity() const override;
+    bool DecodeImageToBgra(const std::span<const uint8_t> data, std::vector<RGBQUAD>& pixels, til::size& size) noexcept override;
+    til::size GetCellSize() const noexcept override;
+    til::read_file_result ReadLocalFile(const std::wstring_view path, uint64_t offset, uint64_t size, bool deleteAfter, const std::wstring_view deleteNameMarker, std::vector<uint8_t>& out) noexcept override;
+    Microsoft::Console::Utils::ReadSharedMemoryResult ReadSharedMemory(const std::wstring_view name, uint64_t offset, uint64_t size, std::vector<uint8_t>& out) noexcept override;
+
+    void SetTimedContentHandler(std::function<void()> handler) override;
+    void RequestTimedContentUpdate(const std::optional<std::chrono::steady_clock::time_point> deadline) override;
 
 #pragma endregion
 
@@ -348,6 +360,15 @@ private:
     std::function<void()> _pfnClearQuickFix;
     std::function<void(int32_t, int32_t)> _pfnWindowSizeChanged;
 
+    // Timed content state. The handler runs on the render thread, so the mutex
+    // guards it against a concurrent SetTimedContentHandler on the writing thread.
+    std::mutex _timedContentMutex;
+    std::function<void()> _timedContentHandler;
+    Microsoft::Console::Render::TimerHandle _timedContentTimer{};
+    std::shared_ptr<int> _timedContentLifetime = std::make_shared<int>(0);
+    // Stored in Create(); null until then and also in the test-dummy constructor.
+    Microsoft::Console::Render::Renderer* _renderer = nullptr;
+
     RenderSettings _renderSettings;
     std::unique_ptr<::Microsoft::Console::VirtualTerminal::StateMachine> _stateMachine;
     ::Microsoft::Console::VirtualTerminal::TerminalInput _terminalInput;
@@ -384,9 +405,7 @@ private:
     std::wstring _workingDirectory;
     bool _highContrastMode = false;
 
-    // This default fake font value is only used to check if the font is a raster font.
-    // Otherwise, the font is changed to a real value with the renderer via TriggerFontChange.
-    FontInfo _fontInfo{ DEFAULT_FONT_FACE, TMPF_TRUETYPE, 10, { 0, DEFAULT_FONT_SIZE }, CP_UTF8, false };
+    FontInfo _fontInfo;
 #pragma region Text Selection
     // a selection is represented as a range between two COORDs (start and end)
     // the pivot is the til::point that remains selected when you extend a selection in any direction
@@ -411,6 +430,7 @@ private:
     std::unique_ptr<TextBuffer> _mainBuffer;
     std::unique_ptr<TextBuffer> _altBuffer;
     Microsoft::Console::Types::Viewport _mutableViewport;
+    std::optional<til::point> _speculativeViewportOrigin;
     til::CoordType _scrollbackLines = 0;
     bool _detectURLs = false;
     bool _clipboardOperationsAllowed = true;
@@ -470,6 +490,7 @@ private:
     void _NotifyScrollEvent();
     bool _inAltBuffer() const noexcept;
     TextBuffer& _activeBuffer() const noexcept;
+    void _notifyFontChanged();
     void _updateUrlDetection();
     interval_tree::IntervalTree<til::point, size_t> _getPatterns(til::CoordType beg, til::CoordType end) const;
 

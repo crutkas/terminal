@@ -230,7 +230,7 @@ void ROW::Reset(const TextAttribute& attr) noexcept
     // Constructing and then moving objects into place isn't free.
     // Modifying the existing object is _much_ faster.
     *_attr.runs().unsafe_shrink_to_size(1) = til::rle_pair{ attr, _columnCount };
-    _imageSlice = nullptr;
+    _imageCellRefs.reset();
     _lineRendition = LineRendition::SingleWidth;
     _wrapForced = false;
     _doubleBytePadded = false;
@@ -357,6 +357,9 @@ void ROW::CopyFrom(const ROW& source)
 {
     _lineRendition = source._lineRendition;
     _wrapForced = source._wrapForced;
+    _doubleBytePadded = source._doubleBytePadded;
+    _promptData = source._promptData;
+    _imageCellRefs.reset();
 
     RowCopyTextFromState state{
         .source = source,
@@ -366,6 +369,60 @@ void ROW::CopyFrom(const ROW& source)
 
     _attr = source.Attributes();
     _attr.resize_trailing_extent(_columnCount);
+}
+
+class ROW::Snapshot final
+{
+public:
+    std::vector<wchar_t> chars;
+    std::vector<uint16_t> charOffsets;
+    std::unique_ptr<wchar_t[]> charsHeap;
+    size_t charsCapacity = 0;
+    RowAttributes attributes;
+    std::unique_ptr<ImageCellRef[]> imageCellRefs;
+    LineRendition lineRendition = LineRendition::SingleWidth;
+    bool wrapForced = false;
+    bool doubleBytePadded = false;
+    std::optional<ScrollbarData> promptData;
+};
+
+std::shared_ptr<ROW::Snapshot> ROW::CreateSnapshot() const
+{
+    auto snapshot = std::make_shared<Snapshot>();
+    snapshot->chars.assign(_charsBuffer, _charsBuffer + _columnCount);
+    snapshot->charOffsets.assign(_charOffsets.begin(), _charOffsets.end());
+    snapshot->charsCapacity = _chars.size();
+    if (_charsHeap)
+    {
+        snapshot->charsHeap = std::make_unique<wchar_t[]>(snapshot->charsCapacity);
+        std::copy_n(_charsHeap.get(), snapshot->charsCapacity, snapshot->charsHeap.get());
+    }
+    snapshot->attributes = _attr;
+    if (_imageCellRefs)
+    {
+        snapshot->imageCellRefs = std::make_unique<ImageCellRef[]>(_columnCount);
+        std::copy_n(_imageCellRefs.get(), _columnCount, snapshot->imageCellRefs.get());
+    }
+    snapshot->lineRendition = _lineRendition;
+    snapshot->wrapForced = _wrapForced;
+    snapshot->doubleBytePadded = _doubleBytePadded;
+    snapshot->promptData = _promptData;
+    return snapshot;
+}
+
+void ROW::RestoreSnapshot(Snapshot& snapshot) noexcept
+{
+    std::copy_n(snapshot.chars.data(), _columnCount, _charsBuffer);
+    std::copy_n(snapshot.charOffsets.data(), _charOffsets.size(), _charOffsets.data());
+    std::swap(_charsHeap, snapshot.charsHeap);
+    _chars = _charsHeap ? std::span<wchar_t>{ _charsHeap.get(), snapshot.charsCapacity } :
+                          std::span<wchar_t>{ _charsBuffer, _columnCount };
+    std::swap(_attr, snapshot.attributes);
+    std::swap(_imageCellRefs, snapshot.imageCellRefs);
+    _lineRendition = snapshot.lineRendition;
+    _wrapForced = snapshot.wrapForced;
+    _doubleBytePadded = snapshot.doubleBytePadded;
+    std::swap(_promptData, snapshot.promptData);
 }
 
 // Returns the previous possible cursor position, preceding the given column.
@@ -425,7 +482,7 @@ void ROW::ClearCell(const til::CoordType column)
 // - limitRight - right inclusive column ID for the last write in this row. (optional, will just write to the end of row if nullopt)
 // Return Value:
 // - iterator to first cell that was not written to this row.
-OutputCellIterator ROW::WriteCells(OutputCellIterator it, const til::CoordType columnBegin, const std::optional<bool> wrap, std::optional<til::CoordType> limitRight)
+OutputCellIterator ROW::WriteCells(OutputCellIterator it, const til::CoordType columnBegin, const std::optional<bool> wrap, std::optional<til::CoordType> limitRight, til::CoordType* const columnBeginDirty, til::CoordType* const columnEndDirty, std::vector<RowTextDirtyRange>* const textDirtyRanges)
 {
     THROW_HR_IF(E_INVALIDARG, columnBegin >= size());
     THROW_HR_IF(E_INVALIDARG, limitRight.value_or(0) >= size());
@@ -437,9 +494,36 @@ OutputCellIterator ROW::WriteCells(OutputCellIterator it, const til::CoordType c
     uint16_t colorUses = 0;
     auto colorStarts = gsl::narrow_cast<uint16_t>(columnBegin);
     auto currentIndex = colorStarts;
+    auto dirtyBegin = gsl::narrow_cast<til::CoordType>(currentIndex);
+    auto dirtyEnd = dirtyBegin;
+    const auto recordDirty = [&](const til::CoordType begin, const til::CoordType end) {
+        dirtyBegin = std::min<til::CoordType>(dirtyBegin, begin);
+        dirtyEnd = std::max<til::CoordType>(dirtyEnd, end);
+    };
+    const auto replaceCharacters = [&](const til::CoordType begin, const til::CoordType width, const std::wstring_view chars) {
+        til::CoordType beginDirty = begin;
+        til::CoordType endDirty = begin;
+        ReplaceCharacters(begin, width, chars, &beginDirty, &endDirty);
+        recordDirty(beginDirty, endDirty);
+        if (textDirtyRanges && beginDirty < endDirty)
+        {
+            if (!textDirtyRanges->empty() && beginDirty <= textDirtyRanges->back().columnEnd)
+            {
+                auto& range = textDirtyRanges->back();
+                range.columnBegin = std::min(range.columnBegin, beginDirty);
+                range.columnEnd = std::max(range.columnEnd, endDirty);
+            }
+            else
+            {
+                textDirtyRanges->push_back({ beginDirty, endDirty });
+            }
+        }
+    };
 
     while (it && currentIndex <= finalColumnInRow)
     {
+        recordDirty(currentIndex, currentIndex + 1);
+
         // Fill the color if the behavior isn't set to keeping the current color.
         if (it->TextAttrBehavior() != TextAttributeBehavior::Current)
         {
@@ -476,12 +560,12 @@ OutputCellIterator ROW::WriteCells(OutputCellIterator it, const til::CoordType c
                     // The wide char doesn't fit. Pad with whitespace.
                     // Don't increment the iterator. Instead we'll return from this function and the
                     // caller can call WriteCells() again on the next row with the same iterator position.
-                    ClearCell(currentIndex);
+                    replaceCharacters(currentIndex, 1, L" ");
                     SetDoubleBytePadded(true);
                 }
                 else
                 {
-                    ReplaceCharacters(currentIndex, 2, chars);
+                    replaceCharacters(currentIndex, 2, chars);
                     ++it;
                 }
                 break;
@@ -490,7 +574,7 @@ OutputCellIterator ROW::WriteCells(OutputCellIterator it, const til::CoordType c
                 {
                     // The wide char doesn't fit. Pad with whitespace.
                     // Ignore the character. There's no correct alternative way to handle this situation.
-                    ClearCell(currentIndex);
+                    replaceCharacters(currentIndex, 1, L" ");
                 }
                 else if (it.Position() == 0)
                 {
@@ -500,12 +584,12 @@ OutputCellIterator ROW::WriteCells(OutputCellIterator it, const til::CoordType c
                     // throwing away the trailing half of all `CHAR_INFO`s (during text rendering, as well as during
                     // `ReadConsoleOutputW`), so to make this code behave the same and prevent surprises, we need to
                     // make sure to only look at the trailer if it's the first `CHAR_INFO` the user is trying to write.
-                    ReplaceCharacters(currentIndex - 1, 2, chars);
+                    replaceCharacters(currentIndex - 1, 2, chars);
                 }
                 ++it;
                 break;
             default:
-                ReplaceCharacters(currentIndex, 1, chars);
+                replaceCharacters(currentIndex, 1, chars);
                 ++it;
                 break;
             }
@@ -535,7 +619,14 @@ OutputCellIterator ROW::WriteCells(OutputCellIterator it, const til::CoordType c
     {
         _attr.replace(colorStarts, currentIndex, currentColor);
     }
-
+    if (columnBeginDirty)
+    {
+        *columnBeginDirty = dirtyBegin;
+    }
+    if (columnEndDirty)
+    {
+        *columnEndDirty = dirtyEnd;
+    }
     return it;
 }
 
@@ -569,17 +660,34 @@ void ROW::ReplaceAttributes(const til::CoordType beginIndex, const til::CoordTyp
     return colBeg < colLimit && !chars.empty();
 }
 
-void ROW::ReplaceCharacters(til::CoordType columnBegin, til::CoordType width, const std::wstring_view& chars)
+void ROW::ReplaceCharacters(til::CoordType columnBegin, til::CoordType width, const std::wstring_view& chars, til::CoordType* const columnBeginDirty, til::CoordType* const columnEndDirty)
 try
 {
     assert(width >= 1 && width <= 2);
     WriteHelper h{ *this, columnBegin, _columnCount, chars };
     if (!h.IsValid())
     {
+        if (columnBeginDirty)
+        {
+            *columnBeginDirty = h.colBeg;
+        }
+        if (columnEndDirty)
+        {
+            *columnEndDirty = h.colBeg;
+        }
         return;
     }
     h.ReplaceCharacters(width);
     h.Finish();
+    _clearImageCellRefs(h.colBegDirty, h.colEndDirty);
+    if (columnBeginDirty)
+    {
+        *columnBeginDirty = h.colBegDirty;
+    }
+    if (columnEndDirty)
+    {
+        *columnEndDirty = h.colEndDirty;
+    }
 }
 catch (...)
 {
@@ -623,6 +731,7 @@ try
     }
     h.ReplaceText();
     h.Finish();
+    _clearImageCellRefs(h.colBegDirty, h.colEndDirty);
 
     state.text = state.text.substr(h.charsConsumed);
     // Here's why we set `state.columnEnd` to `colLimit` if there's remaining text:
@@ -802,6 +911,8 @@ try
 
     h.CopyTextFrom(charOffsets);
     h.Finish();
+    _clearImageCellRefs(h.colBegDirty, h.colEndDirty);
+    CopyImageCellRefs(source, sourceColBeg, h.colBeg, h.colEnd);
 
     // state.columnEnd is computed identical to ROW::ReplaceText. Check it out for more information.
     state.columnEnd = h.charsConsumed == chars.size() ? h.colEnd : h.colLimit;
@@ -970,28 +1081,6 @@ std::vector<uint16_t> ROW::GetHyperlinks() const
     return ids;
 }
 
-ImageSlice* ROW::SetImageSlice(ImageSlice::Pointer imageSlice) noexcept
-{
-    _imageSlice = std::move(imageSlice);
-    return GetMutableImageSlice();
-}
-
-const ImageSlice* ROW::GetImageSlice() const noexcept
-{
-    return _imageSlice.get();
-}
-
-ImageSlice* ROW::GetMutableImageSlice() noexcept
-{
-    const auto ptr = _imageSlice.get();
-    if (!ptr)
-    {
-        return nullptr;
-    }
-    ptr->BumpRevision();
-    return ptr;
-}
-
 uint16_t ROW::size() const noexcept
 {
     return _columnCount;
@@ -1131,6 +1220,94 @@ std::wstring_view ROW::GetText(til::CoordType columnBegin, til::CoordType column
     const size_t chEnd = _uncheckedCharOffset(gsl::narrow_cast<size_t>(colEnd));
 #pragma warning(suppress : 26481) // Don't use pointer arithmetic. Use span instead (bounds.1).
     return { _chars.data() + chBeg, chEnd - chBeg };
+}
+
+const ImageCellRef* ROW::GetImageCellRef(const til::CoordType column) const noexcept
+{
+    if (!_imageCellRefs || column < 0 || column >= _columnCount)
+    {
+        return nullptr;
+    }
+
+    const auto& metadata = til::at(_imageCellRefs, column);
+    return metadata.valid ? &metadata : nullptr;
+}
+
+void ROW::SetImageCellRef(const til::CoordType column, const ImageCellRef& metadata)
+{
+    if (column < 0 || column >= _columnCount)
+    {
+        return;
+    }
+
+    if (!_imageCellRefs)
+    {
+        if (!metadata.valid)
+        {
+            return;
+        }
+        _imageCellRefs = std::make_unique<ImageCellRef[]>(_columnCount);
+    }
+    til::at(_imageCellRefs, column) = metadata;
+}
+
+void ROW::RestoreImageCellRefNoAlloc(const til::CoordType column, const ImageCellRef& metadata) noexcept
+{
+    if (column < 0 || column >= _columnCount || !_imageCellRefs)
+    {
+        // A valid snapshot necessarily came from existing storage. Invalid
+        // metadata is deliberately ignored when no storage was allocated.
+        return;
+    }
+
+    til::at(_imageCellRefs, column) = metadata;
+}
+
+void ROW::_clearImageCellRefsSlow(const til::CoordType columnBegin, const til::CoordType columnEnd) noexcept
+{
+    if (!_imageCellRefs)
+    {
+        return;
+    }
+
+    const auto begin = std::clamp<til::CoordType>(columnBegin, 0, _columnCount);
+    const auto end = std::clamp<til::CoordType>(columnEnd, begin, _columnCount);
+    std::fill_n(_imageCellRefs.get() + begin, end - begin, ImageCellRef{});
+}
+
+void ROW::_copyImageCellRefsSlow(const ROW& source, const til::CoordType sourceColumnBegin, const til::CoordType columnBegin, const til::CoordType columnEnd)
+{
+    if (!source._imageCellRefs && !_imageCellRefs)
+    {
+        return;
+    }
+
+    const auto destinationBegin = std::clamp<til::CoordType>(columnBegin, 0, _columnCount);
+    const auto destinationEnd = std::clamp<til::CoordType>(columnEnd, destinationBegin, _columnCount);
+    const auto sourceBegin = std::clamp<til::CoordType>(sourceColumnBegin, 0, source._columnCount);
+    const auto count = std::min(destinationEnd - destinationBegin, source._columnCount - sourceBegin);
+
+    std::vector<ImageCellRef> copied;
+    if (count > 0 && source._imageCellRefs)
+    {
+        copied.reserve(count);
+        for (auto i = 0; i < count; ++i)
+        {
+            copied.emplace_back(til::at(source._imageCellRefs, sourceBegin + i));
+        }
+    }
+
+    _clearImageCellRefs(destinationBegin, destinationEnd);
+    if (copied.empty() || std::none_of(copied.begin(), copied.end(), [](const auto& metadata) { return metadata.valid; }))
+    {
+        return;
+    }
+
+    if (!_imageCellRefs)
+    {
+        _imageCellRefs = std::make_unique<ImageCellRef[]>(_columnCount);
+    }
+    std::copy(copied.begin(), copied.end(), _imageCellRefs.get() + destinationBegin);
 }
 
 til::CoordType ROW::GetLeadingColumnAtCharOffset(const ptrdiff_t offset) const noexcept

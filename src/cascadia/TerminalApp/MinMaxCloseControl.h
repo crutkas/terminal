@@ -25,18 +25,18 @@ namespace winrt::TerminalApp::implementation
         void Focused(bool focused);
 
         void _MinimizeClick(const winrt::Windows::Foundation::IInspectable& sender,
-                            const winrt::Windows::UI::Xaml::RoutedEventArgs& e);
+                            const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
         void _MaximizeClick(const winrt::Windows::Foundation::IInspectable& sender,
-                            const winrt::Windows::UI::Xaml::RoutedEventArgs& e);
+                            const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
         void _CloseClick(const winrt::Windows::Foundation::IInspectable& sender,
-                         const winrt::Windows::UI::Xaml::RoutedEventArgs& e);
+                         const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
 
-        til::typed_event<TerminalApp::MinMaxCloseControl, winrt::Windows::UI::Xaml::RoutedEventArgs> MinimizeClick;
-        til::typed_event<TerminalApp::MinMaxCloseControl, winrt::Windows::UI::Xaml::RoutedEventArgs> MaximizeClick;
-        til::typed_event<TerminalApp::MinMaxCloseControl, winrt::Windows::UI::Xaml::RoutedEventArgs> CloseClick;
+        til::typed_event<TerminalApp::MinMaxCloseControl, winrt::Microsoft::UI::Xaml::RoutedEventArgs> MinimizeClick;
+        til::typed_event<TerminalApp::MinMaxCloseControl, winrt::Microsoft::UI::Xaml::RoutedEventArgs> MaximizeClick;
+        til::typed_event<TerminalApp::MinMaxCloseControl, winrt::Microsoft::UI::Xaml::RoutedEventArgs> CloseClick;
 
         bool _focused{ false };
-        std::shared_ptr<ThrottledFunc<winrt::Windows::UI::Xaml::Controls::Button>> _displayToolTip{ nullptr };
+        std::shared_ptr<ThrottledFunc<winrt::Microsoft::UI::Xaml::Controls::Button>> _displayToolTip{ nullptr };
         std::optional<CaptionButton> _lastPressedButton{ std::nullopt };
 
     private:

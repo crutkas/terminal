@@ -5,7 +5,7 @@ namespace Microsoft.Terminal.UI.Markdown
 {
     static runtimeclass Builder
     {
-        static Windows.UI.Xaml.Controls.RichTextBlock Convert(String text, String baseUrl);
+        static Microsoft.UI.Xaml.Controls.RichTextBlock Convert(String text, String baseUrl);
     };
 
 }

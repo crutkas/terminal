@@ -15,12 +15,12 @@ namespace winrt::TerminalApp::implementation
 
         DEPENDENCY_PROPERTY(winrt::hstring, Text);
         DEPENDENCY_PROPERTY(winrt::Windows::Foundation::Collections::IVector<winrt::TerminalApp::HighlightedRun>, HighlightedRuns);
-        DEPENDENCY_PROPERTY(winrt::Windows::UI::Xaml::Style, TextBlockStyle);
-        DEPENDENCY_PROPERTY(winrt::Windows::UI::Xaml::Style, HighlightedRunStyle);
+        DEPENDENCY_PROPERTY(winrt::Microsoft::UI::Xaml::Style, TextBlockStyle);
+        DEPENDENCY_PROPERTY(winrt::Microsoft::UI::Xaml::Style, HighlightedRunStyle);
 
     private:
         static void _InitializeProperties();
-        static void _onPropertyChanged(const Windows::UI::Xaml::DependencyObject& o, const Windows::UI::Xaml::DependencyPropertyChangedEventArgs& e);
+        static void _onPropertyChanged(const Microsoft::UI::Xaml::DependencyObject& o, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
         void _updateTextAndStyle();
     };
 }

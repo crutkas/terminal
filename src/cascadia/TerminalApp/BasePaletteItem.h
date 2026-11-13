@@ -11,7 +11,7 @@ namespace winrt::TerminalApp::implementation
     public:
         winrt::TerminalApp::PaletteItemType Type() { return Ty; }
 
-        Windows::UI::Xaml::Controls::IconElement ResolvedIcon()
+        Microsoft::UI::Xaml::Controls::IconElement ResolvedIcon()
         {
             const auto icon{ static_cast<T*>(this)->Icon() };
             if (!icon.empty())
@@ -29,7 +29,7 @@ namespace winrt::TerminalApp::implementation
     protected:
         void BaseRaisePropertyChanged(wil::zwstring_view property)
         {
-            PropertyChanged.raise(*static_cast<T*>(this), winrt::Windows::UI::Xaml::Data::PropertyChangedEventArgs{ property });
+            PropertyChanged.raise(*static_cast<T*>(this), winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ property });
         }
 
         void InvalidateResolvedIcon()

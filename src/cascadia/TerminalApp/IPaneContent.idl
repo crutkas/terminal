@@ -25,8 +25,9 @@ namespace TerminalApp
 
     interface IPaneContent
     {
-        Windows.UI.Xaml.FrameworkElement GetRoot();
-        void UpdateSettings(Microsoft.Terminal.Settings.Model.CascadiaSettings settings);
+        Microsoft.UI.Xaml.FrameworkElement GetRoot();
+        void UpdateSettings(Microsoft.Terminal.Settings.Model.CascadiaSettings settings,
+                            Microsoft.Terminal.Settings.Model.WindowSettings windowSettings);
 
         Windows.Foundation.Size MinimumSize { get; };
 
@@ -36,11 +37,11 @@ namespace TerminalApp
         Boolean ReadOnly { get; };
         String Icon { get; };
         Windows.Foundation.IReference<Windows.UI.Color> TabColor { get; };
-        Windows.UI.Xaml.Media.Brush BackgroundBrush { get; };
+        Microsoft.UI.Xaml.Media.Brush BackgroundBrush { get; };
 
         Microsoft.Terminal.Settings.Model.INewContentArgs GetNewTerminalArgs(BuildStartupKind kind);
 
-        void Focus(Windows.UI.Xaml.FocusState reason);
+        void Focus(Microsoft.UI.Xaml.FocusState reason);
 
         void Close();
 

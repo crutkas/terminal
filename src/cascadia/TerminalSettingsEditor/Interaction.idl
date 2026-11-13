@@ -5,7 +5,7 @@ import "InteractionViewModel.idl";
 
 namespace Microsoft.Terminal.Settings.Editor
 {
-    [default_interface] runtimeclass Interaction : Windows.UI.Xaml.Controls.Page
+    [default_interface] runtimeclass Interaction : Microsoft.UI.Xaml.Controls.Page
     {
         Interaction();
         InteractionViewModel ViewModel { get; };

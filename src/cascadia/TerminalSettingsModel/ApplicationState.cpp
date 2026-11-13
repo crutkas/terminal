@@ -450,7 +450,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         return result;
     }
 
-    Windows::Foundation::Collections::IMapView<hstring, Model::WindowLayout> ApplicationState::AllPersistedWorkspaces()
+    winrt::Windows::Foundation::Collections::IMapView<hstring, Model::WindowLayout> ApplicationState::AllPersistedWorkspaces()
     {
         const auto state = _state.lock_shared();
         if (state->PersistedWorkspaces && *state->PersistedWorkspaces)

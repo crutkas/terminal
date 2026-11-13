@@ -10,6 +10,8 @@ class ConsoleArguments;
 
 namespace Microsoft::Console::VirtualTerminal
 {
+    enum class DeviceAttribute : uint64_t;
+
     class VtIo
     {
     public:
@@ -31,6 +33,7 @@ namespace Microsoft::Console::VirtualTerminal
 
             void BackupCursor() const;
             void WriteUTF8(std::string_view str) const;
+            void WriteUTF8TranslateCRLF(std::string_view str) const;
             void WriteUTF16(std::wstring_view str) const;
             void WriteUTF16TranslateCRLF(std::wstring_view str) const;
             void WriteUTF16StripControlChars(std::wstring_view str) const;

@@ -14,7 +14,7 @@ namespace Microsoft.Terminal.Settings.Editor
         Emoji
     };
 
-    [default_interface] runtimeclass IconPicker : Windows.UI.Xaml.Controls.UserControl, Windows.UI.Xaml.Data.INotifyPropertyChanged
+    [default_interface] runtimeclass IconPicker : Microsoft.UI.Xaml.Controls.UserControl, Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         IconPicker();
 
@@ -31,10 +31,10 @@ namespace Microsoft.Terminal.Settings.Editor
         Windows.Foundation.Collections.IObservableVector<EnumEntry> BuiltInIcons { get; };
         Windows.Foundation.Collections.IObservableVector<EnumEntry> FilteredBuiltInIconList { get; };
 
-        static Windows.UI.Xaml.Controls.IconSource BuiltInIconConverter(IInspectable iconVal);
+        static Microsoft.UI.Xaml.Controls.IconSource BuiltInIconConverter(IInspectable iconVal);
 
         String CurrentIconPath;
-        static Windows.UI.Xaml.DependencyProperty CurrentIconPathProperty { get; };
+        static Microsoft.UI.Xaml.DependencyProperty CurrentIconPathProperty { get; };
 
         IHostedInWindow WindowRoot;
     }

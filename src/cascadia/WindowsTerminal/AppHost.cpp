@@ -7,15 +7,17 @@
 #include <dwmapi.h>
 #include <TerminalThemeHelpers.h>
 #include <til/latch.h>
+#include <winrt/Microsoft.UI.Xaml.Shapes.h>
 
 #include "VirtualDesktopUtils.h"
 #include "WindowEmperor.h"
+#include <TearOutLog.h>
 #include "../types/inc/utils.hpp"
 
 using namespace winrt::Windows::UI;
-using namespace winrt::Windows::UI::Composition;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Hosting;
+using namespace winrt::Microsoft::UI::Composition;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Hosting;
 using namespace winrt::Windows::Foundation::Numerics;
 using namespace winrt::Microsoft::Terminal;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
@@ -44,10 +46,11 @@ winrt::com_ptr<IVirtualDesktopManager> getDesktopManager()
     return *guard;
 }
 
-AppHost::AppHost(WindowEmperor* manager, const winrt::TerminalApp::AppLogic& logic, winrt::TerminalApp::WindowRequestedArgs args) noexcept :
+AppHost::AppHost(WindowEmperor* manager, const winrt::TerminalApp::AppLogic& logic, winrt::TerminalApp::WindowRequestedArgs args, bool tearOutStandby) noexcept :
     _appLogic{ logic },
     _windowManager{ manager }
 {
+    _tearOutStandby = tearOutStandby;
     _HandleCommandlineArgs(args);
 
     // _HandleCommandlineArgs will create a _windowLogic
@@ -84,11 +87,11 @@ AppHost::AppHost(WindowEmperor* manager, const winrt::TerminalApp::AppLogic& log
     QueryPerformanceCounter(&_lastActivatedTime);
 }
 
-bool AppHost::OnDirectKeyEvent(const uint32_t vkey, const uint8_t scanCode, const bool down)
+bool AppHost::OnDirectKeyEvent(const uint32_t vkey, const uint8_t scanCode, const bool extended, const bool down)
 {
     if (_windowLogic)
     {
-        return _windowLogic.OnDirectKeyEvent(vkey, scanCode, down);
+        return _windowLogic.OnDirectKeyEvent(vkey, scanCode, extended, down);
     }
     return false;
 }
@@ -130,7 +133,20 @@ void AppHost::_HandleCommandlineArgs(const winrt::TerminalApp::WindowRequestedAr
 {
     // We did want to make a window, so let's instantiate it here.
     // We don't have XAML yet, but we do have other stuff.
-    _windowLogic = _appLogic.CreateNewWindow();
+    //
+    // Pass the WindowName along to CreateNewWindow, so that the AppLogic can
+    // pick up per-window startupActions (rather than just the defaults).
+    _windowLogic = _appLogic.CreateNewWindow(windowArgs.WindowName());
+
+    if (_tearOutStandby)
+    {
+        // A hidden, tab-less window kept ready for TabView tab tear-out. It
+        // gets its first tab (and a real window id) once it's adopted.
+        _windowLogic.SetTearOutStandby(true);
+        _launchShowWindowCommand = SW_HIDE;
+        _windowLogic.WindowId(windowArgs.Id());
+        return;
+    }
 
     if (const auto layout = windowArgs.PersistedLayout())
     {
@@ -169,6 +185,9 @@ void AppHost::_HandleCommandlineArgs(const winrt::TerminalApp::WindowRequestedAr
 
     _windowLogic.WindowName(windowArgs.WindowName());
     _windowLogic.WindowId(windowArgs.Id());
+
+    // Boot the first tab's shell while XAML is still starting up.
+    _windowLogic.PrespawnStartupConnection();
 }
 
 // Method Description:
@@ -186,11 +205,22 @@ void AppHost::Initialize()
 {
     // You aren't allowed to do ANY XAML before this line!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
     _window->Initialize();
+    WT_STARTUP_MARK("ahWindowInit");
+
+    // Signals once XAML has produced a frame, so ShowWindow never reveals an unpainted window (GH#11561).
+    _firstFrameRenderedToken = winrt::Microsoft::UI::Xaml::Media::CompositionTarget::Rendered([ev = _firstFrameRendered](auto&&, auto&&) {
+        if (!ev.is_signaled())
+        {
+            WT_STARTUP_MARK("firstFrame");
+        }
+        ev.SetEvent();
+    });
 
     if (auto withWindow{ _windowLogic.try_as<IInitializeWithWindow>() })
     {
         // You aren't allowed to do anything with the TerminalPage before this line!!!!!!!
         withWindow->Initialize(_window->GetHandle());
+        WT_STARTUP_MARK("ahWithWindow");
     }
 
     if (_useNonClientArea)
@@ -259,7 +289,9 @@ void AppHost::Initialize()
     _revokers.PropertyChanged = _windowLogic.PropertyChanged(winrt::auto_revoke, { this, &AppHost::_PropertyChangedHandler });
 
     _appLogic.Create();
+    WT_STARTUP_MARK("ahAppCreate");
     _windowLogic.Create();
+    WT_STARTUP_MARK("ahWindowCreate");
 
     _revokers.TitleChanged = _windowLogic.TitleChanged(winrt::auto_revoke, { this, &AppHost::_AppTitleChanged });
     _revokers.CloseWindowRequested = _windowLogic.CloseWindowRequested(winrt::auto_revoke, { this, &AppHost::_CloseRequested });
@@ -285,6 +317,7 @@ void AppHost::Initialize()
     _revokers.RequestWindowList = _windowLogic.RequestWindowList(winrt::auto_revoke, { this, &AppHost::_HandleRequestWindowList });
     _revokers.RequestOpenWindow = _windowLogic.RequestOpenWindow(winrt::auto_revoke, { this, &AppHost::_HandleOpenWindowRequested });
     _revokers.RequestNewWindow = _windowLogic.RequestNewWindow(winrt::auto_revoke, { this, &AppHost::_HandleNewWindowRequested });
+    _revokers.RequestTearOutWindow = _windowLogic.RequestTearOutWindow(winrt::auto_revoke, { this, &AppHost::_HandleTearOutWindowRequested });
 
     // BODGY
     // On certain builds of Windows, when Terminal is set as the default
@@ -293,7 +326,9 @@ void AppHost::Initialize()
     // applications. This call into TerminalThemeHelpers will tell our
     // compositor to automatically complete animations that are scheduled
     // while the screen is off.
-    TerminalTrySetAutoCompleteAnimationsWhenOccluded(static_cast<::IUnknown*>(winrt::get_abi(_windowLogic.GetRoot())), true);
+    // TODO(winui3): TerminalTrySetAutoCompleteAnimationsWhenOccluded targets the
+    // system XAML compositor and can't accept a WinUI 3 element. Needs a WinUI 3
+    // equivalent before shipping as the default terminal.
 
     _window->SetSnapDimensionCallback([this](auto&& PH1, auto&& PH2) { return _windowLogic.CalcSnappedDimension(std::forward<decltype(PH1)>(PH1), std::forward<decltype(PH2)>(PH2)); });
 
@@ -355,7 +390,7 @@ winrt::Windows::Foundation::IAsyncOperation<winrt::guid> AppHost::GetVirtualDesk
         co_return _virtualDesktopId;
     }
 
-    const auto dispatcher = _windowLogic.GetRoot().Dispatcher();
+    const auto dispatcher = _windowLogic.GetRoot().DispatcherQueue();
     const auto hwnd = _window->GetHandle();
     const auto weakThis = weak_from_this();
     const auto desktopManager = getDesktopManager();
@@ -707,13 +742,22 @@ void AppHost::_resizeWindow(const HWND hwnd, til::size newSize)
 // - arg: the UIElement to use as the new Titlebar content.
 // Return Value:
 // - <none>
-void AppHost::_UpdateTitleBarContent(const winrt::Windows::Foundation::IInspectable&, const winrt::Windows::UI::Xaml::UIElement& arg)
+void AppHost::_UpdateTitleBarContent(const winrt::Windows::Foundation::IInspectable&, const winrt::Microsoft::UI::Xaml::UIElement& arg)
 {
     if (_useNonClientArea)
     {
         auto nonClientWindow{ static_cast<NonClientIslandWindow*>(_window.get()) };
         nonClientWindow->SetTitlebarContent(arg);
         nonClientWindow->SetTitlebarBackground(_windowLogic.TitlebarBrush());
+        if (const auto search{ nonClientWindow->CommandSearchButton() })
+        {
+            _commandSearchClickRevoker = search.Click(winrt::auto_revoke, [weakThis = weak_from_this()](auto&&, auto&&) {
+                if (const auto self{ weakThis.lock() })
+                {
+                    self->_windowLogic.OpenCommandPalette();
+                }
+            });
+        }
     }
 
     _updateTheme();
@@ -811,7 +855,7 @@ void AppHost::_WindowMouseWheeled(const winrt::Windows::Foundation::Point coord,
     if (_windowLogic)
     {
         // Find all the elements that are underneath the mouse
-        auto elems = Xaml::Media::VisualTreeHelper::FindElementsInHostCoordinates(coord, _windowLogic.GetRoot());
+        auto elems = winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::FindElementsInHostCoordinates(coord, _windowLogic.GetRoot());
         for (const auto& e : elems)
         {
             // If that element has implemented IMouseWheelListener, call OnMouseWheel on that element.
@@ -951,13 +995,13 @@ void AppHost::_DisplayWindowId(const winrt::Windows::Foundation::IInspectable& /
     _windowLogic.IdentifyWindow();
 }
 
-static double _opacityFromBrush(const winrt::Windows::UI::Xaml::Media::Brush& brush)
+static double _opacityFromBrush(const winrt::Microsoft::UI::Xaml::Media::Brush& brush)
 {
-    if (auto acrylic = brush.try_as<winrt::Windows::UI::Xaml::Media::AcrylicBrush>())
+    if (auto acrylic = brush.try_as<winrt::Microsoft::UI::Xaml::Media::AcrylicBrush>())
     {
         return acrylic.TintOpacity();
     }
-    else if (auto solidColor = brush.try_as<winrt::Windows::UI::Xaml::Media::SolidColorBrush>())
+    else if (auto solidColor = brush.try_as<winrt::Microsoft::UI::Xaml::Media::SolidColorBrush>())
     {
         return solidColor.Opacity();
     }
@@ -968,11 +1012,11 @@ static bool _isActuallyDarkTheme(const auto requestedTheme)
 {
     switch (requestedTheme)
     {
-    case winrt::Windows::UI::Xaml::ElementTheme::Light:
+    case winrt::Microsoft::UI::Xaml::ElementTheme::Light:
         return false;
-    case winrt::Windows::UI::Xaml::ElementTheme::Dark:
+    case winrt::Microsoft::UI::Xaml::ElementTheme::Dark:
         return true;
-    case winrt::Windows::UI::Xaml::ElementTheme::Default:
+    case winrt::Microsoft::UI::Xaml::ElementTheme::Default:
     default:
         return Theme::IsSystemInDarkTheme();
     }
@@ -991,7 +1035,7 @@ void _frameColorHelper(const HWND h, const COLORREF color)
 
 void AppHost::_updateTheme()
 {
-    auto theme = _appLogic.Settings().GlobalSettings().CurrentTheme();
+    auto theme = _windowLogic.Theme();
 
     _window->OnApplicationThemeChanged(theme.RequestedTheme());
 
@@ -1095,6 +1139,7 @@ void AppHost::_IsQuakeWindowChanged(const winrt::Windows::Foundation::IInspectab
 void AppHost::_RequestQuitAll(const winrt::Windows::Foundation::IInspectable&,
                               const winrt::Windows::Foundation::IInspectable&)
 {
+    TearOutLog::LogWithStack("apphost RequestQuitAll -> PostQuitMessage");
     PostQuitMessage(0);
 }
 
@@ -1226,11 +1271,46 @@ void AppHost::_WindowMoved()
 void AppHost::_CloseRequested(const winrt::Windows::Foundation::IInspectable& /*sender*/,
                               const winrt::Windows::Foundation::IInspectable& /*args*/)
 {
+    // A standby tear-out window stays alive (hidden) for reuse; TabView posts
+    // WM_CLOSE to it after every tab click that didn't turn into a tear-out.
+    // Also only post once: the emperor decrements its window count per post.
+    TearOutLog::Log("apphost CloseRequested host=%p windowId=%llu standby=%d alreadyRequested=%d", this, static_cast<unsigned long long>(_windowLogic ? _windowLogic.WindowProperties().WindowId() : 0), _tearOutStandby ? 1 : 0, _closeRequested ? 1 : 0);
+    if (_tearOutStandby || std::exchange(_closeRequested, true))
+    {
+        return;
+    }
+    TearOutLog::LogWithStack("apphost CloseRequested -> WM_CLOSE_TERMINAL_WINDOW");
     PostMessageW(_windowManager->GetMainWindow(), WindowEmperor::WM_CLOSE_TERMINAL_WINDOW, 0, reinterpret_cast<LPARAM>(this));
 }
 
+void AppHost::AdoptAsTornOutWindow(uint64_t windowId)
+{
+    _tearOutStandby = false;
+    _launchShowWindowCommand = SW_NORMAL;
+    _windowLogic.WindowId(windowId);
+    _windowLogic.SetTearOutStandby(false);
+}
+
+void AppHost::_HandleTearOutWindowRequested(const winrt::Windows::Foundation::IInspectable& /*sender*/,
+                                            const winrt::TerminalApp::TearOutWindowRequestArgs& args)
+{
+    if (!args.Adopt())
+    {
+        if (const auto hwnd = _windowManager->PrepareTearOutWindow())
+        {
+            args.AppWindowId(winrt::Microsoft::UI::GetWindowIdFromWindow(hwnd).Value);
+        }
+        TearOutLog::Log("apphost TearOutWindowRequested -> appWindowId=%llu", static_cast<unsigned long long>(args.AppWindowId()));
+        return;
+    }
+
+    const auto hwnd = winrt::Microsoft::UI::GetWindowFromWindowId(winrt::Microsoft::UI::WindowId{ args.AppWindowId() });
+    args.TerminalWindowId(_windowManager->AdoptTearOutWindow(hwnd));
+    TearOutLog::Log("apphost Adopt appWindowId=%llu hwnd=%p -> terminalWindowId=%llu", static_cast<unsigned long long>(args.AppWindowId()), hwnd, static_cast<unsigned long long>(args.TerminalWindowId()));
+}
+
 void AppHost::_PropertyChangedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
-                                      const winrt::Windows::UI::Xaml::Data::PropertyChangedEventArgs& e)
+                                      const winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& e)
 {
     if (e.PropertyName() == L"TitlebarBrush")
     {
@@ -1247,10 +1327,96 @@ void AppHost::_PropertyChangedHandler(const winrt::Windows::Foundation::IInspect
     }
 }
 
+// Diagnostic (WT_EFFECT_PROBE): lists every element in the live tree that uses a
+// brush other than a SolidColorBrush, since those can require the compositor to
+// compile effect shaders before it can present.
+static void _dumpBrushes(const DependencyObject& node, int depth, FILE* file)
+{
+    const auto check = [&](const Media::Brush& brush, const wchar_t* prop) {
+        if (!brush || brush.try_as<Media::SolidColorBrush>())
+        {
+            return;
+        }
+        const auto fe = node.try_as<FrameworkElement>();
+        fwprintf(file, L"%d %s.%s = %s name=%s vis=%d size=%.0fx%.0f", depth, winrt::get_class_name(node).c_str(), prop, winrt::get_class_name(brush).c_str(), fe ? fe.Name().c_str() : L"", fe ? static_cast<int>(fe.Visibility()) : -1, fe ? fe.ActualWidth() : 0.0, fe ? fe.ActualHeight() : 0.0);
+        if (const auto acrylic = brush.try_as<Media::AcrylicBrush>())
+        {
+            const auto t = acrylic.TintColor();
+            const auto f = acrylic.FallbackColor();
+            fwprintf(file, L" tint=#%02x%02x%02x%02x op=%.2f fallback=#%02x%02x%02x%02x alwaysFallback=%d", t.A, t.R, t.G, t.B, acrylic.TintOpacity(), f.A, f.R, f.G, f.B, acrylic.AlwaysUseFallback());
+        }
+        fwprintf(file, L"\n");
+    };
+    if (const auto c = node.try_as<Controls::Control>())
+    {
+        check(c.Background(), L"Background");
+        check(c.BorderBrush(), L"BorderBrush");
+    }
+    else if (const auto p = node.try_as<Controls::Panel>())
+    {
+        check(p.Background(), L"Background");
+    }
+    else if (const auto b = node.try_as<Controls::Border>())
+    {
+        check(b.Background(), L"Background");
+        check(b.BorderBrush(), L"BorderBrush");
+    }
+    else if (const auto cp = node.try_as<Controls::ContentPresenter>())
+    {
+        check(cp.Background(), L"Background");
+        check(cp.BorderBrush(), L"BorderBrush");
+    }
+    else if (const auto s = node.try_as<Shapes::Shape>())
+    {
+        check(s.Fill(), L"Fill");
+        check(s.Stroke(), L"Stroke");
+    }
+    const auto count = Media::VisualTreeHelper::GetChildrenCount(node);
+    for (int32_t i = 0; i < count; ++i)
+    {
+        _dumpBrushes(Media::VisualTreeHelper::GetChild(node, i), depth + 1, file);
+    }
+}
+
+static safe_void_coroutine _dumpBrushesForProbe(UIElement root)
+{
+    wchar_t dir[MAX_PATH];
+    const auto len = GetEnvironmentVariableW(L"WT_EFFECT_PROBE", &dir[0], MAX_PATH);
+    if (len == 0 || len >= MAX_PATH - 16 || !root)
+    {
+        co_return;
+    }
+    const auto dispatcher = root.DispatcherQueue();
+    for (const auto pass : { 0, 1 })
+    {
+        if (pass)
+        {
+            co_await winrt::resume_after(800ms);
+            co_await wil::resume_foreground(dispatcher);
+        }
+        FILE* file = nullptr;
+        if (_wfopen_s(&file, fmt::format(L"{}\\tree{}.txt", std::wstring_view{ dir, len }, pass).c_str(), L"w") || !file)
+        {
+            co_return;
+        }
+        _dumpBrushes(root, 0, file);
+        if (const auto xamlRoot = root.XamlRoot())
+        {
+            for (const auto& popup : Media::VisualTreeHelper::GetOpenPopupsForXamlRoot(xamlRoot))
+            {
+                fwprintf(file, L"popup %s\n", popup.Name().c_str());
+                _dumpBrushes(popup, 1, file);
+            }
+        }
+        fclose(file);
+    }
+}
+
 safe_void_coroutine AppHost::_WindowInitializedHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
                                                        const winrt::Windows::Foundation::IInspectable& /*arg*/)
 {
     _isWindowInitialized = WindowInitializedState::Initializing;
+    WT_STARTUP_MARK("windowInitialized");
 
     // GH#11561: We're totally done being initialized. Resize the window to
     // match the initial settings, and then call ShowWindow to finally make us
@@ -1267,16 +1433,36 @@ safe_void_coroutine AppHost::_WindowInitializedHandler(const winrt::Windows::Fou
         nCmdShow = SW_MAXIMIZE;
     }
 
-    // Delay ShowWindow() until after XAML's initial layout pass is complete.
+    // Delay ShowWindow() until XAML has rendered its first frame. Waiting on the
+    // Rendered signal (instead of a Low-priority dispatcher hop, which queues
+    // behind all other startup work) shows the window as soon as it's painted.
+    // The timeout keeps us from staying hidden if no frame is ever produced.
     auto weakThis{ weak_from_this() };
-    co_await wil::resume_foreground(_windowLogic.GetRoot().Dispatcher(), winrt::Windows::UI::Core::CoreDispatcherPriority::Low);
+    const auto dispatcher = _windowLogic.GetRoot().DispatcherQueue();
+    if (!_firstFrameRendered.is_signaled())
+    {
+        co_await winrt::resume_on_signal(_firstFrameRendered.get(), std::chrono::milliseconds{ 500 });
+    }
+    co_await wil::resume_foreground(dispatcher, winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Normal);
     const auto strongThis = weakThis.lock();
     if (!strongThis || _window == nullptr)
     {
         co_return;
     }
+    if (_firstFrameRenderedToken)
+    {
+        winrt::Microsoft::UI::Xaml::Media::CompositionTarget::Rendered(std::exchange(_firstFrameRenderedToken, {}));
+    }
 
+    WT_STARTUP_MARK("showWindow");
+    if (_tearOutStandby)
+    {
+        // Stay hidden; TabView shows the window itself when a tab is torn out.
+        _isWindowInitialized = WindowInitializedState::Initialized;
+        co_return;
+    }
     ShowWindow(_window->GetHandle(), nCmdShow);
+    _dumpBrushesForProbe(_windowLogic.GetRoot());
 
     // If we didn't start the window hidden (in one way or another), then try to
     // pull ourselves to the foreground. Don't necessarily do a whole "summon",
@@ -1396,6 +1582,7 @@ void AppHost::_handleMoveContent(const winrt::Windows::Foundation::IInspectable&
         sanitizedWindowName = windowName;
     }
 
+    TearOutLog::Log("apphost MoveContent window='%ls' targetFound=%d tabIndex=%u hasPosition=%d", windowName.c_str(), target ? 1 : 0, args.TabIndex(), windowBoundsReference ? 1 : 0);
     if (target)
     {
         target->_windowLogic.AttachContent(args.Content(), args.TabIndex());

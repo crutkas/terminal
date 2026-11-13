@@ -4,7 +4,8 @@
 #include "pch.h"
 #include "WindowEmperor.h"
 
-#include <CoreWindow.h>
+#include <DispatcherQueue.h>
+#pragma comment(lib, "CoreMessaging.lib") // CreateDispatcherQueueController
 #include <ScopedResourceLoader.h>
 #include <WtExeUtils.h>
 #include <til/hash.h>
@@ -13,6 +14,7 @@
 #include <sddl.h>
 #include <propkey.h>
 #include <propvarutil.h>
+#include <TearOutLog.h>
 
 #include "AppHost.h"
 #include "resource.h"
@@ -266,34 +268,66 @@ void WindowEmperor::CreateNewWindow(winrt::TerminalApp::WindowRequestedArgs args
         args.Id(newId + 1);
     }
 
+    WT_STARTUP_MARK("createWindow");
     auto host = std::make_shared<AppHost>(this, _app.Logic(), std::move(args));
+    WT_STARTUP_MARK("hostConstructed");
     host->Initialize();
+    WT_STARTUP_MARK("hostInitialized");
     _handoffTimeoutTimer.Stop();
     _windowCount += 1;
     _windows.emplace_back(std::move(host));
+    TearOutLog::Log("emperor CreateNewWindow windowId=%llu windowCount=%d windows=%zu", static_cast<unsigned long long>(_windows.back()->Logic().WindowProperties().WindowId()), _windowCount, _windows.size());
+}
 
-    if (_windowCount == 1)
+HWND WindowEmperor::PrepareTearOutWindow()
+{
+    _assertIsMainThread();
+
+    if (!_tearOutStandby)
     {
-        // The first CoreWindow is created implicitly by XAML and parented to the
-        // first XAML island. We parent it to our initial window for 2 reasons:
-        // * On Windows 10 the CoreWindow will show up as a visible window on the taskbar
-        //   due to a WinUI bug, and this will hide it, because our initial window is hidden.
-        // * When we DestroyWindow() the island it will destroy the CoreWindow,
-        //   and it's not possible to recreate it. That's also a WinUI bug.
-        //
-        // Note that this must be done after the first window (= first island) is created.
-        if (const auto coreWindow = winrt::Windows::UI::Core::CoreWindow::GetForCurrentThread())
+        try
         {
-            if (const auto interop = coreWindow.try_as<ICoreWindowInterop>())
-            {
-                HWND coreHandle = nullptr;
-                if (SUCCEEDED(interop->get_WindowHandle(&coreHandle)) && coreHandle)
-                {
-                    SetParent(coreHandle, _window.get());
-                }
-            }
+            winrt::TerminalApp::WindowRequestedArgs args{ uint64_t{ 0 }, winrt::TerminalApp::CommandlineArgs{ nullptr } };
+            auto host = std::make_shared<AppHost>(this, _app.Logic(), std::move(args), true);
+            host->Initialize();
+            _tearOutStandby = std::move(host);
+            TearOutLog::Log("emperor PrepareTearOutWindow created standby hwnd=%p windowCount=%d", _tearOutStandby->GetWindow()->GetHandle(), _windowCount);
+        }
+        catch (...)
+        {
+            LOG_CAUGHT_EXCEPTION();
+            TearOutLog::Log("emperor PrepareTearOutWindow FAILED to create standby");
+            return nullptr;
         }
     }
+    return _tearOutStandby->GetWindow()->GetHandle();
+}
+
+uint64_t WindowEmperor::AdoptTearOutWindow(HWND hwnd)
+{
+    _assertIsMainThread();
+
+    // TabView doesn't always hand us back the window it was given; the
+    // standby is the only candidate, so a missing handle means the standby.
+    if (!_tearOutStandby || (hwnd && _tearOutStandby->GetWindow()->GetHandle() != hwnd))
+    {
+        TearOutLog::Log("emperor AdoptTearOutWindow REJECTED hwnd=%p standby=%p windowCount=%d", hwnd, _tearOutStandby ? _tearOutStandby->GetWindow()->GetHandle() : nullptr, _windowCount);
+        return 0;
+    }
+
+    uint64_t newId = 0;
+    for (const auto& host : _windows)
+    {
+        newId = std::max(newId, host->Logic().WindowProperties().WindowId());
+    }
+    newId += 1;
+
+    auto host = std::move(_tearOutStandby);
+    host->AdoptAsTornOutWindow(newId);
+    _windowCount += 1;
+    _windows.emplace_back(std::move(host));
+    TearOutLog::Log("emperor AdoptTearOutWindow adopted hwnd=%p as windowId=%llu windowCount=%d windows=%zu", hwnd, static_cast<unsigned long long>(newId), _windowCount, _windows.size());
+    return newId;
 }
 
 // Public entry point used by in-process callers (e.g. AppHost reacting to a
@@ -368,6 +402,63 @@ AppHost* WindowEmperor::_mostRecentWindow() const noexcept
     return mostRecent;
 }
 
+// Loading a .lnk through IShellLink resolves its target through the shell
+// namespace, which costs milliseconds per pin on every unpackaged launch. A
+// shortcut to us stores our file name verbatim (UTF-16 in its ID list, ANSI in
+// its LinkInfo), so a raw byte scan cheaply rules out shortcuts to other apps.
+// Returns true when unsure, so the caller falls back to the full check.
+static bool lnkMayTarget(const std::wstring& lnkPath, const std::wstring_view exeName)
+{
+    const wil::unique_hfile file{ CreateFileW(lnkPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr) };
+    LARGE_INTEGER size{};
+    if (!file || !GetFileSizeEx(file.get(), &size) || size.QuadPart > 1024 * 1024 || exeName.empty())
+    {
+        return true;
+    }
+
+    std::string data(gsl::narrow_cast<size_t>(size.QuadPart), '\0');
+    DWORD read = 0;
+    if (!ReadFile(file.get(), data.data(), gsl::narrow_cast<DWORD>(data.size()), &read, nullptr))
+    {
+        return true;
+    }
+    data.resize(read);
+
+    const auto lower = [](const wchar_t ch) noexcept { return ch >= L'A' && ch <= L'Z' ? ch | 0x20 : ch; };
+    for (const auto ch : exeName)
+    {
+        if (ch >= 0x80)
+        {
+            return true;
+        }
+    }
+
+    const auto matchesAt = [&](const size_t offset, const size_t stride) noexcept {
+        for (size_t i = 0; i < exeName.size(); ++i)
+        {
+            const auto pos = offset + i * stride;
+            if (lower(static_cast<unsigned char>(data[pos])) != lower(exeName[i]) || (stride == 2 && data[pos + 1] != '\0'))
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    for (const size_t stride : { 1, 2 })
+    {
+        const auto span = (exeName.size() - 1) * stride + stride;
+        for (size_t offset = 0; offset + span <= data.size(); ++offset)
+        {
+            if (matchesAt(offset, stride))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // GH#20053: The shell resolves taskbar grouping identity as: per-window AUMID >
 // per-process AUMID > auto-derived from exe path. Before we started setting a
 // process AUMID, both the pinned .lnk and the process used auto-derived
@@ -392,6 +483,7 @@ AppHost* WindowEmperor::_mostRecentWindow() const noexcept
 void WindowEmperor::_setupAumid(const std::wstring& aumid)
 {
     const auto ourExePath = wil::GetModuleFileNameW<std::wstring>(nullptr);
+    const auto ourExeName = std::wstring_view{ ourExePath }.substr(ourExePath.rfind(L'\\') + 1);
 
     bool needsDeferredStamping = false;
     std::wstring pinnedLnkPath;
@@ -409,6 +501,11 @@ void WindowEmperor::_setupAumid(const std::wstring& aumid)
         do
         {
             const auto lnkPath = taskbarDir + findData.cFileName;
+
+            if (!lnkMayTarget(lnkPath, ourExeName))
+            {
+                continue;
+            }
 
             wil::com_ptr<IShellLinkW> shellLink;
             if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&shellLink))))
@@ -544,6 +641,8 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
         __assume(false);
     }
 
+    WT_STARTUP_MARK("mutexAcquired");
+
     // !! LOAD BEARING !!
     // This prevents loader lock contention with some versions of the nvidia
     // driver, which calls SHGetKnownFolderPath triggering a delay load while
@@ -553,8 +652,21 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
         SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &localAppDataFolder);
     }
 
+    if (!winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread())
+    {
+        _winAppSdkDispatcherQueueController = winrt::Microsoft::UI::Dispatching::DispatcherQueueController::CreateOnCurrentThread();
+    }
+    if (!winrt::Windows::System::DispatcherQueue::GetForCurrentThread())
+    {
+        const DispatcherQueueOptions options{ sizeof(DispatcherQueueOptions), DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE };
+        winrt::check_hresult(CreateDispatcherQueueController(options, reinterpret_cast<PDISPATCHERQUEUECONTROLLER*>(winrt::put_abi(_systemDispatcherQueueController))));
+    }
+
+    WT_STARTUP_MARK("dispatcherQueues");
     _app = winrt::TerminalApp::App{};
+    WT_STARTUP_MARK("appConstructed");
     _app.Logic().ReloadSettings();
+    WT_STARTUP_MARK("settingsLoaded");
 
     _createMessageWindow(windowClassName.c_str());
     _setupGlobalHotkeys();
@@ -710,10 +822,18 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
             IslandWindow::ShowCursorMaybe(msg.message);
         }
 
+        // WinUI 3 islands: lets the content (accelerators, access keys, focus
+        // navigation) see the message first. TRUE means it was consumed.
+        if (ContentPreTranslateMessage(&msg))
+        {
+            continue;
+        }
+
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
 
+    TearOutLog::Log("emperor message loop exited (WM_QUIT) windowCount=%d windows=%zu", _windowCount, _windows.size());
     _finalizeSessionPersistence();
 
     if (_notificationIconShown)
@@ -781,8 +901,12 @@ void WindowEmperor::_dispatchSpecialKey(const MSG& msg) const
 
     const auto vkey = gsl::narrow_cast<uint32_t>(msg.wParam);
     const auto scanCode = gsl::narrow_cast<uint8_t>(msg.lParam >> 16);
+    // Bit 24 of lParam indicates an extended key (e.g. RightAlt/RightCtrl).
+    // We need to forward it, so that the key event can be translated to an
+    // INPUT_RECORD with the ENHANCED_KEY flag set (GH#18120).
+    const bool extended = (msg.lParam & 0x01000000) != 0;
     const bool keyDown = (msg.message & 1) == 0;
-    window->OnDirectKeyEvent(vkey, scanCode, keyDown);
+    window->OnDirectKeyEvent(vkey, scanCode, extended, keyDown);
 }
 
 void WindowEmperor::_dispatchCommandline(winrt::TerminalApp::CommandlineArgs args)
@@ -1041,8 +1165,11 @@ void WindowEmperor::_createMessageWindow(const wchar_t* className)
     // receive any HWND_BROADCAST messages, like WM_QUERYENDSESSION.
     // NOTE: Before CreateWindowExW() returns it invokes our WM_NCCREATE
     // message handler, which then stores the HWND in this->_window.
+    // The WS_EX_NOREDIRECTIONBITMAP flag is used to disable the GDI
+    // redirection surface for reduced memory usage, because this window
+    // is never shown and never paints anything.
     WINRT_VERIFY(CreateWindowExW(
-        /* dwExStyle    */ 0,
+        /* dwExStyle    */ WS_EX_NOREDIRECTIONBITMAP,
         /* lpClassName  */ className,
         /* lpWindowName */ L"Windows Terminal",
         /* dwStyle      */ 0,
@@ -1078,6 +1205,8 @@ void WindowEmperor::_postQuitMessageIfNeeded() const
         _windowCount <= 0 &&
         !_app.Logic().Settings().GlobalSettings().AllowHeadless())
     {
+        TearOutLog::Log("emperor QUIT reason=no-windows windowCount=%d windows=%zu standby=%d messageBoxes=%d", _windowCount, _windows.size(), _tearOutStandby ? 1 : 0, _messageBoxCount);
+        TearOutLog::LogWithStack("emperor QUIT PostQuitMessage");
         PostQuitMessage(0);
     }
 }
@@ -1117,11 +1246,15 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
             // Keep the last window in the array so that we can persist it on exit.
             // We check for AllowHeadless(), as that being true prevents us from ever quitting in the first place.
             // (= If we avoided closing the last window you wouldn't be able to reach a headless state.)
+            // Only for a close coming from that last window itself: a stray close
+            // (e.g. a window that was already removed) mustn't count it down.
             const auto shouldKeepWindow =
                 _windows.size() == 1 &&
+                _windows.front().get() == reinterpret_cast<AppHost*>(lParam) &&
                 globalSettings.ShouldUsePersistedLayout() &&
                 !globalSettings.AllowHeadless();
 
+            auto found = shouldKeepWindow;
             if (!shouldKeepWindow)
             {
                 // Did the window counter get out of sync? It shouldn't.
@@ -1151,6 +1284,7 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
                         // anyway (since we threw and exited this message handler) so this at least gives back our
                         // deterministic window count management.
                         const auto strong = *it;
+                        found = true;
 
                         // Before destroying a named window, persist its full
                         // tab/buffer state as a workspace so it can be restored later.
@@ -1178,8 +1312,24 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
                 }
             }
 
-            // Counterpart specific to CreateNewWindow().
+            TearOutLog::Log("emperor WM_CLOSE_TERMINAL_WINDOW host=%p found=%d keepLast=%d windowCount(before)=%d windows(after)=%zu", reinterpret_cast<void*>(lParam), found ? 1 : 0, shouldKeepWindow ? 1 : 0, _windowCount, _windows.size());
+
+            // Counterpart specific to CreateNewWindow(). A close from a window
+            // we don't own (e.g. the tear-out standby) mustn't count.
+            if (!found)
+            {
+                return 0;
+            }
             _windowCount -= 1;
+            if (_windowCount <= 0 && _tearOutStandby && !globalSettings.AllowHeadless())
+            {
+                const auto standby = std::move(_tearOutStandby);
+                try
+                {
+                    standby->Close();
+                }
+                CATCH_LOG();
+            }
             _postQuitMessageIfNeeded();
             return 0;
         }
@@ -1291,6 +1441,7 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
             RegisterApplicationRestart(nullptr, RESTART_NO_CRASH | RESTART_NO_HANG);
             return TRUE;
         case WM_ENDSESSION:
+            TearOutLog::Log("emperor QUIT reason=WM_ENDSESSION");
             _finalizeSessionPersistence();
             _skipPersistence = true;
             PostQuitMessage(0);
@@ -1686,8 +1837,9 @@ void WindowEmperor::_checkWindowsForNotificationIcon()
     // themselves getting the new settings, only ask the app logic for the
     // RequestsTrayIcon setting value, and combine that with the result of each
     // window (which won't change during a settings reload).
-    const auto globals = _app.Logic().Settings().GlobalSettings();
-    auto needsIcon = globals.AlwaysShowNotificationIcon() || globals.MinimizeToNotificationArea();
+    const auto settings = _app.Logic().Settings();
+    const auto globals = settings.GlobalSettings();
+    auto needsIcon = globals.AlwaysShowNotificationIcon() || settings.WindowSettingsDefaults().MinimizeToNotificationArea();
     if (!needsIcon)
     {
         for (const auto& host : _windows)

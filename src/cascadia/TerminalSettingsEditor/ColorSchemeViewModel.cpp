@@ -70,7 +70,44 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void ColorSchemeViewModel::RefreshIsDefault()
     {
-        _NotifyChanges(L"IsDefaultScheme");
+        _NotifyChanges(L"IsDefaultScheme", L"IsInUse");
+    }
+
+    // A scheme is "in use" when any profile (or the profile defaults) picks it
+    // for either its dark or light appearance.
+    bool ColorSchemeViewModel::IsInUse()
+    {
+        const auto uses = [&](const Model::Profile& profile) {
+            if (!profile)
+            {
+                return false;
+            }
+            const auto appearance = profile.DefaultAppearance();
+            return appearance.DarkColorSchemeName() == _Name || appearance.LightColorSchemeName() == _Name;
+        };
+        if (uses(_settings.ProfileDefaults()))
+        {
+            return true;
+        }
+        for (const auto& profile : _settings.AllProfiles())
+        {
+            if (!profile.Deleted() && uses(profile))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool ColorSchemeViewModel::IsDark()
+    {
+        const auto c = BackgroundColor().Color();
+        return (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) < 128.0;
+    }
+
+    winrt::Microsoft::UI::Xaml::Media::Brush ColorSchemeViewModel::BrushAt(uint32_t index)
+    {
+        return winrt::Microsoft::UI::Xaml::Media::SolidColorBrush{ ColorEntryAt(index).Color() };
     }
 
     bool ColorSchemeViewModel::IsEditable() const
@@ -130,7 +167,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void ColorSchemeViewModel::Duplicate_Click(const IInspectable& /*sender*/, const Windows::UI::Xaml::RoutedEventArgs& /*e*/)
+    void ColorSchemeViewModel::Duplicate_Click(const IInspectable& /*sender*/, const Microsoft::UI::Xaml::RoutedEventArgs& /*e*/)
     {
         if (const auto parentPageVM{ _parentPageVM.get() })
         {
@@ -138,7 +175,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void ColorSchemeViewModel::DeleteConfirmation_Click(const IInspectable& /*sender*/, const Windows::UI::Xaml::RoutedEventArgs& /*e*/)
+    void ColorSchemeViewModel::DeleteConfirmation_Click(const IInspectable& /*sender*/, const Microsoft::UI::Xaml::RoutedEventArgs& /*e*/)
     {
         if (const auto parentPageVM{ _parentPageVM.get() })
         {
@@ -146,7 +183,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void ColorSchemeViewModel::SetAsDefault_Click(const IInspectable& /*sender*/, const Windows::UI::Xaml::RoutedEventArgs& /*e*/)
+    void ColorSchemeViewModel::SetAsDefault_Click(const IInspectable& /*sender*/, const Microsoft::UI::Xaml::RoutedEventArgs& /*e*/)
     {
         if (const auto parentPageVM{ _parentPageVM.get() })
         {
@@ -166,7 +203,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    ColorTableEntry::ColorTableEntry(uint8_t index, Windows::UI::Color color)
+    ColorTableEntry::ColorTableEntry(uint8_t index, winrt::Windows::UI::Color color)
     {
         static const std::array<hstring, 16> TableColorNames = {
             RS_(L"ColorScheme_Black/Text"),
@@ -194,7 +231,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         PropertyChanged({ get_weak(), &ColorTableEntry::_PropertyChangedHandler });
     }
 
-    ColorTableEntry::ColorTableEntry(std::wstring_view tag, Windows::UI::Color color)
+    ColorTableEntry::ColorTableEntry(std::wstring_view tag, winrt::Windows::UI::Color color)
     {
         Name(LocalizedNameForEnumName(L"ColorScheme_", tag, L"Text"));
         Tag(winrt::box_value(tag));

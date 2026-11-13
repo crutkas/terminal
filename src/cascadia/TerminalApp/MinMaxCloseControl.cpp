@@ -6,7 +6,7 @@
 #include "MinMaxCloseControl.h"
 #include "MinMaxCloseControl.g.cpp"
 
-using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml;
 
 namespace winrt::TerminalApp::implementation
 {
@@ -24,7 +24,7 @@ namespace winrt::TerminalApp::implementation
     MinMaxCloseControl::MinMaxCloseControl()
     {
         // Get our dispatcher. This will get us the same dispatcher as
-        // Dispatcher(), but it's a DispatcherQueue, so we can use it with
+        // DispatcherQueue(), but it's a DispatcherQueue, so we can use it with
         // ThrottledFunc
         auto dispatcher = winrt::Windows::System::DispatcherQueue::GetForCurrentThread();
 

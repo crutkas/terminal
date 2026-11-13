@@ -27,10 +27,10 @@ namespace winrt::TerminalApp::implementation
     // - sender: the rectangle that got clicked
     // Return Value:
     // - <none>
-    void ColorPickupFlyout::ColorButton_Click(const IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs&)
+    void ColorPickupFlyout::ColorButton_Click(const IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs&)
     {
-        auto button{ sender.as<Windows::UI::Xaml::Controls::Button>() };
-        auto rectClr{ button.Background().as<Windows::UI::Xaml::Media::SolidColorBrush>() };
+        auto button{ sender.as<Microsoft::UI::Xaml::Controls::Button>() };
+        auto rectClr{ button.Background().as<Microsoft::UI::Xaml::Media::SolidColorBrush>() };
         ColorSelected.raise(rectClr.Color());
         Hide();
     }
@@ -42,7 +42,7 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     // Return Value:
     // - <none>
-    void ColorPickupFlyout::ClearColorButton_Click(const IInspectable&, const Windows::UI::Xaml::RoutedEventArgs&)
+    void ColorPickupFlyout::ClearColorButton_Click(const IInspectable&, const Microsoft::UI::Xaml::RoutedEventArgs&)
     {
         ColorCleared.raise();
         Hide();
@@ -56,16 +56,16 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     // Return Value:
     // - <none>
-    void ColorPickupFlyout::ShowColorPickerButton_Click(const Windows::Foundation::IInspectable&, const Windows::UI::Xaml::RoutedEventArgs&)
+    void ColorPickupFlyout::ShowColorPickerButton_Click(const winrt::Windows::Foundation::IInspectable&, const Microsoft::UI::Xaml::RoutedEventArgs&)
     {
         auto visibility = customColorPanel().Visibility();
-        if (visibility == winrt::Windows::UI::Xaml::Visibility::Collapsed)
+        if (visibility == winrt::Microsoft::UI::Xaml::Visibility::Collapsed)
         {
-            customColorPanel().Visibility(winrt::Windows::UI::Xaml::Visibility::Visible);
+            customColorPanel().Visibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
         }
         else
         {
-            customColorPanel().Visibility(winrt::Windows::UI::Xaml::Visibility::Collapsed);
+            customColorPanel().Visibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
         }
     }
 
@@ -76,7 +76,7 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     // Return Value:
     // - <none>
-    void ColorPickupFlyout::CustomColorButton_Click(const Windows::Foundation::IInspectable&, const Windows::UI::Xaml::RoutedEventArgs&)
+    void ColorPickupFlyout::CustomColorButton_Click(const winrt::Windows::Foundation::IInspectable&, const Microsoft::UI::Xaml::RoutedEventArgs&)
     {
         auto color = customColorPicker().Color();
         ColorSelected.raise(color);

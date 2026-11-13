@@ -12,8 +12,8 @@
 using namespace winrt;
 using namespace winrt::TerminalApp;
 using namespace winrt::Windows::UI::Core;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Windows::System;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
@@ -77,7 +77,7 @@ namespace winrt::TerminalApp::implementation
 
                     _searchBox().Visibility(Visibility::Collapsed);
 
-                    if (const auto& dependencyObj = SelectedItem().try_as<winrt::Windows::UI::Xaml::DependencyObject>())
+                    if (const auto& dependencyObj = SelectedItem().try_as<winrt::Microsoft::UI::Xaml::DependencyObject>())
                     {
                         Input::FocusManager::TryFocusAsync(dependencyObj, FocusState::Programmatic);
                     }
@@ -190,7 +190,7 @@ namespace winrt::TerminalApp::implementation
     {
         if (const auto container = _filteredActionsView().ContainerFromIndex(0))
         {
-            if (const auto item = container.try_as<winrt::Windows::UI::Xaml::Controls::ListViewItem>())
+            if (const auto item = container.try_as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>())
             {
                 const auto itemHeight = ::base::saturated_cast<int>(item.ActualHeight());
                 const auto listHeight = ::base::saturated_cast<int>(_filteredActionsView().ActualHeight());
@@ -248,11 +248,11 @@ namespace winrt::TerminalApp::implementation
         _scrollToIndex(_filteredActionsView().Items().Size() - 1);
     }
 
-    Windows::UI::Xaml::FrameworkElement SuggestionsControl::SelectedItem()
+    Microsoft::UI::Xaml::FrameworkElement SuggestionsControl::SelectedItem()
     {
         auto index = _filteredActionsView().SelectedIndex();
         const auto container = _filteredActionsView().ContainerFromIndex(index);
-        const auto item = container.try_as<winrt::Windows::UI::Xaml::Controls::ListViewItem>();
+        const auto item = container.try_as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>();
         return item;
     }
 
@@ -263,14 +263,14 @@ namespace winrt::TerminalApp::implementation
     // Return Value:
     // - <none>
     void SuggestionsControl::_selectedCommandChanged(const IInspectable& /*sender*/,
-                                                     const Windows::UI::Xaml::RoutedEventArgs& /*args*/)
+                                                     const Microsoft::UI::Xaml::RoutedEventArgs& /*args*/)
     {
         const auto selectedCommand = _filteredActionsView().SelectedItem();
         const auto filteredCommand{ selectedCommand.try_as<winrt::TerminalApp::FilteredCommand>() };
 
         _filteredActionsView().ScrollIntoView(selectedCommand);
 
-        PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"SelectedItem" });
+        PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"SelectedItem" });
 
         // Make sure to not send the preview if we're collapsed. This can
         // sometimes fire after we've been closed, which can trigger us to
@@ -360,11 +360,10 @@ namespace winrt::TerminalApp::implementation
     }
 
     void SuggestionsControl::_previewKeyDownHandler(const IInspectable& /*sender*/,
-                                                    const Windows::UI::Xaml::Input::KeyRoutedEventArgs& e)
+                                                    const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
     {
         const auto key = e.OriginalKey();
-        const auto coreWindow = CoreWindow::GetForCurrentThread();
-        const auto ctrlDown = WI_IsFlagSet(coreWindow.GetKeyState(winrt::Windows::System::VirtualKey::Control), CoreVirtualKeyStates::Down);
+        const auto ctrlDown = WI_IsFlagSet(winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(winrt::Windows::System::VirtualKey::Control), CoreVirtualKeyStates::Down);
 
         if (key == VirtualKey::Home && ctrlDown)
         {
@@ -460,14 +459,14 @@ namespace winrt::TerminalApp::implementation
     // - Implements the Alt handler
     // Return value:
     // - whether the key was handled
-    bool SuggestionsControl::OnDirectKeyEvent(const uint32_t /*vkey*/, const uint8_t /*scanCode*/, const bool /*down*/)
+    bool SuggestionsControl::OnDirectKeyEvent(const uint32_t /*vkey*/, const uint8_t /*scanCode*/, const bool /*extended*/, const bool /*down*/)
     {
         auto handled = false;
         return handled;
     }
 
     void SuggestionsControl::_keyUpHandler(const IInspectable& /*sender*/,
-                                           const Windows::UI::Xaml::Input::KeyRoutedEventArgs& /*e*/)
+                                           const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& /*e*/)
     {
     }
 
@@ -479,8 +478,8 @@ namespace winrt::TerminalApp::implementation
     // - <unused>
     // Return Value:
     // - <none>
-    void SuggestionsControl::_rootPointerPressed(const Windows::Foundation::IInspectable& /*sender*/,
-                                                 const Windows::UI::Xaml::Input::PointerRoutedEventArgs& /*e*/)
+    void SuggestionsControl::_rootPointerPressed(const winrt::Windows::Foundation::IInspectable& /*sender*/,
+                                                 const Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& /*e*/)
     {
         if (Visibility() != Visibility::Collapsed)
         {
@@ -502,8 +501,8 @@ namespace winrt::TerminalApp::implementation
     // - <unused>
     // Return Value:
     // - <none>
-    void SuggestionsControl::_lostFocusHandler(const Windows::Foundation::IInspectable& /*sender*/,
-                                               const Windows::UI::Xaml::RoutedEventArgs& /*args*/)
+    void SuggestionsControl::_lostFocusHandler(const winrt::Windows::Foundation::IInspectable& /*sender*/,
+                                               const Microsoft::UI::Xaml::RoutedEventArgs& /*args*/)
     {
         const auto flyout = _searchBox().ContextFlyout();
         if (flyout && flyout.IsOpen())
@@ -527,7 +526,7 @@ namespace winrt::TerminalApp::implementation
             }
 
             // Go up to the next ancestor
-            focusedElementOrAncestor = winrt::Windows::UI::Xaml::Media::VisualTreeHelper::GetParent(focusedElementOrAncestor);
+            focusedElementOrAncestor = winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent(focusedElementOrAncestor);
         }
 
         // We got to the root (the element with no parent) and didn't meet this palette on the path.
@@ -543,8 +542,8 @@ namespace winrt::TerminalApp::implementation
     // - e: the PointerRoutedEventArgs that we want to mark as handled
     // Return Value:
     // - <none>
-    void SuggestionsControl::_backdropPointerPressed(const Windows::Foundation::IInspectable& /*sender*/,
-                                                     const Windows::UI::Xaml::Input::PointerRoutedEventArgs& e)
+    void SuggestionsControl::_backdropPointerPressed(const winrt::Windows::Foundation::IInspectable& /*sender*/,
+                                                     const Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e)
     {
         e.Handled(true);
     }
@@ -557,8 +556,8 @@ namespace winrt::TerminalApp::implementation
     // - e: an ItemClickEventArgs who's ClickedItem() will be the command that was clicked on.
     // Return Value:
     // - <none>
-    void SuggestionsControl::_listItemClicked(const Windows::Foundation::IInspectable& /*sender*/,
-                                              const Windows::UI::Xaml::Controls::ItemClickEventArgs& e)
+    void SuggestionsControl::_listItemClicked(const winrt::Windows::Foundation::IInspectable& /*sender*/,
+                                              const Microsoft::UI::Xaml::Controls::ItemClickEventArgs& e)
     {
         const auto selectedCommand = e.ClickedItem();
         if (const auto filteredCommand = selectedCommand.try_as<winrt::TerminalApp::FilteredCommand>())
@@ -567,7 +566,7 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    void SuggestionsControl::_listItemSelectionChanged(const Windows::Foundation::IInspectable& /*sender*/, const Windows::UI::Xaml::Controls::SelectionChangedEventArgs& e)
+    void SuggestionsControl::_listItemSelectionChanged(const winrt::Windows::Foundation::IInspectable& /*sender*/, const Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs& e)
     {
         if (auto automationPeer{ Automation::Peers::FrameworkElementAutomationPeer::FromElement(_searchBox()) })
         {
@@ -597,8 +596,8 @@ namespace winrt::TerminalApp::implementation
     // - sender: the button that got clicked
     // Return Value:
     // - <none>
-    void SuggestionsControl::_moveBackButtonClicked(const Windows::Foundation::IInspectable& /*sender*/,
-                                                    const Windows::UI::Xaml::RoutedEventArgs&)
+    void SuggestionsControl::_moveBackButtonClicked(const winrt::Windows::Foundation::IInspectable& /*sender*/,
+                                                    const Microsoft::UI::Xaml::RoutedEventArgs&)
     {
         PreviewAction.raise(*this, nullptr);
         _searchBox().Focus(FocusState::Programmatic);
@@ -811,7 +810,7 @@ namespace winrt::TerminalApp::implementation
     // Return Value:
     // - <none>
     void SuggestionsControl::_filterTextChanged(const IInspectable& /*sender*/,
-                                                const Windows::UI::Xaml::RoutedEventArgs& /*args*/)
+                                                const Microsoft::UI::Xaml::RoutedEventArgs& /*args*/)
     {
         // We're setting _lastFilterTextWasEmpty here, because if the user tries
         // to backspace the last character in the input, the Backspace KeyDown
@@ -1083,8 +1082,8 @@ namespace winrt::TerminalApp::implementation
     // Return Value:
     // - <none>
     void SuggestionsControl::_choosingItemContainer(
-        const Windows::UI::Xaml::Controls::ListViewBase& /*sender*/,
-        const Windows::UI::Xaml::Controls::ChoosingItemContainerEventArgs& args)
+        const Microsoft::UI::Xaml::Controls::ListViewBase& /*sender*/,
+        const Microsoft::UI::Xaml::Controls::ChoosingItemContainerEventArgs& args)
     {
         const auto dataTemplate = _itemTemplateSelector.SelectTemplate(args.Item());
         const auto itemContainer = args.ItemContainer();
@@ -1114,7 +1113,7 @@ namespace winrt::TerminalApp::implementation
 
                 if (dataTemplate == _itemTemplateSelector.NestedItemTemplate())
                 {
-                    const auto helpText = winrt::box_value(RS_(L"SuggestionsControl_MoreOptions/[using:Windows.UI.Xaml.Automation]AutomationProperties/HelpText"));
+                    const auto helpText = winrt::box_value(RS_(L"SuggestionsControl_MoreOptions/[using:Microsoft.UI.Xaml.Automation]AutomationProperties/HelpText"));
                     listViewItem.SetValue(Automation::AutomationProperties::HelpTextProperty(), helpText);
                 }
 
@@ -1131,8 +1130,8 @@ namespace winrt::TerminalApp::implementation
     // Return Value:
     // - <none>
     void SuggestionsControl::_containerContentChanging(
-        const Windows::UI::Xaml::Controls::ListViewBase& /*sender*/,
-        const Windows::UI::Xaml::Controls::ContainerContentChangingEventArgs& args)
+        const Microsoft::UI::Xaml::Controls::ListViewBase& /*sender*/,
+        const Microsoft::UI::Xaml::Controls::ContainerContentChangingEventArgs& args)
     {
         const auto itemContainer = args.ItemContainer();
         if (args.InRecycleQueue() && itemContainer && itemContainer.ContentTemplate())
@@ -1215,10 +1214,10 @@ namespace winrt::TerminalApp::implementation
     }
 
     void SuggestionsControl::Open(TerminalApp::SuggestionsMode mode,
-                                  const Windows::Foundation::Collections::IVector<Microsoft::Terminal::Settings::Model::Command>& commands,
+                                  const winrt::Windows::Foundation::Collections::IVector<Microsoft::Terminal::Settings::Model::Command>& commands,
                                   winrt::hstring filter,
-                                  Windows::Foundation::Point anchor,
-                                  Windows::Foundation::Size space,
+                                  winrt::Windows::Foundation::Point anchor,
+                                  winrt::Windows::Foundation::Size space,
                                   float characterHeight)
     {
         Mode(mode);
@@ -1251,7 +1250,7 @@ namespace winrt::TerminalApp::implementation
 
         // Create a thickness for the new margins. This will set the left, then
         // we'll go update the top separately
-        Margin(Windows::UI::Xaml::ThicknessHelper::FromLengths(clampedX, 0, 0, 0));
+        Margin(Microsoft::UI::Xaml::ThicknessHelper::FromLengths(clampedX, 0, 0, 0));
         _recalculateTopMargin();
 
         _searchBox().Text(filter);

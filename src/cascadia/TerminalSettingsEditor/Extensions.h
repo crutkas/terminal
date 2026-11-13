@@ -18,15 +18,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     struct Extensions : public HasScrollViewer<Extensions>, ExtensionsT<Extensions>
     {
     public:
-        Windows::UI::Xaml::Thickness CalculateMargin(bool hidden);
+        Microsoft::UI::Xaml::Thickness CalculateMargin(bool hidden);
 
         Extensions();
 
-        void OnNavigatedTo(const Windows::UI::Xaml::Navigation::NavigationEventArgs& e);
+        void OnNavigatedTo(const Microsoft::UI::Xaml::Navigation::NavigationEventArgs& e);
 
-        void ExtensionNavigator_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& args);
-        void NavigateToProfile_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& args);
-        void NavigateToColorScheme_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& args);
+        void ExtensionNavigator_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
+        void NavigateToProfile_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
+        void NavigateToColorScheme_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
 
         WINRT_PROPERTY(Editor::ExtensionsViewModel, ViewModel, nullptr);
 
@@ -40,7 +40,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         ExtensionsViewModel(const Model::CascadiaSettings& settings, const Editor::ColorSchemesPageViewModel& colorSchemesPageVM);
 
         // Properties
-        Windows::UI::Xaml::DataTemplate CurrentExtensionPackageIdentifierTemplate() const;
+        Microsoft::UI::Xaml::DataTemplate CurrentExtensionPackageIdentifierTemplate() const;
         bool IsExtensionView() const noexcept { return _CurrentExtensionPackage != nullptr; }
         bool NoExtensionPackages() const noexcept { return _extensionPackages.Size() == 0; }
         bool NoProfilesModified() const noexcept { return _profilesModifiedView.Size() == 0; }
@@ -49,10 +49,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         // Views
         // NOTE: the extensions are being loaded asynchronously in the ctor. _extensionPackages may be null in that brief window of time.
-        Windows::Foundation::Collections::IObservableVector<Editor::ExtensionPackageViewModel> ExtensionPackages() const noexcept { return _extensionPackages ? _extensionPackages : single_threaded_observable_vector<Editor::ExtensionPackageViewModel>(); }
-        Windows::Foundation::Collections::IObservableVector<Editor::FragmentProfileViewModel> ProfilesModified() const noexcept { return _profilesModifiedView; }
-        Windows::Foundation::Collections::IObservableVector<Editor::FragmentProfileViewModel> ProfilesAdded() const noexcept { return _profilesAddedView; }
-        Windows::Foundation::Collections::IObservableVector<Editor::FragmentColorSchemeViewModel> ColorSchemesAdded() const noexcept { return _colorSchemesAddedView; }
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::ExtensionPackageViewModel> ExtensionPackages() const noexcept { return _extensionPackages ? _extensionPackages : single_threaded_observable_vector<Editor::ExtensionPackageViewModel>(); }
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::FragmentProfileViewModel> ProfilesModified() const noexcept { return _profilesModifiedView; }
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::FragmentProfileViewModel> ProfilesAdded() const noexcept { return _profilesAddedView; }
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::FragmentColorSchemeViewModel> ColorSchemesAdded() const noexcept { return _colorSchemesAddedView; }
 
         // Methods
         void LoadExtensions();
@@ -72,10 +72,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     private:
         Model::CascadiaSettings _settings;
         Editor::ColorSchemesPageViewModel _colorSchemesPageVM;
-        Windows::Foundation::Collections::IObservableVector<Editor::ExtensionPackageViewModel> _extensionPackages;
-        Windows::Foundation::Collections::IObservableVector<Editor::FragmentProfileViewModel> _profilesModifiedView;
-        Windows::Foundation::Collections::IObservableVector<Editor::FragmentProfileViewModel> _profilesAddedView;
-        Windows::Foundation::Collections::IObservableVector<Editor::FragmentColorSchemeViewModel> _colorSchemesAddedView;
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::ExtensionPackageViewModel> _extensionPackages;
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::FragmentProfileViewModel> _profilesModifiedView;
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::FragmentProfileViewModel> _profilesAddedView;
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::FragmentColorSchemeViewModel> _colorSchemesAddedView;
         std::once_flag _extensionsLoaded;
 
         safe_void_coroutine _LoadExtensionsAsync();
@@ -101,12 +101,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         bool Enabled() const;
         void Enabled(bool val);
         hstring AccessibleName() const noexcept;
-        Windows::Foundation::Collections::IObservableVector<Editor::FragmentExtensionViewModel> FragmentExtensions() { return _fragmentExtensions; }
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::FragmentExtensionViewModel> FragmentExtensions() { return _fragmentExtensions; }
 
     private:
         Model::ExtensionPackage _package;
         Model::CascadiaSettings _settings;
-        Windows::Foundation::Collections::IObservableVector<Editor::FragmentExtensionViewModel> _fragmentExtensions;
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::FragmentExtensionViewModel> _fragmentExtensions;
     };
 
     struct FragmentExtensionViewModel : FragmentExtensionViewModelT<FragmentExtensionViewModel>, ViewModelHelper<FragmentExtensionViewModel>
@@ -122,15 +122,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             _colorSchemesAdded{ single_threaded_vector(std::move(colorSchemesAdded)) } {}
 
         Model::FragmentSettings Fragment() const noexcept { return _fragment; }
-        Windows::Foundation::Collections::IVectorView<FragmentProfileViewModel> ProfilesModified() const noexcept { return _profilesModified.GetView(); }
-        Windows::Foundation::Collections::IVectorView<FragmentProfileViewModel> ProfilesAdded() const noexcept { return _profilesAdded.GetView(); }
-        Windows::Foundation::Collections::IVectorView<FragmentColorSchemeViewModel> ColorSchemesAdded() const noexcept { return _colorSchemesAdded.GetView(); }
+        winrt::Windows::Foundation::Collections::IVectorView<FragmentProfileViewModel> ProfilesModified() const noexcept { return _profilesModified.GetView(); }
+        winrt::Windows::Foundation::Collections::IVectorView<FragmentProfileViewModel> ProfilesAdded() const noexcept { return _profilesAdded.GetView(); }
+        winrt::Windows::Foundation::Collections::IVectorView<FragmentColorSchemeViewModel> ColorSchemesAdded() const noexcept { return _colorSchemesAdded.GetView(); }
 
     private:
         Model::FragmentSettings _fragment;
-        Windows::Foundation::Collections::IVector<FragmentProfileViewModel> _profilesModified;
-        Windows::Foundation::Collections::IVector<FragmentProfileViewModel> _profilesAdded;
-        Windows::Foundation::Collections::IVector<FragmentColorSchemeViewModel> _colorSchemesAdded;
+        winrt::Windows::Foundation::Collections::IVector<FragmentProfileViewModel> _profilesModified;
+        winrt::Windows::Foundation::Collections::IVector<FragmentProfileViewModel> _profilesAdded;
+        winrt::Windows::Foundation::Collections::IVector<FragmentColorSchemeViewModel> _colorSchemesAdded;
     };
 
     struct FragmentProfileViewModel : FragmentProfileViewModelT<FragmentProfileViewModel>, ViewModelHelper<FragmentProfileViewModel>
@@ -180,12 +180,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     public:
         ExtensionPackageTemplateSelector() = default;
 
-        Windows::UI::Xaml::DataTemplate SelectTemplateCore(const Windows::Foundation::IInspectable& item, const Windows::UI::Xaml::DependencyObject& container);
-        Windows::UI::Xaml::DataTemplate SelectTemplateCore(const Windows::Foundation::IInspectable& item);
+        Microsoft::UI::Xaml::DataTemplate SelectTemplateCore(const winrt::Windows::Foundation::IInspectable& item, const Microsoft::UI::Xaml::DependencyObject& container);
+        Microsoft::UI::Xaml::DataTemplate SelectTemplateCore(const winrt::Windows::Foundation::IInspectable& item);
 
-        WINRT_PROPERTY(Windows::UI::Xaml::DataTemplate, DefaultTemplate, nullptr);
-        WINRT_PROPERTY(Windows::UI::Xaml::DataTemplate, ComplexTemplate, nullptr);
-        WINRT_PROPERTY(Windows::UI::Xaml::DataTemplate, ComplexTemplateWithFontIcon, nullptr);
+        WINRT_PROPERTY(Microsoft::UI::Xaml::DataTemplate, DefaultTemplate, nullptr);
+        WINRT_PROPERTY(Microsoft::UI::Xaml::DataTemplate, ComplexTemplate, nullptr);
+        WINRT_PROPERTY(Microsoft::UI::Xaml::DataTemplate, ComplexTemplateWithFontIcon, nullptr);
     };
 };
 

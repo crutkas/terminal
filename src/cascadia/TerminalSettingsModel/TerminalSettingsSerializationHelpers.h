@@ -61,7 +61,7 @@ JSON_ENUM_MAPPER(::winrt::Microsoft::Terminal::Core::AdjustTextMode)
     using EnumMapper::TypeDescription;
 };
 
-JSON_ENUM_MAPPER(::winrt::Windows::UI::Xaml::Media::Stretch)
+JSON_ENUM_MAPPER(::winrt::Microsoft::UI::Xaml::Media::Stretch)
 {
     static constexpr std::array<pair_type, 4> mappings = {
         pair_type{ "uniformToFill", ValueType::UniformToFill },
@@ -261,7 +261,7 @@ struct ::Microsoft::Terminal::Settings::Model::JsonUtils::ConversionTrait<::winr
     }
 };
 
-JSON_ENUM_MAPPER(::winrt::Windows::UI::Xaml::ElementTheme)
+JSON_ENUM_MAPPER(::winrt::Microsoft::UI::Xaml::ElementTheme)
 {
     JSON_MAPPINGS(3) = {
         pair_type{ "system", ValueType::Default },
@@ -591,9 +591,9 @@ JSON_ENUM_MAPPER(::winrt::Microsoft::Terminal::Settings::Model::InfoBarMessage)
     JSON_MAPPINGS(4) = {
         pair_type{ "deprecated", ValueType::IgnoredDeprecatedEntry },
         pair_type{ "closeOnExitInfo", ValueType::CloseOnExitInfo },
-        pair_type{ "keyboardServiceWarning", ValueType::KeyboardServiceWarning },
 
         // Keep deprecated keys last, so when they get serialized again they aren't written out
+        pair_type{ "keyboardServiceWarning", ValueType::IgnoredDeprecatedEntry },
         pair_type{ "setAsDefault", ValueType::IgnoredDeprecatedEntry },
     };
 };

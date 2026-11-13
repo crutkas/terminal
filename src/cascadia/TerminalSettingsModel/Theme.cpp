@@ -25,7 +25,7 @@ using namespace winrt::Windows::UI;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
+    namespace WUX = Microsoft::UI::Xaml;
 }
 
 static constexpr std::string_view NameKey{ "name" };

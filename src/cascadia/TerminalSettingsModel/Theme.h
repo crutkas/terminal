@@ -58,10 +58,10 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         static winrt::Microsoft::Terminal::Settings::Model::ThemeColor FromAccent() noexcept;
         static winrt::Microsoft::Terminal::Settings::Model::ThemeColor FromTerminalBackground() noexcept;
 
-        static til::color ColorFromBrush(const winrt::Windows::UI::Xaml::Media::Brush& brush);
+        static til::color ColorFromBrush(const winrt::Microsoft::UI::Xaml::Media::Brush& brush);
 
-        winrt::Windows::UI::Xaml::Media::Brush Evaluate(const winrt::Windows::UI::Xaml::ResourceDictionary& res,
-                                                        const winrt::Windows::UI::Xaml::Media::Brush& terminalBackground,
+        winrt::Microsoft::UI::Xaml::Media::Brush Evaluate(const winrt::Microsoft::UI::Xaml::ResourceDictionary& res,
+                                                        const winrt::Microsoft::UI::Xaml::Media::Brush& terminalBackground,
                                                         const bool forTitlebar);
         uint8_t UnfocusedTabOpacity() const noexcept;
 
@@ -90,7 +90,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
     {
     public:
         Theme() = default;
-        Theme(const winrt::Windows::UI::Xaml::ElementTheme& requestedTheme) noexcept;
+        Theme(const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme) noexcept;
 
         com_ptr<Theme> Copy() const;
 
@@ -100,7 +100,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         Json::Value ToJson() const;
         void LogSettingChanges(std::set<std::string>& changes, const std::string_view& context);
 
-        winrt::Windows::UI::Xaml::ElementTheme RequestedTheme() const noexcept;
+        winrt::Microsoft::UI::Xaml::ElementTheme RequestedTheme() const noexcept;
 
         static bool IsSystemInDarkTheme();
 

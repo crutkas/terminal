@@ -11,7 +11,7 @@ namespace winrt::Microsoft::Terminal::UI::implementation
             return nullptr;
         }
 
-        auto loader{ winrt::Windows::ApplicationModel::Resources::ResourceLoader::GetForCurrentView(tree_ + L"/Resources") };
+        auto loader{ winrt::Windows::ApplicationModel::Resources::ResourceLoader::GetForViewIndependentUse(tree_ + L"/Resources") };
         return winrt::box_value(loader.GetString(name_));
     }
 }

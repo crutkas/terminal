@@ -12,10 +12,10 @@
 
 using namespace winrt;
 using namespace winrt::Windows::UI;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Navigation;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Media;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Navigation;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Media;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
 using namespace winrt::Microsoft::UI::Xaml::Controls;
@@ -23,18 +23,18 @@ using namespace winrt::Microsoft::UI::Xaml::Controls;
 namespace winrt
 {
     namespace MUX = Microsoft::UI::Xaml;
-    namespace WUX = Windows::UI::Xaml;
+    namespace WUX = Microsoft::UI::Xaml;
 }
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
     static constexpr std::wstring_view HideIconValue{ L"none" };
 
-    Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> IconPicker::_BuiltInIcons{ nullptr };
-    Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> IconPicker::_IconTypes{ nullptr };
+    winrt::Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> IconPicker::_BuiltInIcons{ nullptr };
+    winrt::Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> IconPicker::_IconTypes{ nullptr };
     DependencyProperty IconPicker::_CurrentIconPathProperty{ nullptr };
 
-    Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> IconPicker::BuiltInIcons() noexcept
+    winrt::Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> IconPicker::BuiltInIcons() noexcept
     {
         if (!_BuiltInIcons)
         {
@@ -49,7 +49,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return _BuiltInIcons;
     }
 
-    Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> IconPicker::IconTypes() noexcept
+    winrt::Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> IconPicker::IconTypes() noexcept
     {
         if (!_IconTypes)
         {
@@ -70,16 +70,18 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _InitializeProperties();
         InitializeComponent();
 
+        Automation::AutomationProperties::SetName(IconBrowseButton(), RS_(L"IconPicker_IconBrowse/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
+
         _DeduceCurrentIconType();
         PropertyChanged([this](auto&&, const PropertyChangedEventArgs& args) {
             const auto propertyName{ args.PropertyName() };
             // "CurrentIconPath" changes are handled by _OnCurrentIconPathChanged()
             if (propertyName == L"CurrentIconType")
             {
-                PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"UsingNoIcon" });
-                PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"UsingBuiltInIcon" });
-                PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"UsingEmojiIcon" });
-                PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"UsingImageIcon" });
+                PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"UsingNoIcon" });
+                PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"UsingBuiltInIcon" });
+                PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"UsingEmojiIcon" });
+                PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"UsingImageIcon" });
             }
             else if (propertyName == L"CurrentBuiltInIcon")
             {
@@ -163,7 +165,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> IconPicker::FilteredBuiltInIconList()
+    winrt::Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> IconPicker::FilteredBuiltInIconList()
     {
         if (!_filteredBuiltInIcons)
         {
@@ -193,7 +195,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _filteredBuiltInIcons = winrt::single_threaded_observable_vector(std::move(filtered));
     }
 
-    void IconPicker::CurrentIconType(const Windows::Foundation::IInspectable& value)
+    void IconPicker::CurrentIconType(const winrt::Windows::Foundation::IInspectable& value)
     {
         if (_currentIconType != value)
         {
@@ -248,8 +250,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
             // We're not using the VM's Icon() setter above,
             // so notify HasIcon changed manually
-            PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"CurrentIconType" });
-            PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"HasIcon" });
+            PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"CurrentIconType" });
+            PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"HasIcon" });
         }
     }
 
@@ -295,7 +297,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             _currentIconType = IconTypes().GetAt(3);
         }
-        PropertyChanged.raise(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{ L"CurrentIconType" });
+        PropertyChanged.raise(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"CurrentIconType" });
     }
 
     void IconPicker::_DeduceCurrentBuiltInIcon()

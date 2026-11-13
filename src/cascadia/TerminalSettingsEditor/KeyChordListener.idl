@@ -3,11 +3,13 @@
 
 namespace Microsoft.Terminal.Settings.Editor
 {
-    [default_interface] runtimeclass KeyChordListener : Windows.UI.Xaml.Controls.UserControl
+    [default_interface] runtimeclass KeyChordListener : Microsoft.UI.Xaml.Controls.UserControl
     {
         KeyChordListener();
 
+        void FocusInput();
+
         Microsoft.Terminal.Control.KeyChord Keys;
-        static Windows.UI.Xaml.DependencyProperty KeysProperty { get; };
+        static Microsoft.UI.Xaml.DependencyProperty KeysProperty { get; };
     }
 }

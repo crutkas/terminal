@@ -6,12 +6,12 @@
 #include "KeyChordListener.g.cpp"
 
 using namespace winrt::Windows::UI::Core;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Data;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Data;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::System;
-using namespace winrt::Windows::UI::Xaml::Input;
+using namespace winrt::Microsoft::UI::Xaml::Input;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
@@ -34,12 +34,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     static VirtualKeyModifiers _GetModifiers()
     {
-        const auto window{ CoreWindow::GetForCurrentThread() };
 
         auto flags = VirtualKeyModifiers::None;
         for (const auto mod : ModifierKeys)
         {
-            const auto state = window.GetKeyState(mod);
+            const auto state = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(mod);
             const auto isDown = WI_IsFlagSet(state, CoreVirtualKeyStates::Down);
 
             if (isDown)
@@ -74,6 +73,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         InitializeComponent();
         _InitializeProperties();
+    }
+
+    // Moves keyboard focus into the inner text box so the control immediately begins
+    // capturing the next key chord the user presses.
+    void KeyChordListener::FocusInput()
+    {
+        if (auto tb{ FindName(L"KeyChordTextBox").try_as<TextBox>() })
+        {
+            tb.Focus(FocusState::Programmatic);
+        }
     }
 
     void KeyChordListener::_InitializeProperties()

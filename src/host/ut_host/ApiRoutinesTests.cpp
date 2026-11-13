@@ -7,6 +7,7 @@
 
 #include "CommonState.hpp"
 
+#include "../../buffer/out/Image.hpp"
 #include "ApiRoutines.h"
 #include "getset.h"
 #include "dbcs.h"
@@ -57,6 +58,49 @@ class ApiRoutinesTests
         m_state.reset(nullptr);
 
         return true;
+    }
+
+    static void AddImageContent(TextBuffer& buffer, const til::point target)
+    {
+        const til::rect imageBounds{ target.x, target.y, target.x + 1, target.y + 1 };
+        const auto surface = std::make_shared<Image>(til::size{ 1, 1 }, std::vector<RGBQUAD>(1));
+        buffer.GetMutableImages().Add(ImagePlacement{ { 1, 1 }, surface, imageBounds, 0 });
+    }
+
+    static void VerifyImageContentErased(const TextBuffer& buffer)
+    {
+        VERIFY_IS_TRUE(buffer.GetImages().Empty());
+    }
+
+    TEST_METHOD(ApiWriteConsoleOutputAttributeErasesImages)
+    {
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        auto& screenInfo = gci.GetActiveOutputBuffer();
+        auto& buffer = screenInfo.GetTextBuffer();
+        const til::point target{ 2, 0 };
+        AddImageContent(buffer, target);
+
+        static constexpr std::array attributes{ WORD{ FOREGROUND_RED } };
+        size_t used = 0;
+        VERIFY_SUCCEEDED(_Routines.WriteConsoleOutputAttributeImpl(screenInfo, attributes, target, used));
+
+        VERIFY_ARE_EQUAL(size_t{ 1 }, used);
+        VerifyImageContentErased(buffer);
+    }
+
+    TEST_METHOD(ApiFillConsoleOutputAttributeErasesImages)
+    {
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        auto& screenInfo = gci.GetActiveOutputBuffer();
+        auto& buffer = screenInfo.GetTextBuffer();
+        const til::point target{ 2, 0 };
+        AddImageContent(buffer, target);
+
+        size_t used = 0;
+        VERIFY_SUCCEEDED(_Routines.FillConsoleOutputAttributeImpl(screenInfo, FOREGROUND_RED, 1, target, used, false));
+
+        VERIFY_ARE_EQUAL(size_t{ 1 }, used);
+        VerifyImageContentErased(buffer);
     }
 
     BOOL _fPrevInsertMode;
@@ -819,5 +863,61 @@ class ApiRoutinesTests
         // ZZZBZ
 
         ValidateComplexScreen(si, background, fill, scrollRect, Viewport::FromInclusive(scroll), destination, clipViewport);
+    }
+
+    TEST_METHOD(ApiScrollConsoleScreenBufferWPreservesImageCellRefs)
+    {
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        auto& si = gci.GetActiveOutputBuffer();
+        auto& buffer = si.GetTextBuffer();
+        buffer.ResizeTraditional({ 5, 5 });
+
+        const ImageCellRef first{
+            .layerId = 11,
+            .column = 3,
+            .row = 4,
+            .imageIdHighByte = 5,
+            .valid = true,
+        };
+        const ImageCellRef second{
+            .layerId = 22,
+            .column = 6,
+            .row = 7,
+            .imageIdHighByte = 8,
+            .valid = true,
+        };
+        buffer.GetMutableRowByOffset(1).SetImageCellRef(1, first);
+        buffer.GetMutableRowByOffset(1).SetImageCellRef(2, second);
+
+        gci.LockConsole();
+        auto unlock = wil::scope_exit([&] { gci.UnlockConsole(); });
+        VERIFY_SUCCEEDED(_pApiRoutines->ScrollConsoleScreenBufferWImpl(
+            si,
+            { 1, 1, 2, 1 },
+            { 2, 1 },
+            std::nullopt,
+            L' ',
+            0));
+
+        const auto copiedFirst = buffer.GetRowByOffset(1).GetImageCellRef(2);
+        const auto copiedSecond = buffer.GetRowByOffset(1).GetImageCellRef(3);
+        VERIFY_IS_NOT_NULL(copiedFirst);
+        VERIFY_IS_NOT_NULL(copiedSecond);
+        if (copiedFirst)
+        {
+            VERIFY_ARE_EQUAL(first.layerId, copiedFirst->layerId);
+            VERIFY_ARE_EQUAL(first.column, copiedFirst->column);
+            VERIFY_ARE_EQUAL(first.row, copiedFirst->row);
+            VERIFY_ARE_EQUAL(first.imageIdHighByte, copiedFirst->imageIdHighByte);
+            VERIFY_ARE_EQUAL(first.valid, copiedFirst->valid);
+        }
+        if (copiedSecond)
+        {
+            VERIFY_ARE_EQUAL(second.layerId, copiedSecond->layerId);
+            VERIFY_ARE_EQUAL(second.column, copiedSecond->column);
+            VERIFY_ARE_EQUAL(second.row, copiedSecond->row);
+            VERIFY_ARE_EQUAL(second.imageIdHighByte, copiedSecond->imageIdHighByte);
+            VERIFY_ARE_EQUAL(second.valid, copiedSecond->valid);
+        }
     }
 };
