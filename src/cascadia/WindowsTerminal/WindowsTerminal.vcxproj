@@ -191,6 +191,7 @@
       <DependencyPriFiles Include="@(WTFullXamlAssets)" Condition="'%(WTFullXamlAssets.Extension)'=='.pri'" />
       <DependencyExecutables Include="@(WTFullXamlAssets)" Condition="'%(WTFullXamlAssets.Extension)'=='.dll'" />
       <DependencyExecutables Include="$(OutDir)\..\OpenConsole.exe" />
+      <DependencyExecutables Include="$(OutDir)\..\OpenConsoleInproc.dll" Condition="Exists('$(OutDir)\..\OpenConsoleInproc.dll')" />
     </ItemGroup>
   </Target>
   <Target Name="_WTPrepareUnpackagedLayoutForRun" Inputs="@(DependencyPriFiles);@(DependencyExecutables)" Outputs="$(OutDir)\stamp" DependsOnTargets="_WTCalculateUnpackagedRunFiles">
