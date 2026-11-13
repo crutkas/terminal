@@ -166,14 +166,15 @@
   </Target>
 
   <PropertyGroup>
-    <PrepareForRunDependsOn Condition="'$(BuildingInsideVisualStudio)'=='true'">_WTPrepareUnpackagedLayoutForRun;$(PrepareForRunDependsOn)</PrepareForRunDependsOn>
+    <PrepareForRunDependsOn Condition="'$(BuildingInsideVisualStudio)'=='true' or '$(WTUnpackagedLayout)'=='true'">_WTPrepareUnpackagedLayoutForRun;$(PrepareForRunDependsOn)</PrepareForRunDependsOn>
   </PropertyGroup>
 
-  <ItemGroup>
+  <!-- WinUI 2 only: WinUI 3 comes from the Windows App SDK framework package, added at runtime by main.cpp's bootstrap. -->
+  <ItemGroup Condition="'$(TerminalWinAppSDK)' != 'true'">
     <WTFullXamlAssets Include="$(OutDir)\_xaml\resources.pri" />
     <WTFullXamlAssets Include="$(OutDir)\_xaml\Microsoft.UI.Xaml.dll" />
   </ItemGroup>
-  <Target Name="_GetFullFatXamlAssets" Inputs="@(AppxPackageRegistration)" Outputs="@(WTFullXamlAssets)">
+  <Target Name="_GetFullFatXamlAssets" Condition="'$(TerminalWinAppSDK)' != 'true'" Inputs="@(AppxPackageRegistration)" Outputs="@(WTFullXamlAssets)">
     <ItemGroup>
       <CurrentXamlPackage Include="@(AppxPackageRegistration)"
         Condition="'%(AppxPackageRegistration.Architecture)'=='$(Platform)' AND
@@ -192,6 +193,7 @@
       <DependencyExecutables Include="@(WTFullXamlAssets)" Condition="'%(WTFullXamlAssets.Extension)'=='.dll'" />
       <DependencyExecutables Include="$(OutDir)\..\OpenConsole.exe" />
       <DependencyExecutables Include="$(OutDir)\..\OpenConsoleInproc.dll" Condition="Exists('$(OutDir)\..\OpenConsoleInproc.dll')" />
+      <DependencyExecutables Include="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Foundation.$(TerminalWinAppSDKVersion)\runtimes\win-$(Platform)\native\Microsoft.WindowsAppRuntime.Bootstrap.dll" Condition="'$(TerminalWinAppSDK)' == 'true'" />
     </ItemGroup>
   </Target>
   <Target Name="_WTPrepareUnpackagedLayoutForRun" Inputs="@(DependencyPriFiles);@(DependencyExecutables)" Outputs="$(OutDir)\stamp" DependsOnTargets="_WTCalculateUnpackagedRunFiles">

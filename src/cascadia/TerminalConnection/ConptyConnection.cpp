@@ -415,8 +415,15 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             WT_STARTUP_MARK("prespawnStart");
             const til::size dimensions{ _cols, _rows };
             auto pipe = Utils::CreateOverlappedPipe(PIPE_ACCESS_DUPLEX, 128 * 1024);
-            THROW_IF_FAILED(ConptyCreatePseudoConsole(til::unwrap_coord_size(dimensions), pipe.client.get(), pipe.client.get(), _flags, &_hPC));
+            if (!_StartInprocPseudoConsole(dimensions, pipe.client.get()))
+            {
+                THROW_IF_FAILED(ConptyCreatePseudoConsole(til::unwrap_coord_size(dimensions), pipe.client.get(), pipe.client.get(), _flags, &_hPC));
+            }
             _pipe = std::move(pipe.server);
+            if (_inprocExitWait)
+            {
+                SetThreadpoolWait(_inprocExitWait.get(), _inprocExited.get(), nullptr);
+            }
 
             _LaunchAttachedClient();
             _prestartRows = _rows;
