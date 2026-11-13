@@ -14,9 +14,12 @@ DLLDEF                  =
 
 SOURCES = \
     $(SOURCES) \
+    FillRectTests.cpp \
     ImageTests.cpp \
     RendererImageResilienceTests.cpp \
+    LineRenditionTests.cpp \
     ReflowTests.cpp \
+    ScrollRowsTests.cpp \
     TextColorTests.cpp \
     TextAttributeTests.cpp \
     UTextAdapterTests.cpp \

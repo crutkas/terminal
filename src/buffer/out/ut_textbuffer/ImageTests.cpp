@@ -37,7 +37,9 @@ class ImageTests
     TEST_METHOD(TextBufferWritesEraseWholeBisectedWideGlyph);
     TEST_METHOD(TextBufferMixedAttributeWritesEraseOnlyTextCells);
     TEST_METHOD(FillRectCoalescesImageErasure);
+    TEST_METHOD(FullWidthBlankErasesOnlyTargetImageRows);
     TEST_METHOD(CircularAndRegionalScrollUseLogicalRows);
+    TEST_METHOD(RegionalRotationFallsBackForImages);
     TEST_METHOD(RectangularCopyAndErasePreserveSampling);
     TEST_METHOD(CrossBufferBlankCopyErasesPlacement);
     TEST_METHOD(TraditionalResizeClipsAndRetainsImages);
@@ -664,6 +666,26 @@ void ImageTests::FillRectCoalescesImageErasure()
     }
 }
 
+void ImageTests::FullWidthBlankErasesOnlyTargetImageRows()
+{
+    DummyRenderer renderer;
+    TextBuffer buffer{ til::size{ 8, 4 }, TextAttribute{}, 0, false, &renderer };
+    buffer.GetMutableImages().Add(MakePlacement({ 1, 1 }, { 0, 0, 8, 4 }));
+    buffer.GetMutableRowByOffset(1).SetImageCellRef(0, ImageCellRef{ .layerId = 1, .valid = true });
+    const auto epoch = buffer.GetImages().RowEpoch();
+
+    buffer.FillRect({ 0, 1, 8, 3 }, L" ", TextAttribute{ FOREGROUND_GREEN });
+
+    VERIFY_ARE_EQUAL(epoch, buffer.GetImages().RowEpoch());
+    VERIFY_ARE_EQUAL(size_t{ 2 }, buffer.GetImages().Size());
+    VERIFY_IS_TRUE(PlacementCoversCell(buffer, 1, { 0, 0 }));
+    VERIFY_IS_FALSE(PlacementCoversCell(buffer, 1, { 0, 1 }));
+    VERIFY_IS_FALSE(PlacementCoversCell(buffer, 1, { 7, 2 }));
+    VERIFY_IS_TRUE(PlacementCoversCell(buffer, 1, { 7, 3 }));
+    const auto metadata = buffer.GetRowByOffset(1).GetImageCellRef(0);
+    VERIFY_IS_FALSE(metadata && metadata->valid);
+}
+
 void ImageTests::CircularAndRegionalScrollUseLogicalRows()
 {
     DummyRenderer renderer;
@@ -702,6 +724,38 @@ void ImageTests::CircularAndRegionalScrollUseLogicalRows()
 
     buffer.IncrementCircularBuffer(TextAttribute{});
     VERIFY_IS_TRUE(buffer.GetImages().Empty());
+}
+
+void ImageTests::RegionalRotationFallsBackForImages()
+{
+    for (const auto delta : { -2, 1 })
+    {
+        DummyRenderer renderer;
+        TextBuffer copied{ til::size{ 8, 8 }, TextAttribute{}, 0, false, &renderer };
+        TextBuffer rotated{ til::size{ 8, 8 }, TextAttribute{}, 0, false, &renderer };
+        const auto placement = MakePlacement({ 1, 1 }, { 1, 1, 5, 7 });
+        AddPlacement(copied, placement);
+        AddPlacement(rotated, placement);
+        const auto top = delta < 0 ? 2 : 1;
+        const auto size = 4;
+        const auto before = rotated.GetRowByOffset(top + delta).GetText().data();
+        copied.ScrollRows(top, size, delta);
+        rotated.ScrollRowsByRotation(top, size, delta);
+        VERIFY_IS_TRUE(before == rotated.GetRowByOffset(top + delta).GetText().data(),
+                       L"image fallback must copy rather than exchange row storage");
+
+        const auto expected = copied.GetImages().All();
+        const auto actual = rotated.GetImages().All();
+        VERIFY_ARE_EQUAL(expected.size(), actual.size());
+        for (size_t i = 0; i < expected.size(); ++i)
+        {
+            VERIFY_IS_TRUE(expected[i].Identity() == actual[i].Identity());
+            VERIFY_ARE_EQUAL(expected[i].CellBounds(), actual[i].CellBounds());
+            VERIFY_ARE_EQUAL(expected[i].OriginalCellBounds(), actual[i].OriginalCellBounds());
+            VERIFY_ARE_EQUAL(expected[i].SourceInPixels(), actual[i].SourceInPixels());
+            VERIFY_ARE_EQUAL(expected[i].SurfacePointer().get(), actual[i].SurfacePointer().get());
+        }
+    }
 }
 
 void ImageTests::RectangularCopyAndErasePreserveSampling()

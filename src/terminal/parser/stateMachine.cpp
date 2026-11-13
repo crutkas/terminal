@@ -513,8 +513,6 @@ void StateMachine::_ActionParam(const wchar_t wch)
         if (_parameters.empty())
         {
             _parameters.push_back({});
-            const auto rangeStart = gsl::narrow_cast<BYTE>(_subParameters.size());
-            _subParameterRanges.push_back({ rangeStart, rangeStart });
         }
 
         // On a delimiter, increase the number of params we've seen.
@@ -535,8 +533,11 @@ void StateMachine::_ActionParam(const wchar_t wch)
                 _parameters.push_back({});
                 _subParameterCounter = 0;
                 _subParameterLimitOverflowed = false;
-                const auto rangeStart = gsl::narrow_cast<BYTE>(_subParameters.size());
-                _subParameterRanges.push_back({ rangeStart, rangeStart });
+                if (!_subParameterRanges.empty())
+                {
+                    const auto rangeStart = gsl::narrow_cast<BYTE>(_subParameters.size());
+                    _subParameterRanges.push_back({ rangeStart, rangeStart });
+                }
             }
         }
         else
@@ -568,8 +569,12 @@ void StateMachine::_ActionSubParam(const wchar_t wch)
         if (_parameters.empty())
         {
             _parameters.push_back({});
-            const auto rangeStart = gsl::narrow_cast<BYTE>(_subParameters.size());
-            _subParameterRanges.push_back({ rangeStart, rangeStart });
+        }
+
+        if (_subParameterRanges.empty())
+        {
+            // The first colon gives every parameter seen so far an empty range.
+            _subParameterRanges.resize(_parameters.size());
         }
 
         // On a delimiter, increase the number of sub params we've seen.

@@ -915,9 +915,19 @@ void AdaptDispatch::_ScrollRectVertically(const Page& page, const til::rect& scr
         const auto actualDelta = delta > 0 ? absoluteDelta : -absoluteDelta;
         if (width == page.Width())
         {
-            // If the scrollRect is the full width of the buffer, we can scroll
-            // more efficiently by rotating the row storage.
-            textBuffer.ScrollRows(top, height, actualDelta);
+            const auto [topMargin, bottomMargin] = _GetVerticalMargins(page, true);
+            const auto partialMargins = topMargin > page.Top() || bottomMargin < page.Bottom() - 1;
+            // Only rotate within partial vertical margins. Full-page scrolls and
+            // linefeed adjustments below the margins retain the existing copy path.
+            if (partialMargins && scrollRect.top >= topMargin && scrollRect.bottom <= bottomMargin + 1)
+            {
+                // The vacated rows must be erased below before they can be read.
+                textBuffer.ScrollRowsByRotation(top, height, actualDelta);
+            }
+            else
+            {
+                textBuffer.ScrollRows(top, height, actualDelta);
+            }
             textBuffer.TriggerRedraw(Viewport::FromExclusive(scrollRect));
         }
         else

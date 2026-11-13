@@ -225,16 +225,22 @@ til::CoordType ROW::GetReadableColumnCount() const noexcept
 // - <none>
 void ROW::Reset(const TextAttribute& attr) noexcept
 {
+    ClearText(attr);
+    _lineRendition = LineRendition::SingleWidth;
+    _wrapForced = false;
+    _promptData = std::nullopt;
+}
+
+// Unlike Reset, a full-width text erase preserves the row's rendition, wrap and mark.
+void ROW::ClearText(const TextAttribute& attr) noexcept
+{
     _charsHeap.reset();
     _chars = { _charsBuffer, _columnCount };
     // Constructing and then moving objects into place isn't free.
     // Modifying the existing object is _much_ faster.
     *_attr.runs().unsafe_shrink_to_size(1) = til::rle_pair{ attr, _columnCount };
     _imageCellRefs.reset();
-    _lineRendition = LineRendition::SingleWidth;
-    _wrapForced = false;
     _doubleBytePadded = false;
-    _promptData = std::nullopt;
     _init();
 }
 
@@ -351,6 +357,23 @@ void ROW::_init() noexcept
 #endif
 
 #pragma warning(pop)
+}
+
+// Exchanges the storage and contents of two rows of equal width. Unlike std::swap(),
+// which performs three full moves through a temporary ROW, this swaps member by member.
+void ROW::SwapContents(ROW& other) noexcept
+{
+    assert(_columnCount == other._columnCount);
+    std::swap(_charsBuffer, other._charsBuffer);
+    _charsHeap.swap(other._charsHeap);
+    std::swap(_chars, other._chars);
+    std::swap(_charOffsets, other._charOffsets);
+    _attr.swap(other._attr);
+    std::swap(_lineRendition, other._lineRendition);
+    std::swap(_wrapForced, other._wrapForced);
+    std::swap(_doubleBytePadded, other._doubleBytePadded);
+    std::swap(_promptData, other._promptData);
+    _imageCellRefs.swap(other._imageCellRefs);
 }
 
 void ROW::CopyFrom(const ROW& source)

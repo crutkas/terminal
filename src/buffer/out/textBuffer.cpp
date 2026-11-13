@@ -352,6 +352,7 @@ std::unique_ptr<TextBuffer::ResizeSnapshot> TextBuffer::CreateResizeSnapshot() c
                                              _isActiveBuffer,
                                              _renderer);
     copy->_firstRow = _firstRow;
+    copy->_mayHaveLineRenditions = _mayHaveLineRenditions;
     for (size_t row = 0; row <= _height; ++row)
     {
         auto& source = const_cast<TextBuffer*>(this)->_getRowByOffsetDirect(row);
@@ -387,6 +388,7 @@ void TextBuffer::RestoreResizeSnapshot(ResizeSnapshot& snapshot) noexcept
     std::swap(_currentAttributes, source._currentAttributes);
     std::swap(_firstRow, source._firstRow);
     std::swap(_lastMutationId, source._lastMutationId);
+    _mayHaveLineRenditions |= source._mayHaveLineRenditions;
     _cursor.CopyProperties(source._cursor);
 }
 
@@ -730,6 +732,16 @@ void TextBuffer::FillRect(const til::rect& rect, const std::wstring_view& fill, 
         return;
     }
 
+    if (rect.left == 0 && rect.right == _width && fill == L" " && !_images.HasPlacements())
+    {
+        for (auto y = rect.top; y < rect.bottom; ++y)
+        {
+            GetMutableRowByOffset(y).ClearText(attributes);
+            TriggerRedraw(Viewport::FromExclusive({ 0, y, _width, y + 1 }));
+        }
+        return;
+    }
+
     auto& scratchpad = GetScratchpadRow(attributes);
 
     // The scratchpad row gets reset to whitespace by default, so there's no need to
@@ -1062,6 +1074,64 @@ void TextBuffer::_scrollRows(const til::CoordType firstRow, til::CoordType size,
     }
 }
 
+// Same as ScrollRows(), but it moves the rows by swapping their storage instead of copying their
+// contents, which makes the cost independent of the row width. The rows vacated by the move (part of
+// the source, but not the destination range) receive the displaced rows' contents and the caller
+// must overwrite them. Their row flags are set to what ScrollRows() would have left behind.
+// Images are tracked by position, so if there are any, this falls back to ScrollRows().
+void TextBuffer::ScrollRowsByRotation(const til::CoordType firstRow, til::CoordType size, const til::CoordType delta)
+{
+    if (!_images.Empty())
+    {
+        _scrollRows(firstRow, size, delta, true);
+        return;
+    }
+    if (delta == 0)
+    {
+        return;
+    }
+
+    size = std::max(0, size);
+
+    // CopyFrom preserves hidden destination text on non-single-width lines.
+    // Check the whole source/displacement span before exchanging any storage.
+    const auto spanBegin = std::min(firstRow, firstRow + delta);
+    const auto spanEnd = std::max(firstRow + size, firstRow + size + delta);
+    for (auto row = spanBegin; row < spanEnd; ++row)
+    {
+        if (GetLineRendition(row) != LineRendition::SingleWidth)
+        {
+            _scrollRows(firstRow, size, delta, true);
+            return;
+        }
+    }
+
+    // Swapping in the same order as the copy loop in _scrollRows() moves each source row to its
+    // destination, because a row is never swapped out of its slot before it was itself moved.
+    auto y = delta < 0 ? firstRow : firstRow + size - 1;
+    const auto end = delta < 0 ? firstRow + size : firstRow - 1;
+    const auto step = delta < 0 ? 1 : -1;
+    for (; y != end; y += step)
+    {
+        auto& src = GetMutableRowByOffset(y);
+        auto& dst = GetMutableRowByOffset(y + delta);
+        src.SwapContents(dst);
+    }
+
+    const auto vacatedBegin = delta < 0 ? std::max(firstRow, firstRow + size + delta) : firstRow;
+    const auto vacatedEnd = delta < 0 ? firstRow + size : std::min(firstRow + size, firstRow + delta);
+    for (auto v = vacatedBegin; v < vacatedEnd; ++v)
+    {
+        // The vacated row's original contents are now at v + delta.
+        const auto& moved = GetRowByOffset(v + delta);
+        auto& vacated = GetMutableRowByOffset(v);
+        vacated.SetWrapForced(moved.WasWrapForced());
+        vacated.SetDoubleBytePadded(moved.WasDoubleBytePadded());
+        vacated.SetLineRendition(moved.GetLineRendition());
+        vacated.SetScrollbarData(moved.GetScrollbarData());
+    }
+}
+
 void TextBuffer::CopyRow(const til::CoordType srcRowIndex, const til::CoordType dstRowIndex, TextBuffer& dstBuffer) const
 {
     const auto width = std::min<til::CoordType>(_width, dstBuffer._width);
@@ -1076,6 +1146,10 @@ void TextBuffer::_copyRowData(const til::CoordType srcRowIndex, const til::Coord
 {
     auto& dstRow = dstBuffer.GetMutableRowByOffset(dstRowIndex);
     const auto& srcRow = GetRowByOffset(srcRowIndex);
+    if (srcRow.GetLineRendition() != LineRendition::SingleWidth)
+    {
+        dstBuffer._mayHaveLineRenditions = true;
+    }
     dstRow.CopyFrom(srcRow);
 }
 
@@ -1117,6 +1191,10 @@ void TextBuffer::SetCurrentLineRendition(const LineRendition lineRendition, cons
     if (row.GetLineRendition() != lineRendition)
     {
         _images.EraseArea({ 0, rowIndex, _width, rowIndex + 1 });
+        if (lineRendition != LineRendition::SingleWidth)
+        {
+            _mayHaveLineRenditions = true;
+        }
         row.SetLineRendition(lineRendition);
         // If the line rendition has changed, the row can no longer be wrapped.
         row.SetWrapForced(false);
@@ -1142,7 +1220,7 @@ void TextBuffer::ResetLineRenditionRange(const til::CoordType startRow, const ti
 
 LineRendition TextBuffer::GetLineRendition(const til::CoordType row) const
 {
-    if (!_isRowCommitted(row)) [[unlikely]]
+    if (!_mayHaveLineRenditions || !_isRowCommitted(row)) [[likely]]
     {
         return LineRendition::SingleWidth;
     }
@@ -2940,6 +3018,7 @@ void TextBuffer::Reflow(TextBuffer& oldBuffer, TextBuffer& newBuffer, const View
     const auto& oldCursor = oldBuffer.GetCursor();
     auto& newCursor = newBuffer.GetCursor();
     const auto oldImages = oldBuffer._images.All();
+    newBuffer._mayHaveLineRenditions |= oldBuffer._mayHaveLineRenditions;
 
     til::point oldCursorPos = oldCursor.GetPosition();
     til::point newCursorPos;

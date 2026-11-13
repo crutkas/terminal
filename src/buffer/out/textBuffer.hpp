@@ -164,6 +164,7 @@ public:
     const Microsoft::Console::Types::Viewport GetSize() const noexcept;
 
     void ScrollRows(const til::CoordType firstRow, const til::CoordType size, const til::CoordType delta);
+    void ScrollRowsByRotation(const til::CoordType firstRow, const til::CoordType size, const til::CoordType delta);
     void CopyRow(const til::CoordType srcRow, const til::CoordType dstRow, TextBuffer& dstBuffer) const;
 
     til::CoordType TotalRowCount() const noexcept;
@@ -442,6 +443,9 @@ private:
 
     Cursor _cursor;
     bool _isActiveBuffer = false;
+    // Sticky: set once any row may hold a non-single-width line rendition, so that
+    // GetLineRendition() can skip the row lookup for the overwhelmingly common case.
+    bool _mayHaveLineRenditions = false;
     MutationJournal* _mutationJournal = nullptr;
 
 #ifdef UNIT_TESTING

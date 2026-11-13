@@ -33,7 +33,7 @@ namespace Microsoft
 // 32767-32768 is our boundary SHORT_MAX for the Windows console
 #define PARAM_VALUES L"{0, 1, 2, 1000, 9999, 10000, 16383, 16384, 32767, 32768, 50000, 999999999}"
 
-class DummyDispatch final : public TermDispatch
+class DummyDispatch : public TermDispatch
 {
 public:
     virtual void Print(const wchar_t /*wchPrintable*/) override
@@ -511,6 +511,228 @@ class Microsoft::Console::VirtualTerminal::OutputEngineTest final
         VERIFY_ARE_EQUAL(firstRange.second, 6);
         VERIFY_ARE_EQUAL(secondRange.first, 6);
         VERIFY_ARE_EQUAL(secondRange.second, 12);
+    }
+
+    TEST_METHOD(TestLazyCsiSubParameterRanges)
+    {
+        SetVerifyOutput verifyOutput{ VerifyOutputSettings::LogOnlyFailures };
+        class ParameterDispatch final : public DummyDispatch
+        {
+        public:
+            std::function<void(VTParameters)> verify;
+            size_t calls = 0;
+
+            void SetGraphicsRendition(const VTParameters options) override
+            {
+                ++calls;
+                verify(options);
+            }
+        };
+
+        std::vector<std::wstring> bodies{
+            L"", L";", L";;;", L"1;2;3", L":", L":::", L":;;",
+            L";;3:4", L"1;2;3:4::;5;;6:;7", L"38:2::255:0:128;48;5;123",
+            L"000000000000001;65535;65536;999999999999999999999999",
+            L"1:000000000000002:65535:65536:999999999999999999999999",
+            L"1:2:3:4:5:6:7:8:9;2:3;;4"
+        };
+        bodies.emplace_back(31, L';');
+        bodies.emplace_back(32, L';');
+        bodies.push_back(std::wstring(32, L';') + L"999:3");
+        bodies.push_back(std::wstring(31, L';') + L"1:2;999:3;4");
+        std::wstring maximum;
+        for (size_t i = 0; i < MAX_PARAMETER_COUNT + 1; ++i)
+        {
+            maximum += L"1:2:3:4:5:6:7:8;";
+        }
+        bodies.push_back(std::move(maximum));
+        // A bounded eager-storage oracle, including default fields and overflow recovery.
+        for (const auto& body : bodies)
+        {
+            std::vector<VTParameter> expectedParams;
+            std::vector<VTParameter> expectedSubParams;
+            std::vector<std::pair<BYTE, BYTE>> expectedRanges;
+            auto parameterOverflow = false;
+            auto subParameterOverflow = false;
+            auto inSubParameter = false;
+            const auto addParameter = [&]() {
+                expectedParams.emplace_back();
+                const auto offset = gsl::narrow_cast<BYTE>(expectedSubParams.size());
+                expectedRanges.emplace_back(offset, offset);
+            };
+            for (const auto ch : body)
+            {
+                if (ch == L':')
+                {
+                    inSubParameter = true;
+                    if (expectedParams.empty())
+                    {
+                        addParameter();
+                    }
+                    auto& range = expectedRanges.back();
+                    if (range.second - range.first == MAX_SUBPARAMETER_COUNT)
+                    {
+                        subParameterOverflow = true;
+                    }
+                    if (!subParameterOverflow)
+                    {
+                        expectedSubParams.emplace_back();
+                        ++range.second;
+                    }
+                }
+                else if (ch == L';')
+                {
+                    inSubParameter = false;
+                    if (!parameterOverflow)
+                    {
+                        if (expectedParams.empty())
+                        {
+                            addParameter();
+                        }
+                        if (expectedParams.size() == MAX_PARAMETER_COUNT)
+                        {
+                            parameterOverflow = true;
+                        }
+                        else
+                        {
+                            addParameter();
+                            subParameterOverflow = false;
+                        }
+                    }
+                }
+                else if (inSubParameter ? !subParameterOverflow : !parameterOverflow)
+                {
+                    if (expectedParams.empty())
+                    {
+                        addParameter();
+                    }
+                    auto& value = inSubParameter ? expectedSubParams.back() : expectedParams.back();
+                    value = std::min<VTInt>(value.value_or(0) * 10 + ch - L'0', MAX_PARAMETER_VALUE);
+                }
+            }
+            const VTParameters expected{ expectedParams, expectedSubParams, expectedRanges };
+            const auto sequence = L"\x1b[" + body + L"m";
+            // Every two-chunk boundary, followed by the character-at-a-time path.
+            for (size_t split = 0; split <= sequence.size() + 1; ++split)
+            {
+                auto dispatch = std::make_unique<ParameterDispatch>();
+                const auto observed = dispatch.get();
+                dispatch->verify = [&](const VTParameters actual) {
+                    VERIFY_ARE_EQUAL(actual.size(), expected.size());
+                    VERIFY_ARE_EQUAL(actual.empty(), expected.empty());
+                    VERIFY_ARE_EQUAL(actual.hasSubParams(), expected.hasSubParams());
+                    for (size_t offset = 0; offset <= expected.size() + 1; ++offset)
+                    {
+                        const auto a = actual.subspan(offset);
+                        const auto e = expected.subspan(offset);
+                        VERIFY_ARE_EQUAL(a.size(), e.size());
+                        VERIFY_ARE_EQUAL(a.empty(), e.empty());
+                        VERIFY_ARE_EQUAL(a.hasSubParams(), e.hasSubParams());
+                        for (size_t i = 0; i <= e.size(); ++i)
+                        {
+                            VERIFY_ARE_EQUAL(a.at(i).value(), e.at(i).value());
+                            VERIFY_ARE_EQUAL(a.hasSubParamsFor(i), e.hasSubParamsFor(i));
+                            const auto as = a.subParamsFor(i);
+                            const auto es = e.subParamsFor(i);
+                            VERIFY_ARE_EQUAL(as.size(), es.size());
+                            VERIFY_ARE_EQUAL(as.empty(), es.empty());
+                            for (size_t j = 0; j <= es.size(); ++j)
+                            {
+                                VERIFY_ARE_EQUAL(as.at(j).value(), es.at(j).value());
+                            }
+                        }
+                    }
+                };
+                StateMachine mach(std::make_unique<OutputStateMachineEngine>(std::move(dispatch)));
+                if (split <= sequence.size())
+                {
+                    mach.ProcessString(std::wstring_view{ sequence }.substr(0, split));
+                    mach.ProcessString(std::wstring_view{ sequence }.substr(split));
+                }
+                else
+                {
+                    for (const auto ch : sequence)
+                    {
+                        mach.ProcessCharacter(ch);
+                    }
+                }
+                VERIFY_ARE_EQUAL(observed->calls, 1u);
+                VERIFY_ARE_EQUAL(mach._state, StateMachine::VTStates::Ground);
+                VERIFY_ARE_EQUAL(mach._parameters.size(), expectedParams.size());
+                VERIFY_ARE_EQUAL(mach._subParameters.size(), expectedSubParams.size());
+                if (expectedSubParams.empty())
+                {
+                    VERIFY_IS_TRUE(mach._subParameterRanges.empty());
+                }
+                else
+                {
+                    VERIFY_ARE_EQUAL(mach._subParameterRanges.size(), expectedRanges.size());
+                    for (size_t i = 0; i < expectedRanges.size(); ++i)
+                    {
+                        VERIFY_ARE_EQUAL(mach._subParameterRanges.at(i).first, expectedRanges.at(i).first);
+                        VERIFY_ARE_EQUAL(mach._subParameterRanges.at(i).second, expectedRanges.at(i).second);
+                    }
+                }
+            }
+        }
+    }
+
+    TEST_METHOD(TestLazyCsiSubParameterReset)
+    {
+        SetVerifyOutput verifyOutput{ VerifyOutputSettings::LogOnlyFailures };
+        class ParameterDispatch final : public DummyDispatch
+        {
+        public:
+            size_t sgrCalls = 0;
+            size_t cursorCalls = 0;
+
+            void SetGraphicsRendition(const VTParameters options) override
+            {
+                ++sgrCalls;
+                VERIFY_ARE_EQUAL(options.size(), 2u);
+                VERIFY_ARE_EQUAL(options.at(0).value(), 4);
+                VERIFY_ARE_EQUAL(options.at(1).value(), 5);
+                VERIFY_IS_TRUE(options.hasSubParamsFor(1));
+                VERIFY_ARE_EQUAL(options.subParamsFor(1).at(0).value(), 6);
+            }
+
+            void CursorPosition(const VTInt line, const VTInt column) override
+            {
+                ++cursorCalls;
+                VERIFY_ARE_EQUAL(line, 12);
+                VERIFY_ARE_EQUAL(column, 34);
+            }
+        };
+        for (const auto cancel : { L'\x18', L'\x1a', L'\x1b' })
+        {
+            const auto sequence = std::wstring{ L"\x1b[1;2:3" } + cancel +
+                                  L"\x1b[12;34H\x1b[4;5:6m\x1b[12;34H";
+            for (size_t split = 0; split <= sequence.size() + 1; ++split)
+            {
+                auto dispatch = std::make_unique<ParameterDispatch>();
+                const auto observed = dispatch.get();
+                StateMachine mach(std::make_unique<OutputStateMachineEngine>(std::move(dispatch)));
+                mach.ProcessString(L"\x1b[9:8");
+                mach.ResetState();
+                if (split <= sequence.size())
+                {
+                    mach.ProcessString(std::wstring_view{ sequence }.substr(0, split));
+                    mach.ProcessString(std::wstring_view{ sequence }.substr(split));
+                }
+                else
+                {
+                    for (const auto ch : sequence)
+                    {
+                        mach.ProcessCharacter(ch);
+                    }
+                }
+                VERIFY_ARE_EQUAL(observed->sgrCalls, 1u);
+                VERIFY_ARE_EQUAL(observed->cursorCalls, 2u);
+                VERIFY_ARE_EQUAL(mach._state, StateMachine::VTStates::Ground);
+                VERIFY_IS_TRUE(mach._subParameters.empty());
+                VERIFY_IS_TRUE(mach._subParameterRanges.empty());
+            }
+        }
     }
 
     TEST_METHOD(TestLeadingZeroCsiSubParam)

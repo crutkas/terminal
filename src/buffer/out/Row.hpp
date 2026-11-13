@@ -164,7 +164,9 @@ public:
     til::CoordType GetReadableColumnCount() const noexcept;
 
     void Reset(const TextAttribute& attr) noexcept;
+    void ClearText(const TextAttribute& attr) noexcept;
     void CopyFrom(const ROW& source);
+    void SwapContents(ROW& other) noexcept;
 
     til::CoordType NavigateToPrevious(til::CoordType column) const noexcept;
     til::CoordType NavigateToNext(til::CoordType column) const noexcept;

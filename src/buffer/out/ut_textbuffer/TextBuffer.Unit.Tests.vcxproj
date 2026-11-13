@@ -11,9 +11,12 @@
   <Import Project="$(SolutionDir)src\common.build.pre.props" />
   <Import Project="$(SolutionDir)src\common.nugetversions.props" />
   <ItemGroup>
+    <ClCompile Include="FillRectTests.cpp" />
     <ClCompile Include="ImageTests.cpp" />
     <ClCompile Include="RendererImageResilienceTests.cpp" />
+    <ClCompile Include="LineRenditionTests.cpp" />
     <ClCompile Include="ReflowTests.cpp" />
+    <ClCompile Include="ScrollRowsTests.cpp" />
     <ClCompile Include="TextColorTests.cpp" />
     <ClCompile Include="TextAttributeTests.cpp" />
     <ClCompile Include="UTextAdapterTests.cpp" />

@@ -2296,6 +2296,62 @@ public:
         VERIFY_THROWS(_pDispatch->RequestTerminalParameters(DispatchTypes::ReportingPermission::Unsolicited), std::exception);
     }
 
+    TEST_METHOD(LineRenditionHorizontalMarginTransitions)
+    {
+        _testGetSet->PrepData();
+        auto& buffer = *_testGetSet->_textBuffer;
+        const auto top = _testGetSet->_viewport.top;
+        const auto bottom = _testGetSet->_viewport.bottom;
+        buffer.GetCursor().SetPosition({ 0, top - 1 });
+        buffer.SetCurrentLineRendition(LineRendition::DoubleWidth, TextAttribute{});
+
+        _stateMachine->ProcessString(L"\033[1;1H\033#6\033[2;1H\033#3\033[3;1H\033#4");
+        VERIFY_ARE_EQUAL(static_cast<int>(LineRendition::DoubleWidth), static_cast<int>(buffer.GetLineRendition(top)));
+        VERIFY_ARE_EQUAL(static_cast<int>(LineRendition::DoubleHeightTop), static_cast<int>(buffer.GetLineRendition(top + 1)));
+        VERIFY_ARE_EQUAL(static_cast<int>(LineRendition::DoubleHeightBottom), static_cast<int>(buffer.GetLineRendition(top + 2)));
+        _stateMachine->ProcessString(L"\033[1;999H");
+        VERIFY_ARE_EQUAL(buffer.GetSize().Width() / 2 - 1, buffer.GetCursor().GetPosition().x);
+
+        _stateMachine->ProcessString(L"\033[?69h");
+        for (auto row = top; row < bottom; ++row)
+        {
+            VERIFY_ARE_EQUAL(static_cast<int>(LineRendition::SingleWidth), static_cast<int>(buffer.GetLineRendition(row)));
+        }
+        VERIFY_ARE_EQUAL(static_cast<int>(LineRendition::DoubleWidth), static_cast<int>(buffer.GetLineRendition(top - 1)));
+        _stateMachine->ProcessString(L"\033[1;1H\033#6\033#3\033#4");
+        VERIFY_ARE_EQUAL(static_cast<int>(LineRendition::SingleWidth), static_cast<int>(buffer.GetLineRendition(top)));
+        _stateMachine->ProcessString(L"\033[1;999H");
+        VERIFY_ARE_EQUAL(buffer.GetSize().Width() - 1, buffer.GetCursor().GetPosition().x);
+
+        _stateMachine->ProcessString(L"\033[?69l\033[1;1H\033#4");
+        VERIFY_ARE_EQUAL(static_cast<int>(LineRendition::DoubleHeightBottom), static_cast<int>(buffer.GetLineRendition(top)));
+        _stateMachine->ProcessString(L"\033#5");
+        VERIFY_ARE_EQUAL(static_cast<int>(LineRendition::SingleWidth), static_cast<int>(buffer.GetLineRendition(top)));
+    }
+
+    TEST_METHOD(LineRenditionAfterMarginModeReset)
+    {
+        for (const auto hardReset : { false, true })
+        {
+            _testGetSet->PrepData();
+            _stateMachine->ProcessString(L"\033[?69h\033[1;1H\033#6");
+            auto& buffer = *_testGetSet->_textBuffer;
+            VERIFY_ARE_EQUAL(static_cast<int>(LineRendition::SingleWidth), static_cast<int>(buffer.GetLineRendition(buffer.GetCursor().GetPosition().y)));
+
+            const auto reset = hardReset ? L"\033c" : L"\033[!p";
+            _stateMachine->ProcessString(reset);
+            _stateMachine->ProcessString(L"\033[1;1H\033#4");
+            const auto row = buffer.GetCursor().GetPosition().y;
+            VERIFY_ARE_EQUAL(static_cast<int>(LineRendition::DoubleHeightBottom), static_cast<int>(buffer.GetLineRendition(row)));
+
+            _stateMachine->ProcessString(reset);
+            VERIFY_ARE_EQUAL(static_cast<int>(hardReset ? LineRendition::SingleWidth : LineRendition::DoubleHeightBottom),
+                             static_cast<int>(buffer.GetLineRendition(row)));
+            _stateMachine->ProcessString(L"\033[1;1H\033#6");
+            VERIFY_ARE_EQUAL(static_cast<int>(LineRendition::DoubleWidth), static_cast<int>(buffer.GetLineRendition(buffer.GetCursor().GetPosition().y)));
+        }
+    }
+
     TEST_METHOD(RequestSettingsTests)
     {
         const auto requestSetting = [=](const std::wstring_view settingId = {}) {
@@ -3434,6 +3490,160 @@ public:
         _pDispatch->_scrollMargins = {};
         _pDispatch->SetTopBottomScrollingMargins(1, sScreenHeight + 1);
         VERIFY_ARE_EQUAL(til::inclusive_rect{}, _pDispatch->_scrollMargins);
+    }
+
+    TEST_METHOD(PartialMarginRotationGate)
+    {
+        struct Case
+        {
+            VTInt marginTop;
+            VTInt marginBottom;
+            til::rect rect;
+            VTInt delta;
+            bool rotate;
+        };
+        static constexpr Case cases[]{
+            { 0, 0, { 0, 0, 8, 8 }, -1, false },
+            { 1, 8, { 0, 0, 8, 8 }, 1, false },
+            { 0, 0, { 0, 3, 8, 8 }, 1, false },
+            { 2, 7, { 0, 1, 8, 7 }, -1, true },
+            { 2, 7, { 0, 3, 8, 7 }, 2, true },
+            { 2, 7, { 0, 3, 8, 7 }, -2, true },
+            { 2, 7, { 1, 1, 7, 7 }, -1, false },
+            { 2, 7, { 1, 1, 7, 7 }, 2, false },
+            { 1, 6, { 0, 0, 8, 6 }, -1, true },
+            { 3, 8, { 0, 2, 8, 8 }, 1, true },
+            { 2, 6, { 0, 0, 8, 6 }, -1, false },
+            { 2, 6, { 0, 6, 8, 9 }, 1, false },
+            { 2, 6, { 0, 1, 8, 7 }, -1, false },
+            { 2, 7, { 0, 1, 8, 7 }, 6, false },
+            { 2, 7, { 0, 1, 8, 7 }, -8, false },
+            { 2, 7, { 0, 1, 8, 7 }, 0, false },
+        };
+
+        for (const auto pageTop : { 0, 2 })
+        {
+            for (const auto& c : cases)
+            {
+                _testGetSet->PrepData();
+                _testGetSet->_textBuffer = std::make_unique<TextBuffer>(til::size{ 8, 12 }, TextAttribute{}, 0, false, &_testGetSet->_renderer);
+                _testGetSet->_viewport = { 0, pageTop, 8, pageTop + 8 };
+                auto& buffer = *_testGetSet->_textBuffer;
+                _pDispatch->SetTopBottomScrollingMargins(c.marginTop, c.marginBottom);
+                for (auto i = 0; i < 3; ++i)
+                {
+                    buffer.IncrementCircularBuffer(TextAttribute{});
+                }
+                for (til::CoordType y = 0; y < 12; ++y)
+                {
+                    const auto text = std::wstring(8, static_cast<wchar_t>(L'A' + y));
+                    RowWriteState state{ .text = text, .columnLimit = 8 };
+                    buffer.GetMutableRowByOffset(y).ReplaceText(state);
+                }
+                std::array<const wchar_t*, 12> storage;
+                for (til::CoordType y = 0; y < 12; ++y)
+                {
+                    til::at(storage, y) = buffer.GetRowByOffset(y).GetText().data();
+                }
+
+                auto rect = c.rect;
+                rect.top += pageTop;
+                rect.bottom += pageTop;
+                const auto distance = std::min(std::abs(c.delta), rect.height());
+                const auto destinationTop = c.delta > 0 ? rect.top + distance : rect.top;
+                const auto destinationBottom = c.delta > 0 ? rect.bottom : rect.bottom - distance;
+                const auto eraseTop = c.delta > 0 ? rect.top : rect.bottom - distance;
+                _pDispatch->_ScrollRectVertically(_pDispatch->_pages.ActivePage(), rect, c.delta);
+                for (til::CoordType y = 0; y < 12; ++y)
+                {
+                    const auto moved = y >= destinationTop && y < destinationBottom;
+                    const auto erased = y >= eraseTop && y < eraseTop + distance;
+                    const auto source = moved ? y - c.delta : y;
+                    auto expected = std::wstring(8, static_cast<wchar_t>(L'A' + y));
+                    const auto ch = erased ? L' ' : static_cast<wchar_t>(L'A' + source);
+                    std::fill(expected.begin() + rect.left, expected.begin() + rect.right, ch);
+                    VERIFY_IS_TRUE(buffer.GetRowByOffset(y).GetText() == expected);
+                    if (c.rotate && moved)
+                    {
+                        VERIFY_IS_TRUE(buffer.GetRowByOffset(y).GetText().data() == til::at(storage, source));
+                    }
+                    else if (!c.rotate || y < rect.top || y >= rect.bottom)
+                    {
+                        VERIFY_IS_TRUE(buffer.GetRowByOffset(y).GetText().data() == til::at(storage, y));
+                    }
+                }
+            }
+        }
+    }
+
+    TEST_METHOD(PartialMarginRotationCommands)
+    {
+        enum class Command
+        {
+            LineFeed,
+            ReverseLineFeed,
+            ScrollUp,
+            ScrollDown,
+            InsertLine,
+            DeleteLine,
+        };
+        for (const auto command : { Command::LineFeed, Command::ReverseLineFeed, Command::ScrollUp,
+                                    Command::ScrollDown, Command::InsertLine, Command::DeleteLine })
+        {
+            _testGetSet->PrepData();
+            _testGetSet->_textBuffer = std::make_unique<TextBuffer>(til::size{ 8, 12 }, TextAttribute{}, 0, false, &_testGetSet->_renderer);
+            _testGetSet->_viewport = { 0, 2, 8, 10 };
+            _pDispatch->SetTopBottomScrollingMargins(2, 7);
+            auto& buffer = *_testGetSet->_textBuffer;
+            TextBuffer expected{ til::size{ 8, 12 }, TextAttribute{}, 0, false, &_testGetSet->_renderer };
+            for (til::CoordType y = 0; y < 12; ++y)
+            {
+                const auto text = std::wstring(8, static_cast<wchar_t>(L'A' + y));
+                RowWriteState state{ .text = text, .columnLimit = 8 };
+                buffer.GetMutableRowByOffset(y).ReplaceText(state);
+                buffer.CopyRow(y, y, expected);
+            }
+            const auto insertDelete = command == Command::InsertLine || command == Command::DeleteLine;
+            const auto down = command == Command::ReverseLineFeed || command == Command::ScrollDown || command == Command::InsertLine;
+            const auto rectTop = insertDelete ? 5 : 3;
+            const auto rectBottom = 9;
+            const auto delta = down ? 1 : -1;
+            const auto top = down ? rectTop : rectTop + 1;
+            const auto destination = top + delta;
+            const auto sourceStorage = buffer.GetRowByOffset(top).GetText().data();
+            buffer.GetCursor().SetPosition({ 0, insertDelete ? 5 : down ? 3 : 8 });
+            expected.ScrollRows(top, rectBottom - rectTop - 1, delta);
+            const auto eraseTop = down ? rectTop : rectBottom - 1;
+            expected.FillRect({ 0, eraseTop, 8, eraseTop + 1 }, L" ", TextAttribute{});
+            expected.ResetLineRenditionRange(eraseTop, eraseTop + 1);
+            switch (command)
+            {
+            case Command::LineFeed:
+                _pDispatch->LineFeed(DispatchTypes::LineFeedType::WithoutReturn);
+                break;
+            case Command::ReverseLineFeed:
+                _pDispatch->ReverseLineFeed();
+                break;
+            case Command::ScrollUp:
+                _pDispatch->ScrollUp(1);
+                break;
+            case Command::ScrollDown:
+                _pDispatch->ScrollDown(1);
+                break;
+            case Command::InsertLine:
+                _pDispatch->InsertLine(1);
+                break;
+            case Command::DeleteLine:
+                _pDispatch->DeleteLine(1);
+                break;
+            }
+            VERIFY_IS_TRUE(buffer.GetRowByOffset(destination).GetText().data() == sourceStorage);
+            for (til::CoordType y = 0; y < 12; ++y)
+            {
+                VERIFY_IS_TRUE(buffer.GetRowByOffset(y).GetText() == expected.GetRowByOffset(y).GetText());
+                VERIFY_IS_TRUE(buffer.GetRowByOffset(y).Attributes() == expected.GetRowByOffset(y).Attributes());
+            }
+        }
     }
 
     TEST_METHOD(LineFeedTest)
