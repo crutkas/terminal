@@ -94,7 +94,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         bool _StartInprocPseudoConsole(til::size dimensions, HANDLE clientPipe) noexcept;
         static void CALLBACK _InprocExited(PTP_CALLBACK_INSTANCE, PVOID context, PTP_WAIT, TP_WAIT_RESULT) noexcept;
         wil::unique_event_nothrow _inprocExited;
-        wil::unique_threadpool_wait_nothrow _inprocExitWait;
+        wil::unique_threadpool_wait _inprocExitWait;
 
         til::ticket_lock _writeLock;
         wil::unique_event _writeOverlappedEvent;

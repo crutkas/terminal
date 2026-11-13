@@ -992,7 +992,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
         wil::unique_event_nothrow exitedWait;
         THROW_IF_WIN32_BOOL_FALSE(DuplicateHandle(GetCurrentProcess(), exited, GetCurrentProcess(), exitedWait.addressof(), SYNCHRONIZE, FALSE, 0));
-        wil::unique_threadpool_wait_nothrow wait{ CreateThreadpoolWait(&_InprocExited, this, nullptr) };
+        wil::unique_threadpool_wait wait{ CreateThreadpoolWait(&_InprocExited, this, nullptr) };
         THROW_LAST_ERROR_IF(!wait);
 
         // The exited event stands in for the conhost process handle; ConptyClosePseudoConsole just closes it.
