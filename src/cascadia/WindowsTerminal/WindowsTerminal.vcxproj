@@ -200,6 +200,11 @@
     <Copy SourceFiles="@(DependencyExecutables)" DestinationFolder="$(OutDir)" UseHardlinksIfPossible="true" SkipUnchangedFiles="true" />
     <Exec Command="pwsh.exe -noprofile -c &quot;$(OpenConsoleDir)\build\scripts\Merge-PriFiles.ps1&quot; -Path &quot;@(DependencyPriFiles, '&quot;, &quot;')&quot; -OutputPath &quot;$(OutDir)resources.pri&quot;" />
     <Touch Files="$(OutDir)\stamp" AlwaysCreate="true" />
+    <!-- So Clean/Rebuild removes the layout and its stamp too, instead of leaving a stamp that skips re-layout. -->
+    <ItemGroup>
+      <FileWrites Include="@(DependencyExecutables->'$(OutDir)%(Filename)%(Extension)')" />
+      <FileWrites Include="$(OutDir)resources.pri;$(OutDir)\stamp" />
+    </ItemGroup>
   </Target>
 
   <Import Project="$(OpenConsoleDir)\build\rules\GenerateSxsManifestsFromWinmds.targets" />
