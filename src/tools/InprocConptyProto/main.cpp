@@ -62,6 +62,23 @@ namespace
         return FileTimeMs(k) + FileTimeMs(u);
     }
 
+    // Identity of the PTY server process, taken from the handle ConPTY gave us (not from sampling), so
+    // short-lived servers are still attributable. Written to stderr to keep stdout formats unchanged.
+    void ReportPtyServer(HANDLE process) noexcept
+    {
+        FILETIME c{}, e{}, k{}, u{};
+        wchar_t image[MAX_PATH * 2]{};
+        DWORD size = ARRAYSIZE(image);
+        const auto pid = GetProcessId(process);
+        if (!pid || !GetProcessTimes(process, &c, &e, &k, &u) || !QueryFullProcessImageNameW(process, 0, image, &size))
+        {
+            fwprintf(stderr, L"ptyServer unavailable error=%lu\n", GetLastError());
+            return;
+        }
+        const auto created = (static_cast<uint64_t>(c.dwHighDateTime) << 32) | c.dwLowDateTime;
+        fwprintf(stderr, L"ptyServer pid=%lu created=%llu image=%s\n", pid, created, image);
+    }
+
     double NowMs() noexcept
     {
         static const auto freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f.QuadPart; }();
@@ -673,6 +690,7 @@ namespace
         outWrite.reset();
         wil::unique_handle conhost;
         THROW_IF_WIN32_BOOL_FALSE(DuplicateHandle(self, reinterpret_cast<PseudoConsoleLayout*>(hpc)->hConPtyProcess, self, conhost.addressof(), PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, 0));
+        ReportPtyServer(conhost.get());
 
         std::thread reader([&] {
             std::vector<char> buf(128 * 1024);
