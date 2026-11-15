@@ -103,8 +103,11 @@ namespace
             return S_OK;
         }
 
-        HRESULT Invalidate(const til::rect* /*region*/) noexcept override
+        HRESULT Invalidate(const til::rect* region) noexcept override
         {
+            const auto guard = _lock.lock_exclusive();
+            _lastInvalidation = *region;
+            ++_invalidationCount;
             return S_OK;
         }
 
@@ -339,6 +342,25 @@ namespace
             return _imageFramePreparationCalls;
         }
 
+        void ResetInvalidation() noexcept
+        {
+            const auto guard = _lock.lock_exclusive();
+            _lastInvalidation.reset();
+            _invalidationCount = 0;
+        }
+
+        std::optional<til::rect> LastInvalidation() const noexcept
+        {
+            const auto guard = _lock.lock_shared();
+            return _lastInvalidation;
+        }
+
+        size_t InvalidationCount() const noexcept
+        {
+            const auto guard = _lock.lock_shared();
+            return _invalidationCount;
+        }
+
     protected:
         HRESULT _DoUpdateTitle(const std::wstring_view /*title*/) noexcept override
         {
@@ -347,6 +369,8 @@ namespace
 
     private:
         mutable wil::srwlock _lock;
+        std::optional<til::rect> _lastInvalidation;
+        size_t _invalidationCount = 0;
         til::rect _dirtyArea{ 0, 0, SHRT_MAX, SHRT_MAX };
         TextAttribute _currentAttribute;
         std::vector<PaintedCluster> _clusters;
@@ -511,6 +535,7 @@ namespace TerminalCoreUnitTests
         TEST_METHOD(KittyPlaceholderRendersInRealTerminal);
         TEST_METHOD(KittyImageRowCarriesEachCellsBackgroundColor);
         TEST_METHOD(RendererRetriesImagePreparationFailure);
+        TEST_METHOD(RendererRedrawClipsInvisibleRows);
         TEST_METHOD(KittyPlaceholderSuppressesGlyphOnPaintAndRepaint);
         TEST_METHOD(KittyPlaceholderLeavesUnrecognizedTextUntouched);
         TEST_METHOD(KittyPlaceholderSuppressesGlyphAfterResize);
@@ -541,6 +566,41 @@ namespace TerminalCoreUnitTests
 };
 
 using namespace TerminalCoreUnitTests;
+
+void TerminalApiTest::RendererRedrawClipsInvisibleRows()
+{
+    using Microsoft::Console::Types::Viewport;
+    KittyRenderFixture fixture{ { 10, 4 }, 8 };
+    auto& buffer = fixture.terminal.GetTextBuffer();
+    buffer.GetCursor().SetPosition({ 0, 4 });
+    buffer.SetCurrentLineRendition(LineRendition::DoubleWidth, TextAttribute{});
+
+    fixture.engine.ResetInvalidation();
+    fixture.renderer.TriggerRedraw(Viewport::FromExclusive({ 1, 3, 3, 5 }));
+    VERIFY_ARE_EQUAL(size_t{ 1 }, fixture.engine.InvalidationCount());
+    const til::rect clippedSingleWidth{ 1, 3, 3, 4 };
+    VERIFY_IS_TRUE(fixture.engine.LastInvalidation() == clippedSingleWidth);
+
+    fixture.engine.ResetInvalidation();
+    fixture.renderer.TriggerRedraw(Viewport::FromExclusive({ 1, 4, 3, 5 }));
+    fixture.renderer.TriggerRedraw(Viewport::FromExclusive({ 10, 0, 12, 1 }));
+    VERIFY_ARE_EQUAL(size_t{ 0 }, fixture.engine.InvalidationCount());
+
+    buffer.GetCursor().SetPosition({ 0, 2 });
+    buffer.SetCurrentLineRendition(LineRendition::DoubleWidth, TextAttribute{});
+    fixture.engine.ResetInvalidation();
+    fixture.renderer.TriggerRedraw(Viewport::FromExclusive({ 1, 2, 3, 5 }));
+    VERIFY_ARE_EQUAL(size_t{ 1 }, fixture.engine.InvalidationCount());
+    const til::rect clippedDoubleWidth{ 1, 2, 6, 4 };
+    VERIFY_IS_TRUE(fixture.engine.LastInvalidation() == clippedDoubleWidth);
+
+    fixture.terminal._mutableViewport = Viewport::FromDimensions({ 0, 3 }, { 10, 4 });
+    fixture.engine.ResetInvalidation();
+    fixture.renderer.TriggerRedraw(Viewport::FromExclusive({ 1, 2, 3, 4 }));
+    VERIFY_ARE_EQUAL(size_t{ 1 }, fixture.engine.InvalidationCount());
+    const til::rect clippedAboveViewport{ 1, 0, 3, 1 };
+    VERIFY_IS_TRUE(fixture.engine.LastInvalidation() == clippedAboveViewport);
+}
 
 void TerminalApiTest::SetColorTableEntry()
 {

@@ -809,6 +809,15 @@ void Renderer::TriggerRedraw(const Viewport& region)
     auto view = _pData->GetViewport();
     auto srUpdateRegion = region.ToExclusive();
 
+    // Clip only vertically before checking line renditions: doubling a dirty
+    // region's right edge can bring it into a horizontally panned viewport.
+    srUpdateRegion.top = std::max(srUpdateRegion.top, view.Top());
+    srUpdateRegion.bottom = std::min(srUpdateRegion.bottom, view.BottomExclusive());
+    if (srUpdateRegion.top >= srUpdateRegion.bottom || srUpdateRegion.left >= view.RightExclusive())
+    {
+        return;
+    }
+
     // If the dirty region has double width lines, we need to double the size of
     // the right margin to make sure all the affected cells are invalidated.
     const auto& buffer = _pData->GetTextBuffer();
