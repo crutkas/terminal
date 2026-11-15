@@ -96,6 +96,20 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         wil::unique_event_nothrow _inprocExited;
         wil::unique_threadpool_wait _inprocExitWait;
 
+        // Direct-write prototype (WT_INPROC_DIRECT_WRITE=1): conhost hands output to us through
+        // callbacks instead of the pipe. Intentionally leaked: the DLL's threads may outlive us.
+        struct InprocSink
+        {
+            std::mutex lock;
+            ConptyConnection* connection = nullptr;
+            til::u8state u8State;
+            std::wstring wstr;
+        };
+        InprocSink* _inprocSink = nullptr;
+        static void CALLBACK _InprocSinkUtf16(void* context, const wchar_t* text, size_t length) noexcept;
+        static void CALLBACK _InprocSinkUtf8(void* context, const char* text, size_t length) noexcept;
+        void _RaiseOutput(std::wstring_view text);
+
         til::ticket_lock _writeLock;
         wil::unique_event _writeOverlappedEvent;
         OVERLAPPED _writeOverlapped{};

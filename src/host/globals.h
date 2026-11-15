@@ -81,6 +81,12 @@ public:
     std::atomic<bool> inprocExiting{ false };
     DWORD ioThreadId = 0;
 
+    // In-process direct-write prototype: when set, VT output goes straight to the terminal through
+    // these callbacks (no pipe), and WriteCharsVT skips conhost's own parse (see _stream.cpp).
+    void* inprocSinkContext = nullptr;
+    void(CALLBACK* inprocSinkUtf16)(void* context, const wchar_t* text, size_t length) = nullptr;
+    void(CALLBACK* inprocSinkUtf8)(void* context, const char* text, size_t length) = nullptr;
+
 private:
     CONSOLE_INFORMATION ciConsoleInformation;
     ApiRoutines defaultApiRoutines;

@@ -181,6 +181,17 @@ try
 }
 CATCH_RETURN()
 
+extern "C" HRESULT WINAPI InprocConptySetOutputSink(void* context, PFN_InprocConptySinkUtf16 utf16, PFN_InprocConptySinkUtf8 utf8) noexcept
+{
+    RETURN_HR_IF(E_INVALIDARG, !utf16 || !utf8);
+    RETURN_HR_IF(HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED), g_started.load());
+    auto& g = ServiceLocator::LocateGlobals();
+    g.inprocSinkContext = context;
+    g.inprocSinkUtf16 = utf16;
+    g.inprocSinkUtf8 = utf8;
+    return S_OK;
+}
+
 extern "C" BOOL WINAPI _DllMainCRTStartup(HINSTANCE, DWORD, LPVOID);
 
 // The session's threads may still be parked inside this module when the host process exits.

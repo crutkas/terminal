@@ -756,6 +756,14 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         // Once they're all disconnected it'll close its half of the pipes.
         _hPC.reset();
 
+        // Direct-write prototype: stop conhost's threads from calling into us. This waits for an in-flight
+        // TerminalOutput.raise(), just like joining the output thread below does.
+        if (_inprocSink)
+        {
+            const std::lock_guard guard{ _inprocSink->lock };
+            _inprocSink->connection = nullptr;
+        }
+
         if (_hOutputThread)
         {
             // Loop around `CancelIoEx()` just in case the signal to shut down was missed.
@@ -860,34 +868,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             // * We're using overlapped IO, and it's the first iteration.
             if (!wstr.empty())
             {
-                if (!_receivedFirstByte)
-                {
-                    const auto now = std::chrono::high_resolution_clock::now();
-                    const std::chrono::duration<double> delta = now - _startTime;
-
-#pragma warning(suppress : 26477 26485 26494 26482 26446) // We don't control TraceLoggingWrite
-                    TraceLoggingWrite(g_hTerminalConnectionProvider,
-                                      "ReceivedFirstByte",
-                                      TraceLoggingDescription("An event emitted when the connection receives the first byte"),
-                                      TraceLoggingGuid(_sessionId, "SessionGuid", "The WT_SESSION's GUID"),
-                                      TraceLoggingFloat64(delta.count(), "Duration"),
-                                      TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
-                                      TelemetryPrivacyDataTag(PDT_ProductAndServicePerformance));
-                    _receivedFirstByte = true;
-                    WT_STARTUP_MARK("firstOutput");
-                }
-
-                if (_traceOutputs < 12)
-                {
-                    ++_traceOutputs;
-                    WT_STARTUP_MARK("connOutput");
-                }
-
-                try
-                {
-                    TerminalOutput.raise(winrt_wstring_to_array_view(wstr));
-                }
-                CATCH_LOG();
+                _RaiseOutput(wstr);
             }
 
             // Here's the counterpart to the start of the loop. We processed whatever was in `wstr`,
@@ -931,6 +912,67 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
         return 0;
     }
+
+    void ConptyConnection::_RaiseOutput(std::wstring_view text)
+    {
+        if (!_receivedFirstByte)
+        {
+            const auto now = std::chrono::high_resolution_clock::now();
+            const std::chrono::duration<double> delta = now - _startTime;
+
+#pragma warning(suppress : 26477 26485 26494 26482 26446) // We don't control TraceLoggingWrite
+            TraceLoggingWrite(g_hTerminalConnectionProvider,
+                              "ReceivedFirstByte",
+                              TraceLoggingDescription("An event emitted when the connection receives the first byte"),
+                              TraceLoggingGuid(_sessionId, "SessionGuid", "The WT_SESSION's GUID"),
+                              TraceLoggingFloat64(delta.count(), "Duration"),
+                              TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
+                              TelemetryPrivacyDataTag(PDT_ProductAndServicePerformance));
+            _receivedFirstByte = true;
+            WT_STARTUP_MARK("firstOutput");
+        }
+
+        if (_traceOutputs < 12)
+        {
+            ++_traceOutputs;
+            WT_STARTUP_MARK("connOutput");
+        }
+
+        try
+        {
+            TerminalOutput.raise(winrt_wstring_to_array_view(text));
+        }
+        CATCH_LOG();
+    }
+
+    // Direct-write prototype: called on conhost's threads with the console lock held.
+    void CALLBACK ConptyConnection::_InprocSinkUtf16(void* context, const wchar_t* text, size_t length) noexcept
+    try
+    {
+        const auto sink = static_cast<InprocSink*>(context);
+        const std::lock_guard guard{ sink->lock };
+        if (sink->connection && length)
+        {
+            sink->connection->_RaiseOutput({ text, length });
+        }
+    }
+    CATCH_LOG()
+
+    void CALLBACK ConptyConnection::_InprocSinkUtf8(void* context, const char* text, size_t length) noexcept
+    try
+    {
+        const auto sink = static_cast<InprocSink*>(context);
+        const std::lock_guard guard{ sink->lock };
+        if (sink->connection && length)
+        {
+            FAILED_LOG(til::u8u16({ text, length }, sink->wstr, sink->u8State));
+            if (!sink->wstr.empty())
+            {
+                sink->connection->_RaiseOutput(sink->wstr);
+            }
+        }
+    }
+    CATCH_LOG()
 
     static winrt::event<NewConnectionHandler> _newConnectionHandlers;
 
@@ -985,6 +1027,17 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         THROW_LAST_ERROR_IF_NULL(module);
         const auto start = reinterpret_cast<PFN_InprocConptyStart>(GetProcAddress(module, INPROC_CONPTY_START_EXPORT));
         THROW_LAST_ERROR_IF_NULL(start);
+
+        // Direct-write prototype: opt-in on top of WT_INPROC_CONPTY.
+        if (GetEnvironmentVariableW(L"WT_INPROC_DIRECT_WRITE", flag, ARRAYSIZE(flag)) == 1 && flag[0] == L'1')
+        {
+            const auto setSink = reinterpret_cast<PFN_InprocConptySetOutputSink>(GetProcAddress(module, INPROC_CONPTY_SET_OUTPUT_SINK_EXPORT));
+            THROW_LAST_ERROR_IF_NULL(setSink);
+            auto sink = std::make_unique<InprocSink>();
+            sink->connection = this;
+            THROW_IF_FAILED(setSink(sink.get(), &_InprocSinkUtf16, &_InprocSinkUtf8));
+            _inprocSink = sink.release();
+        }
 
         HANDLE reference{}, signal{}, exited{};
         THROW_IF_FAILED(start(til::unwrap_coord_size(dimensions), clientPipe, clientPipe, _flags, &reference, &signal, &exited));

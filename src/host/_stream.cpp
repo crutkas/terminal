@@ -386,10 +386,71 @@ void WriteCharsLegacy(SCREEN_INFORMATION& screenInfo, const std::wstring_view& t
     }
 }
 
+// In-process direct-write prototype (GH#14000): hand the UTF-16 text straight to the terminal's own
+// parser/TextBuffer instead of parsing it here and re-encoding it into the ConPTY pipe.
+// conhost's own buffer is NOT updated, so APIs that read it back (cursor position, ReadConsoleOutput,
+// cooked-read echo, ...) see stale state. That's acceptable for measuring the ceiling, not for shipping.
+static void WriteCharsDirect(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str, Globals& g)
+{
+    auto& gci = g.getConsoleInformation();
+
+    // Flush anything conhost already queued for the terminal, so the direct text stays in order behind it.
+    if (auto writer = gci.GetVtWriterForBuffer(&screenInfo))
+    {
+        writer.Submit();
+    }
+
+    if (WI_IsFlagSet(screenInfo.OutputMode, DISABLE_NEWLINE_AUTO_RETURN))
+    {
+        g.inprocSinkUtf16(g.inprocSinkContext, str.data(), str.size());
+        return;
+    }
+
+    // DISABLE_NEWLINE_AUTO_RETURN not being set is equivalent to a LF -> CRLF translation.
+    // Text without a bare LF goes through untouched; otherwise translate into a reused scratch buffer
+    // (the console lock serializes all callers), so the terminal still gets one call per write.
+    const auto data = str.data();
+    const auto size = str.size();
+    const auto needsCR = [&](size_t i) noexcept {
+        return data[i] == L'\n' && (i == 0 || (data[i - 1] != L'\r' && data[i - 1] != L'\n'));
+    };
+
+    size_t first = 0;
+    while (first < size && !needsCR(first))
+    {
+        ++first;
+    }
+    if (first == size)
+    {
+        g.inprocSinkUtf16(g.inprocSinkContext, data, size);
+        return;
+    }
+
+    static std::wstring scratch;
+    scratch.clear();
+    scratch.reserve(size + size / 8 + 16);
+    scratch.append(data, first);
+    for (auto i = first; i < size; ++i)
+    {
+        if (needsCR(i))
+        {
+            scratch.push_back(L'\r');
+        }
+        scratch.push_back(data[i]);
+    }
+    g.inprocSinkUtf16(g.inprocSinkContext, scratch.data(), scratch.size());
+}
+
 // This is the main entrypoint for conhost to write VT to the buffer.
 // This wrapper around StateMachine exists so that we can add the necessary ConPTY transformations.
 void WriteCharsVT(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str, std::string_view utf8)
 {
+    if (auto& g = ServiceLocator::LocateGlobals(); g.inprocSinkUtf16)
+    {
+        WriteCharsDirect(screenInfo, str, g);
+        return;
+    }
+
     auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
     auto& stateMachine = screenInfo.GetStateMachine();
     // If the given screenInfo is the alternate screen buffer, disabling the alternate screen buffer in this

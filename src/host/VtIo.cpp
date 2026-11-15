@@ -527,6 +527,13 @@ void VtIo::_flushNow()
 
     const auto write = gsl::narrow_cast<DWORD>(_front.size());
 
+    // In-process direct-write prototype: hand the bytes to the terminal instead of the pipe.
+    if (const auto& g = ServiceLocator::LocateGlobals(); g.inprocSinkUtf8)
+    {
+        g.inprocSinkUtf8(g.inprocSinkContext, _front.data(), _front.size());
+        return;
+    }
+
     TraceLoggingWrite(
         g_hConhostV2EventTraceProvider,
         "ConPTY WriteFile",

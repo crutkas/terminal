@@ -28,3 +28,13 @@ typedef HRESULT(WINAPI* PFN_InprocConptyStart)(COORD size, HANDLE hInput, HANDLE
 
 #define INPROC_CONPTY_DLL_NAME L"OpenConsoleInproc.dll"
 #define INPROC_CONPTY_START_EXPORT "InprocConptyStart"
+
+// Direct-write prototype (opt-in): call BEFORE InprocConptyStart. All terminal-bound output is then
+// delivered through these callbacks on conhost's threads (with the console lock held) instead of the
+// output pipe, and WriteConsole text is handed over as UTF-16 WITHOUT conhost parsing it first.
+// conhost's own buffer is no longer updated by WriteConsole, so buffer read-back APIs return stale data.
+typedef void(CALLBACK* PFN_InprocConptySinkUtf16)(void* context, const wchar_t* text, size_t length);
+typedef void(CALLBACK* PFN_InprocConptySinkUtf8)(void* context, const char* text, size_t length);
+typedef HRESULT(WINAPI* PFN_InprocConptySetOutputSink)(void* context, PFN_InprocConptySinkUtf16 utf16, PFN_InprocConptySinkUtf8 utf8);
+
+#define INPROC_CONPTY_SET_OUTPUT_SINK_EXPORT "InprocConptySetOutputSink"

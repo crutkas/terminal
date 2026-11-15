@@ -1,0 +1,88 @@
+# In-process ConPTY: direct-write prototype (spec steps 2–3 feasibility)
+
+Status: throwaway feasibility prototype. Not a product change.
+
+## Why
+
+The in-process milestone (M1) loaded conhost's server as `OpenConsoleInproc.dll` inside
+WindowsTerminal.exe (`WT_INPROC_CONPTY=1`). It removed the OpenConsole process but gave **no speed gain**
+(pkgperf3: throughput and combined CPU within ±4% in all six modes). Output was still parsed twice:
+conhost parsed and VT-re-encoded it, and Terminal parsed it again. The cost simply moved into Terminal's CPU.
+
+Gain ceiling, from the pkgperf3 OFF arm (median of 6 trials). OpenConsole's share is roughly the most
+removing the second parse could save:
+
+| Mode          | OpenConsole ms/MiB | Share of combined CPU |
+|---------------|-------------------:|----------------------:|
+| ascii         |  8.42 | 35.6% |
+| seq           | 36.99 | 35.9% |
+| sgr           | 17.27 | 33.7% |
+| unicode       | 12.82 | 31.3% |
+| cursor        | 30.94 | 35.7% |
+| scroll_region | 28.87 | 36.4% |
+
+The share is above 10% in every mode, so direct write is worth prototyping. The realistic gain is below
+the ceiling, because condrv I/O, API dispatch and the console lock remain.
+
+## Target design (spec steps 2–3)
+
+```
+client --condrv--> Server (IO loop, API dispatch) --IApiRoutines--> Terminal (one TextBuffer, one VT parser)
+```
+
+1. Move the Console API implementation out of Host into a Server library.
+2. Have Windows Terminal implement `IApiRoutines` over its own `TextBuffer`/`StateMachine`. There is one
+   buffer: WriteConsole, ReadConsoleOutput, GetConsoleScreenBufferInfo, cooked read and input-mode state all
+   operate on Terminal's buffer.
+3. ConPTY (out-of-proc) stays as a fallback for scenarios that need the conhost process.
+
+## What this prototype does
+
+It is a double opt-in on top of M1: `WT_INPROC_CONPTY=1` plus `WT_INPROC_DIRECT_WRITE=1`.
+
+* `OpenConsoleInproc.dll` exports `InprocConptySetOutputSink(context, utf16, utf8)`, which must be called
+  before `InprocConptyStart`.
+* `WriteCharsVT` (VT-mode WriteConsole, used by ASCII and VT-sequence writers) sends the client's UTF-16 text
+  straight to the sink. It translates LF to CRLF unless DISABLE_NEWLINE_AUTO_RETURN is set, and first flushes
+  any pending VtIo writer bytes to keep ordering. It skips conhost's `StateMachine::ProcessString`, its
+  `TextBuffer` and the VT re-encode.
+* `VtIo::_flushNow` hands remaining writer output (legacy writes, mode/title sequences) to the UTF-8 sink
+  instead of `WriteFile` on the pipe.
+* `ConptyConnection` raises `TerminalOutput` directly from the sink callbacks, which run on the conhost
+  thread under the console lock and then the connection's sink mutex. `Close()` detaches the sink under
+  that mutex. Any failure to set up the sink falls back to ConPTY.
+
+Terminal therefore parses each byte exactly once, and no pipe is crossed.
+
+## Known gaps
+
+These are intentional: the prototype exists to measure the throughput ceiling.
+
+* conhost's buffer is **not** updated by direct writes, so these become stale or broken:
+  `GetConsoleScreenBufferInfo` cursor/size, `ReadConsoleOutput*`, `ScrollConsoleScreenBuffer`, and
+  cooked-read echo/line editing (cmd).
+* VT modes that affect conhost's input encoding (DECCKM, keypad and similar, which vim's arrow keys need),
+  alt-buffer awareness, and the RIS/W32IM/focus-event injections are lost.
+* Mixing legacy (non-VT) `WriteCharsLegacy` output with direct writes misplaces text, because legacy output
+  is still positioned against conhost's stale buffer.
+* Nested corks can reorder writer bytes against direct text.
+* Only one connection per process (the DLL's globals).
+
+All of these disappear with the single-buffer design. That is exactly the refactor in spec steps 2–3.
+
+## Private-interface caveat
+
+The in-process server talks to the **console driver (condrv)** through IOCTLs and structures that are
+**not a documented public Windows API**. They are available only because conhost/OpenConsole ships them.
+That is acceptable for validation. A product would need Windows to commit to that contract, or to ship the
+server from the OS (as OpenConsole does today).
+
+## Rough productizing estimate
+
+* Server/Host split (step 2): several engineer-months. The code is large, but most of the work is mechanical.
+* Terminal `IApiRoutines` over `TextBuffer`, including cooked read, input modes, legacy attributes and
+  screen-buffer APIs (step 3): several engineer-months more, plus compatibility testing (cmd, PowerShell,
+  WSL, vim/less/tmux and legacy console apps).
+* Fallback, multi-connection and lifetime work: weeks.
+
+Approximately 2–3 engineer-quarters, with compatibility being the main risk.

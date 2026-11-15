@@ -1,3 +1,4 @@
 LIBRARY OpenConsoleInproc
 EXPORTS
     InprocConptyStart
+    InprocConptySetOutputSink
