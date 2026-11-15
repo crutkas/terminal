@@ -903,10 +903,26 @@ void ImageCollection::AdvanceRows(const til::CoordType rowCount, const til::Coor
     }
     _rowEpoch += count;
     _bufferHeight = bufferHeight;
-    _markLogicalImagesDirty();
+    const auto hasPlacements = !_images.empty();
+    if (hasPlacements)
+    {
+        _markLogicalImagesDirty();
+    }
+    else
+    {
+        // The logical cache is already empty. Keep the revision observable without
+        // rebuilding that cache or scanning an empty placement vector for purging.
+        ++_revision;
+    }
 
     if (_rowEpoch - _lastPurgeEpoch >= static_cast<uint64_t>(bufferHeight))
     {
+        if (!hasPlacements)
+        {
+            _lastPurgeEpoch = _rowEpoch;
+            return;
+        }
+
         const auto oldSize = _images.size();
         std::erase_if(_images, [&](const auto& image) {
             const auto bounds = image.CellBounds();

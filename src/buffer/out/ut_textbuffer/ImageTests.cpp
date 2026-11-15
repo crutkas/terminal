@@ -21,6 +21,7 @@ class ImageTests
     TEST_METHOD(EraseOutsideImageIsNoOp);
     TEST_METHOD(NonintersectingEraseDoesNotMaterializeLogicalPlacements);
     TEST_METHOD(EraseUsesClippedLogicalRowsAfterAdvance);
+    TEST_METHOD(EmptyAdvanceRowsKeepsEpochAndRevision);
     TEST_METHOD(EraseSplitsWithoutCopyingTheSurface);
     TEST_METHOD(AddOrReplaceCollapsesFragments);
     TEST_METHOD(AddOrReplacePreservesScrolledPlacements);
@@ -207,6 +208,37 @@ void ImageTests::EraseUsesClippedLogicalRowsAfterAdvance()
     const til::rect expectedRight{ 3, 0, 4, 1 };
     VERIFY_ARE_EQUAL(expectedLeft, visible[0]->CellBounds());
     VERIFY_ARE_EQUAL(expectedRight, visible[1]->CellBounds());
+}
+
+void ImageTests::EmptyAdvanceRowsKeepsEpochAndRevision()
+{
+    ImageCollection images;
+    VERIFY_IS_TRUE(images.All().empty());
+    const auto initialRevision = images.Revision();
+
+    images.AdvanceRows(3, 10);
+
+    VERIFY_ARE_EQUAL(uint64_t{ 3 }, images.RowEpoch());
+    VERIFY_ARE_EQUAL(initialRevision + 1, images.Revision());
+    VERIFY_IS_TRUE(images.All().empty(), L"an empty logical cache remains empty after row advancement");
+
+    // Future placements are anchored to the advanced epoch and still clipped to
+    // the most recently supplied buffer height.
+    images.Add(MakePlacement({ 1, 1 }, { 0, 8, 2, 12 }));
+    const auto visible = images.All();
+    VERIFY_ARE_EQUAL(size_t{ 1 }, visible.size());
+    const til::rect expected{ 0, 8, 2, 10 };
+    VERIFY_ARE_EQUAL(expected, visible[0].CellBounds());
+
+    // Once the last placement is purged, the empty fast path must still advance
+    // the epoch and revision across subsequent rotations.
+    images.AdvanceRows(20, 10);
+    VERIFY_IS_TRUE(images.Empty());
+    const auto revisionAfterPurge = images.Revision();
+    images.AdvanceRows(1, 10);
+    VERIFY_ARE_EQUAL(uint64_t{ 24 }, images.RowEpoch());
+    VERIFY_ARE_EQUAL(revisionAfterPurge + 1, images.Revision());
+    VERIFY_IS_TRUE(images.All().empty());
 }
 
 void ImageTests::EraseSplitsWithoutCopyingTheSurface()
