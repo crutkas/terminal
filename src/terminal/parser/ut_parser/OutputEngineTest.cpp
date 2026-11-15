@@ -2020,6 +2020,31 @@ class StateMachineExternalTest final
         VERIFY_ARE_EQUAL(pDispatch->_column, (size_t)1); // Without the second param, the column should always be the default
     }
 
+    TEST_METHOD(TestCsiCursorPositionAcrossInputChunks)
+    {
+        auto dispatch = std::make_unique<StatefulDispatch>();
+        auto pDispatch = dispatch.get();
+        auto engine = std::make_unique<OutputStateMachineEngine>(std::move(dispatch));
+        StateMachine mach(std::move(engine));
+
+        mach.ProcessString(L"\x1b[12;");
+        mach.ProcessString(L"34");
+        mach.ProcessString(L"H");
+        VERIFY_IS_TRUE(pDispatch->_cursorPosition);
+        VERIFY_ARE_EQUAL((size_t)12, pDispatch->_line);
+        VERIFY_ARE_EQUAL((size_t)34, pDispatch->_column);
+
+        mach.ProcessString(L"\x1b[;9H");
+        VERIFY_IS_TRUE(pDispatch->_cursorPosition);
+        VERIFY_ARE_EQUAL((size_t)1, pDispatch->_line);
+        VERIFY_ARE_EQUAL((size_t)9, pDispatch->_column);
+
+        mach.ProcessString(L"\x1b[10H");
+        VERIFY_IS_TRUE(pDispatch->_cursorPosition);
+        VERIFY_ARE_EQUAL((size_t)10, pDispatch->_line);
+        VERIFY_ARE_EQUAL((size_t)1, pDispatch->_column);
+    }
+
     TEST_METHOD(TestCursorSaveLoad)
     {
         auto dispatch = std::make_unique<StatefulDispatch>();

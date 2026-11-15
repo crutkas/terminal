@@ -74,7 +74,13 @@ void ParserTracing::TraceOnEvent(_In_z_ const wchar_t* name) const noexcept
 
 void ParserTracing::TraceCharInput(const wchar_t wch)
 {
-    AddSequenceTrace(wch);
+    // TraceLoggingWrite performs its own provider check; skip that write when tracing is off.
+    if (!IsEnabled()) [[likely]]
+    {
+        return;
+    }
+
+    _sequenceTrace.push_back(wch);
 
     TraceLoggingWrite(g_hConsoleVirtTermParserEventTraceProvider,
                       "StateMachine_NewChar",
