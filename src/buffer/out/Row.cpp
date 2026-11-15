@@ -783,6 +783,27 @@ catch (...)
     const auto end = it + std::min<size_t>(chars.size(), colLimit - colBeg);
     size_t ch = chBeg;
 
+#if defined(TIL_SSE_INTRINSICS)
+    // Leave a block containing non-ASCII untouched for the scalar Unicode fallback.
+    const auto asciiMask = _mm_set1_epi16(-128);
+    const auto zero = _mm_setzero_si128();
+    const auto offsets = _mm_setr_epi16(0, 1, 2, 3, 4, 5, 6, 7);
+    while (end - it >= 8)
+    {
+        const auto input = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&*it));
+        if (_mm_movemask_epi8(_mm_cmpeq_epi16(_mm_and_si128(input, asciiMask), zero)) != 0xffff)
+        {
+            break;
+        }
+
+        const auto output = _mm_add_epi16(_mm_set1_epi16(gsl::narrow_cast<int16_t>(ch)), offsets);
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(row._charOffsets.data() + colEnd), output);
+        colEnd += 8;
+        ch += 8;
+        it += 8;
+    }
+#endif
+
     while (it != end)
     {
         if (*it >= 0x80) [[unlikely]]
