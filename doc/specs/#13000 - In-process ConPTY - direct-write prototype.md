@@ -67,6 +67,29 @@ It is a double opt-in on top of M1: `WT_INPROC_CONPTY=1` plus `WT_INPROC_DIRECT_
 
 Terminal therefore parses each byte exactly once, and no pipe is crossed.
 
+## Measured result (pkgperf5, 0.0.4.92)
+
+These numbers come from a single guest VM run and are descriptive only. Each figure is a median of 6 reps.
+Throughput is measured until the DA1 reply arrives, not until the final pixel. CPU is per-process
+`GetProcessTimes`. OFF = normal ConPTY (WT + OpenConsole). ON = `WT_INPROC_CONPTY=1` + `WT_INPROC_DIRECT_WRITE=1`
+(WT only).
+
+| Mode          | MiB/s OFF → ON | Total CPU ms/MiB OFF → ON | Δ speed | Δ CPU |
+|---------------|----------------|---------------------------|---------|-------|
+| ascii         | 99.7 → 140.1   | 23.2 → 14.9               | +41%    | −36%  |
+| seq           | 23.8 → 24.4    | 103.4 → 63.8              | +3%     | −38%  |
+| sgr           | 52.9 → 61.2    | 51.1 → 32.8               | +16%    | −36%  |
+| unicode       | 57.4 → 90.9    | 41.1 → 24.2               | +59%    | −41%  |
+| cursor        | 29.4 → 33.3    | 87.5 → 52.8               | +13%    | −40%  |
+| scroll_region | 31.3 → 33.0    | 81.4 → 49.4               | +6%     | −39%  |
+
+* All 36 paired reps improved on both speed and CPU.
+* The direct path engaged on every ON row: at least 0.495 UTF-16 units per payload byte.
+* WT's own ms/MiB barely changes, so the saving is roughly OpenConsole's whole share, as the ceiling above
+  predicted.
+* Startup is a wash: shell-ready −3.4%, first-paint +3.3%, with mixed exact and upper-bound frames. No
+  startup claim is made.
+
 ## Known gaps
 
 These are intentional: the prototype exists to measure the throughput ceiling.
