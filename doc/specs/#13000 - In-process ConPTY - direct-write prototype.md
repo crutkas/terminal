@@ -48,9 +48,20 @@ It is a double opt-in on top of M1: `WT_INPROC_CONPTY=1` plus `WT_INPROC_DIRECT_
   `TextBuffer` and the VT re-encode.
 * `VtIo::_flushNow` hands remaining writer output (legacy writes, mode/title sequences) to the UTF-8 sink
   instead of `WriteFile` on the pipe.
-* `ConptyConnection` raises `TerminalOutput` directly from the sink callbacks, which run on the conhost
-  thread under the console lock and then the connection's sink mutex. `Close()` detaches the sink under
-  that mutex. Any failure to set up the sink falls back to ConPTY.
+* The sink callbacks run on the conhost thread under the console lock. They only append to an ordered
+  in-memory queue (`InprocOutputQueue.h`); a dedicated delivery thread raises `TerminalOutput`.
+  * Output produced between `Prestart()` and `Start()` stays queued, the way it used to wait in the pipe.
+    `TerminalPage` prestarts the connection before `ControlCore` subscribes to `TerminalOutput`. 0.0.4.91
+    raised that output synchronously and to nobody, so the shell's first output (and conhost's and the
+    client's DA1 queries) were lost. pkgperf4 saw this as an unpainted startup marker and no DA1 reply.
+  * Terminal's replies (DA1, DSR, …) are written back from the output handler and need conhost's input
+    thread, which needs the console lock. Raising off the conhost thread removes that lock-order cycle.
+  * Producers get pipe-like backpressure above 512 KiB queued, but wait at most 50 ms per write, so a
+    stuck consumer can't deadlock them.
+  * `Close()` stops the queue, which drops undelivered output and joins the delivery thread.
+  * `InprocOutputQueueTests.cpp` (standalone; build line in the file) covers pre-Start delivery, a DA1
+    round-trip under the console lock, bounded backpressure, ordering and stop.
+* Any failure to set up the sink falls back to ConPTY.
 
 Terminal therefore parses each byte exactly once, and no pipe is crossed.
 

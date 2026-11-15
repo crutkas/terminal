@@ -547,6 +547,18 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
         LOG_IF_FAILED(SetThreadDescription(_hOutputThread.get(), L"ConptyConnection Output Thread"));
 
+        // Direct-write prototype: our caller has subscribed to TerminalOutput by now, so deliver
+        // whatever conhost produced since Prestart() (it was buffered, like a pipe would have).
+        if (_inprocSink)
+        {
+            _inprocSink->queue.Start([weak = get_weak()](std::wstring_view text) {
+                if (const auto self = weak.get())
+                {
+                    self->_RaiseOutput(text);
+                }
+            });
+        }
+
         _transitionToState(ConnectionState::Connected);
     }
     catch (...)
@@ -756,12 +768,11 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         // Once they're all disconnected it'll close its half of the pipes.
         _hPC.reset();
 
-        // Direct-write prototype: stop conhost's threads from calling into us. This waits for an in-flight
-        // TerminalOutput.raise(), just like joining the output thread below does.
+        // Direct-write prototype: stop conhost's threads from reaching us. This waits for an in-flight
+        // TerminalOutput.raise() and joins the delivery thread, just like joining the output thread below does.
         if (_inprocSink)
         {
-            const std::lock_guard guard{ _inprocSink->lock };
-            _inprocSink->connection = nullptr;
+            _inprocSink->queue.Stop();
         }
 
         if (_hOutputThread)
@@ -946,18 +957,19 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
     }
 
     // Direct-write prototype: called on conhost's threads with the console lock held.
+    // Only queues; InprocOutputQueue raises TerminalOutput on its own thread once Start() ran.
     void CALLBACK ConptyConnection::_InprocSinkUtf16(void* context, const wchar_t* text, size_t length) noexcept
     try
     {
         const auto sink = static_cast<InprocSink*>(context);
         const std::lock_guard guard{ sink->lock };
-        if (sink->connection && length)
+        if (length)
         {
             if (sink->counters)
             {
                 InterlockedAdd64(&sink->counters[0], gsl::narrow_cast<LONG64>(length));
             }
-            sink->connection->_RaiseOutput({ text, length });
+            sink->queue.Push({ text, length });
         }
     }
     CATCH_LOG()
@@ -967,17 +979,14 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
     {
         const auto sink = static_cast<InprocSink*>(context);
         const std::lock_guard guard{ sink->lock };
-        if (sink->connection && length)
+        if (length)
         {
             if (sink->counters)
             {
                 InterlockedAdd64(&sink->counters[1], gsl::narrow_cast<LONG64>(length));
             }
             FAILED_LOG(til::u8u16({ text, length }, sink->wstr, sink->u8State));
-            if (!sink->wstr.empty())
-            {
-                sink->connection->_RaiseOutput(sink->wstr);
-            }
+            sink->queue.Push(sink->wstr);
         }
     }
     CATCH_LOG()
@@ -1042,7 +1051,6 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             const auto setSink = reinterpret_cast<PFN_InprocConptySetOutputSink>(GetProcAddress(module, INPROC_CONPTY_SET_OUTPUT_SINK_EXPORT));
             THROW_LAST_ERROR_IF_NULL(setSink);
             auto sink = std::make_unique<InprocSink>();
-            sink->connection = this;
             THROW_IF_FAILED(setSink(sink.get(), &_InprocSinkUtf16, &_InprocSinkUtf8));
             // Leaked with the sink: lets a benchmark prove the direct path carried the output.
             const auto name = fmt::format(FMT_COMPILE(L"Local\\WtInprocDirectWrite-{}"), GetCurrentProcessId());

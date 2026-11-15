@@ -26,6 +26,7 @@
       <DependentUpon>AzureConnection.idl</DependentUpon>
     </ClInclude>
     <ClInclude Include="CTerminalHandoff.h" />
+    <ClInclude Include="InprocOutputQueue.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="ConptyConnection.h">
       <DependentUpon>ConptyConnection.idl</DependentUpon>

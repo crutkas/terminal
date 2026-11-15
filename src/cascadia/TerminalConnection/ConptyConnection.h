@@ -6,6 +6,7 @@
 #include "ConptyConnection.g.h"
 #include "BaseTerminalConnection.h"
 #include "ITerminalHandoff.h"
+#include "InprocOutputQueue.h"
 
 #include <til/env.h>
 #include <til/ticket_lock.h>
@@ -100,8 +101,10 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         // callbacks instead of the pipe. Intentionally leaked: the DLL's threads may outlive us.
         struct InprocSink
         {
+            // Guards u8State/wstr; ordering across both callbacks is kept by `queue`.
             std::mutex lock;
-            ConptyConnection* connection = nullptr;
+            // Delivers to TerminalOutput on its own thread, never under the console lock (see InprocOutputQueue.h).
+            InprocOutputQueue queue;
             til::u8state u8State;
             std::wstring wstr;
             // Engagement evidence for benchmarks: Local\WtInprocDirectWrite-<pid> = { utf16 units direct, utf8 writer bytes }.
