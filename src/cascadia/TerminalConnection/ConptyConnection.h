@@ -104,6 +104,8 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             ConptyConnection* connection = nullptr;
             til::u8state u8State;
             std::wstring wstr;
+            // Engagement evidence for benchmarks: Local\WtInprocDirectWrite-<pid> = { utf16 units direct, utf8 writer bytes }.
+            LONG64* counters = nullptr;
         };
         InprocSink* _inprocSink = nullptr;
         static void CALLBACK _InprocSinkUtf16(void* context, const wchar_t* text, size_t length) noexcept;

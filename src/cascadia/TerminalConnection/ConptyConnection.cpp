@@ -953,6 +953,10 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         const std::lock_guard guard{ sink->lock };
         if (sink->connection && length)
         {
+            if (sink->counters)
+            {
+                InterlockedAdd64(&sink->counters[0], gsl::narrow_cast<LONG64>(length));
+            }
             sink->connection->_RaiseOutput({ text, length });
         }
     }
@@ -965,6 +969,10 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         const std::lock_guard guard{ sink->lock };
         if (sink->connection && length)
         {
+            if (sink->counters)
+            {
+                InterlockedAdd64(&sink->counters[1], gsl::narrow_cast<LONG64>(length));
+            }
             FAILED_LOG(til::u8u16({ text, length }, sink->wstr, sink->u8State));
             if (!sink->wstr.empty())
             {
@@ -1036,6 +1044,12 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             auto sink = std::make_unique<InprocSink>();
             sink->connection = this;
             THROW_IF_FAILED(setSink(sink.get(), &_InprocSinkUtf16, &_InprocSinkUtf8));
+            // Leaked with the sink: lets a benchmark prove the direct path carried the output.
+            const auto name = fmt::format(FMT_COMPILE(L"Local\\WtInprocDirectWrite-{}"), GetCurrentProcessId());
+            if (const auto mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 2 * sizeof(LONG64), name.c_str()))
+            {
+                sink->counters = static_cast<LONG64*>(MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, 2 * sizeof(LONG64)));
+            }
             _inprocSink = sink.release();
         }
 
