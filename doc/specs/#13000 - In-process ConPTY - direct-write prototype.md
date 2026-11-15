@@ -57,7 +57,9 @@ It is a double opt-in on top of M1: `WT_INPROC_CONPTY=1` plus `WT_INPROC_DIRECT_
   * Terminal's replies (DA1, DSR, …) are written back from the output handler and need conhost's input
     thread, which needs the console lock. Raising off the conhost thread removes that lock-order cycle.
   * Producers get pipe-like backpressure above 512 KiB queued, but wait at most 50 ms per write, so a
-    stuck consumer can't deadlock them.
+    stuck consumer can't deadlock them. After that wait `Push` appends anyway, so queued memory is
+    unbounded if the consumer stalls; fine for the prototype, but productizing needs a hard cap or
+    real flow control.
   * `Close()` stops the queue, which drops undelivered output and joins the delivery thread.
   * `InprocOutputQueueTests.cpp` (standalone; build line in the file) covers pre-Start delivery, a DA1
     round-trip under the console lock, bounded backpressure, ordering and stop.
