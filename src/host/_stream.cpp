@@ -15,6 +15,7 @@
 #include "handle.h"
 #include "misc.h"
 #include "VtIo.hpp"
+#include "InprocModeScanner.hpp"
 
 #include "../types/inc/convert.hpp"
 #include "../types/inc/Viewport.hpp"
@@ -388,8 +389,114 @@ void WriteCharsLegacy(SCREEN_INFORMATION& screenInfo, const std::wstring_view& t
 
 // In-process direct-write prototype (GH#14000): hand the UTF-16 text straight to the terminal's own
 // parser/TextBuffer instead of parsing it here and re-encoding it into the ConPTY pipe.
-// conhost's own buffer is NOT updated, so APIs that read it back (cursor position, ReadConsoleOutput,
-// cooked-read echo, ...) see stale state. That's acceptable for measuring the ceiling, not for shipping.
+// conhost's own buffer is NOT updated, so APIs that read it back (ReadConsoleOutput, cooked-read echo, ...)
+// see stale state. Two cheap mitigations (see the spec's "Interim compatibility fix"):
+// - tier 0: the cursor is marked possibly-wrong, so GetConsoleScreenBufferInfo resyncs it via DSR CPR (GH#18725).
+// - tier 1: InprocModeScanner tracks the input-affecting modes the skipped StateMachine would have applied.
+
+struct DirectInjection
+{
+    size_t offset;
+    std::wstring_view sequence;
+};
+
+// Applies what AdaptDispatch would have done to conhost's input-side state, for the modes the scanner reports.
+// Disabling focus events or win32-input-mode (or RIS) must not reach the terminal unmodified, because conhost
+// itself depends on them; like WriteCharsVT's injections, the re-enable sequence is inserted right after.
+static void ApplyDirectMode(CONSOLE_INFORMATION& gci, InprocModeScanner::Event event, unsigned mode, bool enable, size_t end, std::vector<DirectInjection>& injections)
+{
+    using Mode = TerminalInput::Mode;
+    auto& input = gci.GetActiveInputBuffer()->GetTerminalInput();
+
+    switch (event)
+    {
+    case InprocModeScanner::Event::KeypadApplication:
+    case InprocModeScanner::Event::KeypadNumeric:
+        input.SetInputMode(Mode::Keypad, enable);
+        return;
+    case InprocModeScanner::Event::HardReset:
+        input.ResetInputModes();
+        input.UseMainScreenBuffer();
+        gci.SetBracketedPasteMode(false);
+        injections.push_back({ end, L"\x1b[?1004h\x1b[?9001h" });
+        return;
+    case InprocModeScanner::Event::PrivateMode:
+        break;
+    }
+
+    switch (mode)
+    {
+    case 1:
+        input.SetInputMode(Mode::CursorKey, enable);
+        break;
+    case 8:
+        input.SetInputMode(Mode::AutoRepeat, enable);
+        break;
+    case 66:
+        input.SetInputMode(Mode::Keypad, enable);
+        break;
+    case 67:
+        input.SetInputMode(Mode::BackarrowKey, enable);
+        break;
+    case 1000:
+        input.SetInputMode(Mode::DefaultMouseTracking, enable);
+        break;
+    case 1002:
+        input.SetInputMode(Mode::ButtonEventMouseTracking, enable);
+        break;
+    case 1003:
+        input.SetInputMode(Mode::AnyEventMouseTracking, enable);
+        break;
+    case 1005:
+        input.SetInputMode(Mode::Utf8MouseEncoding, enable);
+        break;
+    case 1006:
+        input.SetInputMode(Mode::SgrMouseEncoding, enable);
+        break;
+    case 1015:
+        input.SetInputMode(Mode::UrxvtMouseEncoding, enable);
+        break;
+    case 1016:
+        input.SetInputMode(Mode::SgrPixelMouseEncoding, enable);
+        break;
+    case 1004:
+        input.SetInputMode(Mode::FocusEvent, enable);
+        if (!enable)
+        {
+            injections.push_back({ end, L"\x1b[?1004h" });
+        }
+        break;
+    case 1007:
+        input.SetInputMode(Mode::AlternateScroll, enable);
+        break;
+    case 47:
+    case 1047:
+    case 1049:
+        // Only the input side: the terminal owns the real alternate buffer, conhost's stays on the main one.
+        if (enable)
+        {
+            input.UseAlternateScreenBuffer();
+        }
+        else
+        {
+            input.UseMainScreenBuffer();
+        }
+        break;
+    case 2004:
+        gci.SetBracketedPasteMode(enable);
+        break;
+    case 9001:
+        input.SetInputMode(Mode::Win32, enable);
+        if (!enable)
+        {
+            injections.push_back({ end, L"\x1b[?9001h" });
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 static void WriteCharsDirect(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str, Globals& g)
 {
     auto& gci = g.getConsoleInformation();
@@ -400,19 +507,23 @@ static void WriteCharsDirect(SCREEN_INFORMATION& screenInfo, const std::wstring_
         writer.Submit();
     }
 
-    if (WI_IsFlagSet(screenInfo.OutputMode, DISABLE_NEWLINE_AUTO_RETURN))
-    {
-        g.inprocSinkUtf16(g.inprocSinkContext, str.data(), str.size());
-        return;
-    }
+    // Tier 0: conhost's cursor didn't move, so make GetConsoleScreenBufferInfo ask the terminal.
+    screenInfo.SetConptyCursorPositionMayBeWrong();
 
-    // DISABLE_NEWLINE_AUTO_RETURN not being set is equivalent to a LF -> CRLF translation.
-    // Text without a bare LF goes through untouched; otherwise translate into a reused scratch buffer
-    // (the console lock serializes all callers), so the terminal still gets one call per write.
+    // Tier 1. The console lock serializes all callers, so function-local statics are safe to reuse.
+    static InprocModeScanner scanner;
+    static std::vector<DirectInjection> injections;
+    injections.clear();
+    scanner.Scan(str, [&](InprocModeScanner::Event event, unsigned mode, bool enable, size_t end) {
+        ApplyDirectMode(gci, event, mode, enable, end, injections);
+    });
+
+    const auto translateLF = WI_IsFlagClear(screenInfo.OutputMode, DISABLE_NEWLINE_AUTO_RETURN);
     const auto data = str.data();
     const auto size = str.size();
+    // DISABLE_NEWLINE_AUTO_RETURN not being set is equivalent to a LF -> CRLF translation.
     const auto needsCR = [&](size_t i) noexcept {
-        return data[i] == L'\n' && (i == 0 || (data[i - 1] != L'\r' && data[i - 1] != L'\n'));
+        return translateLF && data[i] == L'\n' && (i == 0 || (data[i - 1] != L'\r' && data[i - 1] != L'\n'));
     };
 
     size_t first = 0;
@@ -420,18 +531,28 @@ static void WriteCharsDirect(SCREEN_INFORMATION& screenInfo, const std::wstring_
     {
         ++first;
     }
-    if (first == size)
+    if (first == size && injections.empty())
     {
         g.inprocSinkUtf16(g.inprocSinkContext, data, size);
         return;
     }
 
+    // Otherwise rewrite into a reused scratch buffer, so the terminal still gets one call per write.
     static std::wstring scratch;
     scratch.clear();
-    scratch.reserve(size + size / 8 + 16);
+    scratch.reserve(size + size / 8 + 32);
     scratch.append(data, first);
-    for (auto i = first; i < size; ++i)
+    auto next = injections.begin();
+    for (auto i = first; i <= size; ++i)
     {
+        for (; next != injections.end() && next->offset == i; ++next)
+        {
+            scratch.append(next->sequence);
+        }
+        if (i == size)
+        {
+            break;
+        }
         if (needsCR(i))
         {
             scratch.push_back(L'\r');
