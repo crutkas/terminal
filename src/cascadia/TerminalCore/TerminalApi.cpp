@@ -68,6 +68,7 @@ try
 
         const auto viewportDelta = position.y - originalPosition.y;
         _mutableViewport = Viewport::FromDimensions(position, viewSize);
+        _bufferStateChanged();
         _PreserveUserScrollOffset(viewportDelta);
         _speculativeViewportOrigin.reset();
         _NotifyScrollEvent();
@@ -92,6 +93,7 @@ void Terminal::SetViewportPositionInternal(til::point position)
         _speculativeViewportOrigin = _GetMutableViewport().Origin();
     }
     _mutableViewport = Viewport::FromDimensions(position, viewSize);
+    _bufferStateChanged();
 }
 
 void Terminal::RestoreViewportPositionInternal(const til::point position)
@@ -100,6 +102,7 @@ void Terminal::RestoreViewportPositionInternal(const til::point position)
     if (!_inAltBuffer())
     {
         _mutableViewport = Viewport::FromDimensions(position, _GetMutableViewport().Dimensions());
+        _bufferStateChanged();
     }
     _speculativeViewportOrigin.reset();
 }
@@ -297,6 +300,7 @@ void Terminal::UseAlternateScreenBuffer(const TextAttribute& attrs)
                                               cursorSize,
                                               true,
                                               _mainBuffer->GetRenderer());
+    _bufferStateChanged();
     _mainBuffer->SetAsActiveBuffer(false);
 
     // Copy our cursor state to the new buffer's cursor
@@ -342,6 +346,7 @@ void Terminal::UseMainScreenBuffer()
     {
         return;
     }
+    _bufferStateChanged();
 
     ClearSelection();
 

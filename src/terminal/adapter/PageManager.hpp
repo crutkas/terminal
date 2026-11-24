@@ -55,7 +55,7 @@ namespace Microsoft::Console::VirtualTerminal
         template<typename Callback>
         void ForEachPage(Callback&& callback) const
         {
-            auto [visibleBuffer, visibleViewport, isMainBuffer] = _api.GetBufferAndViewport();
+            auto [visibleBuffer, visibleViewport, isMainBuffer] = _visibleState();
             if (!isMainBuffer)
             {
                 callback(Page{ visibleBuffer, visibleViewport, 1 });
@@ -80,9 +80,15 @@ namespace Microsoft::Console::VirtualTerminal
 
     private:
         TextBuffer& _getBuffer(const til::CoordType pageNumber, const til::size pageSize) const;
+        ITerminalApi::BufferState _visibleState() const;
 
         ITerminalApi& _api;
         Renderer* _renderer;
+        const uint64_t* _stateGeneration;
+        mutable uint64_t _cachedGeneration = 0;
+        mutable TextBuffer* _cachedBuffer = nullptr;
+        mutable til::rect _cachedViewport;
+        mutable bool _cachedIsMainBuffer = false;
         til::CoordType _activePageNumber = 1;
         til::CoordType _visiblePageNumber = 1;
         static constexpr til::CoordType MAX_PAGES = 6;

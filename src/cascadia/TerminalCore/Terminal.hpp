@@ -150,6 +150,7 @@ public:
     bool IsConPTY() const noexcept override;
     Microsoft::Console::VirtualTerminal::StateMachine& GetStateMachine() noexcept override;
     BufferState GetBufferAndViewport() noexcept override;
+    const uint64_t* GetBufferStateGeneration() const noexcept override { return &_bufferStateGeneration; }
     void SetViewportPosition(const til::point position) noexcept override;
     void SetViewportPositionInternal(const til::point position) override;
     void RestoreViewportPositionInternal(const til::point position) override;
@@ -460,6 +461,12 @@ private:
 
     til::size _altBufferSize;
     std::optional<til::size> _deferredResize;
+
+    // Incremented after every change to _mainBuffer, _altBuffer, _mutableViewport or
+    // _altBufferSize, i.e. to anything GetBufferAndViewport() returns, so that the
+    // VT PageManager can cache that result. See GetBufferStateGeneration().
+    uint64_t _bufferStateGeneration = 1;
+    void _bufferStateChanged() noexcept { ++_bufferStateGeneration; }
 
     // _scrollOffset is the number of lines above the viewport that are currently visible
     // If _scrollOffset is 0, then the visible region of the buffer is the viewport.

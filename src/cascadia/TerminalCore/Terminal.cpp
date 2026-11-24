@@ -55,6 +55,7 @@ void Terminal::Create(til::size viewportSize, til::CoordType scrollbackLines, Re
     const UINT cursorSize = 12;
     _renderer = &renderer;
     _mainBuffer = std::make_unique<TextBuffer>(bufferSize, attr, cursorSize, true, &renderer);
+    _bufferStateChanged();
 
     auto dispatch = std::make_unique<AdaptDispatch>(*this, &renderer, _renderSettings, _terminalInput);
     auto engine = std::make_unique<OutputStateMachineEngine>(std::move(dispatch));
@@ -373,12 +374,14 @@ try
         _altBuffer->ResizeTraditional(viewportSize);
 
         _altBufferSize = viewportSize;
+        _bufferStateChanged();
         if (!synchronizeImagePlacements())
         {
             _altBuffer->RestoreResizeSnapshot(*altSnapshot);
             _deferredResize = previousDeferredResize;
             _altBufferSize = previousAltBufferSize;
             _mutableViewport = previousMutableViewport;
+            _bufferStateChanged();
             LOG_HR(E_FAIL);
             return E_FAIL;
         }
@@ -528,11 +531,13 @@ try
     _mutableViewport = Viewport::FromDimensions({ 0, proposedTop }, viewportSize);
 
     _mainBuffer.swap(newTextBuffer);
+    _bufferStateChanged();
     if (!synchronizeImagePlacements())
     {
         // Reflow is speculative until the relative image registry follows it.
         _mainBuffer.swap(newTextBuffer);
         _mutableViewport = previousMutableViewport;
+        _bufferStateChanged();
         return E_FAIL;
     }
 

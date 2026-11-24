@@ -99,8 +99,28 @@ void Page::MoveViewportDown() noexcept
 
 PageManager::PageManager(ITerminalApi& api, Renderer* renderer) noexcept :
     _api{ api },
-    _renderer{ renderer }
+    _renderer{ renderer },
+    _stateGeneration{ api.GetBufferStateGeneration() }
 {
+}
+
+ITerminalApi::BufferState PageManager::_visibleState() const
+{
+    // Get() is called several times per VT action, so if the API tells us when its
+    // buffer/viewport state changes, reuse the previous answer until it does.
+    if (_stateGeneration && _cachedBuffer && *_stateGeneration == _cachedGeneration)
+    {
+        return { *_cachedBuffer, _cachedViewport, _cachedIsMainBuffer };
+    }
+    auto state = _api.GetBufferAndViewport();
+    if (_stateGeneration)
+    {
+        _cachedGeneration = *_stateGeneration;
+        _cachedBuffer = &state.buffer;
+        _cachedViewport = state.viewport;
+        _cachedIsMainBuffer = state.isMainBuffer;
+    }
+    return state;
 }
 
 void PageManager::Reset()
@@ -113,7 +133,7 @@ void PageManager::Reset()
 Page PageManager::Get(const til::CoordType pageNumber) const
 {
     const auto requestedPageNumber = std::min(std::max(pageNumber, 1), MAX_PAGES);
-    auto [visibleBuffer, visibleViewport, isMainBuffer] = _api.GetBufferAndViewport();
+    auto [visibleBuffer, visibleViewport, isMainBuffer] = _visibleState();
 
     // If we're not in the main buffer (either because an app has enabled the
     // alternate buffer mode, or switched the conhost screen buffer), then VT
@@ -151,7 +171,7 @@ Page PageManager::VisiblePage() const
 
 void PageManager::MoveTo(const til::CoordType pageNumber, const bool makeVisible)
 {
-    auto [visibleBuffer, visibleViewport, isMainBuffer] = _api.GetBufferAndViewport();
+    auto [visibleBuffer, visibleViewport, isMainBuffer] = _visibleState();
     if (!isMainBuffer)
     {
         return;

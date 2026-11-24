@@ -57,6 +57,10 @@ namespace Microsoft::Console::VirtualTerminal
         virtual bool IsConPTY() const noexcept = 0;
         virtual StateMachine& GetStateMachine() = 0;
         virtual BufferState GetBufferAndViewport() = 0;
+        // Optional: a counter that changes whenever the result of GetBufferAndViewport()
+        // may change. Callers may cache that result while the counter is unchanged.
+        // The default (nullptr) means no such guarantee: query on every use.
+        virtual const uint64_t* GetBufferStateGeneration() const noexcept { return nullptr; }
         virtual void SetViewportPosition(const til::point position) = 0;
         virtual void SetViewportPositionInternal(const til::point position) = 0;
         virtual void RestoreViewportPositionInternal(const til::point position) = 0;
