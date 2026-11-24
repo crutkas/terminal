@@ -6,6 +6,7 @@
 #include "til.h"
 
 #include <compare>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -198,6 +199,24 @@ public:
     void Translate(til::point delta);
     void ClipArea(til::rect area);
     void AdvanceRows(til::CoordType rowCount, til::CoordType bufferHeight);
+    // Equivalent to AdvanceRows(1, bufferHeight). Every buffer rotation (each line feed at the
+    // bottom of a full scrollback) calls this, so the no-placement case is kept inline.
+    void AdvanceOneRow(const til::CoordType bufferHeight)
+    {
+        constexpr auto epochLimit = std::numeric_limits<uint64_t>::max() - static_cast<uint64_t>(til::CoordTypeMax) - 1;
+        if (!_images.empty() || bufferHeight <= 0 || _rowEpoch > epochLimit) [[unlikely]]
+        {
+            AdvanceRows(1, bufferHeight);
+            return;
+        }
+        ++_rowEpoch;
+        _bufferHeight = bufferHeight;
+        ++_revision;
+        if (_rowEpoch - _lastPurgeEpoch >= static_cast<uint64_t>(bufferHeight))
+        {
+            _lastPurgeEpoch = _rowEpoch;
+        }
+    }
     void PrepareRowIndex() const;
     ImageCollection Snapshot() const;
 

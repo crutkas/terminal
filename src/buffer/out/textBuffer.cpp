@@ -911,10 +911,14 @@ OutputCellIterator TextBuffer::WriteLine(const OutputCellIterator givenIt,
 // - true if we successfully incremented the buffer.
 void TextBuffer::IncrementCircularBuffer(const TextAttribute& fillAttributes)
 {
-    // Prune hyperlinks to delete obsolete references
-    _PruneHyperlinks();
+    // Prune hyperlinks to delete obsolete references.
+    // Pruning only erases map entries, so skip the call entirely when both maps are empty.
+    if (!_hyperlinkMap.empty() || !_hyperlinkCustomIdMap.empty()) [[unlikely]]
+    {
+        _PruneHyperlinks();
+    }
 
-    _images.AdvanceRows(1, _height);
+    _images.AdvanceOneRow(_height);
 
     // Second, clean out the old "first row" as it will become the "last row" of the buffer after the circle is performed.
     GetMutableRowByOffset(0).Reset(fillAttributes);
