@@ -401,6 +401,35 @@ namespace til
             return *this;
         }
 
+        void swap(small_vector& other) noexcept
+        {
+            if constexpr (std::is_trivially_copyable_v<T>)
+            {
+                // Both inline (the common case for row attributes): exchange the fixed-size
+                // buffers directly instead of three element-wise moves through a temporary.
+                if (_capacity == N && other._capacity == N)
+                {
+                    alignas(T) std::byte tmp[sizeof(T) * N];
+                    memcpy(&tmp[0], &_buffer[0], sizeof(tmp));
+                    memcpy(&_buffer[0], &other._buffer[0], sizeof(tmp));
+                    memcpy(&other._buffer[0], &tmp[0], sizeof(tmp));
+                    std::swap(_size, other._size);
+                    return;
+                }
+                // Both on the heap: exchange ownership.
+                if (_capacity != N && other._capacity != N)
+                {
+                    std::swap(_data, other._data);
+                    std::swap(_capacity, other._capacity);
+                    std::swap(_size, other._size);
+                    return;
+                }
+            }
+            auto tmp = std::move(*this);
+            *this = std::move(other);
+            other = std::move(tmp);
+        }
+
         ~small_vector()
         {
             std::destroy(begin(), end());
