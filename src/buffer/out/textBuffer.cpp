@@ -1111,11 +1111,42 @@ void TextBuffer::ScrollRowsByRotation(const til::CoordType firstRow, til::CoordT
     auto y = delta < 0 ? firstRow : firstRow + size - 1;
     const auto end = delta < 0 ? firstRow + size : firstRow - 1;
     const auto step = delta < 0 ? 1 : -1;
-    for (; y != end; y += step)
+    if (!_mutationJournal && size > 0)
     {
-        auto& src = GetMutableRowByOffset(y);
-        auto& dst = GetMutableRowByOffset(y + delta);
-        src.SwapContents(dst);
+        // Walk physical row slots incrementally instead of paying a modulo and two
+        // lookups per row. Physical slots are 1.._height (slot 0 is the scratchpad).
+        const auto physical = [&](til::CoordType logical) noexcept {
+            auto offset = (_firstRow + logical) % _height;
+            if (offset < 0)
+            {
+                offset += _height;
+            }
+            return offset + 1;
+        };
+        const auto advance = [&](til::CoordType slot) noexcept {
+            slot += step;
+            return slot > _height ? 1 : (slot < 1 ? _height : slot);
+        };
+        auto srcSlot = physical(y);
+        auto dstSlot = physical(y + delta);
+        _lastMutationId += 2 * static_cast<uint64_t>(size);
+        for (; y != end; y += step)
+        {
+            auto& src = _getRowByOffsetDirect(gsl::narrow_cast<size_t>(srcSlot));
+            auto& dst = _getRowByOffsetDirect(gsl::narrow_cast<size_t>(dstSlot));
+            src.SwapContents(dst);
+            srcSlot = advance(srcSlot);
+            dstSlot = advance(dstSlot);
+        }
+    }
+    else
+    {
+        for (; y != end; y += step)
+        {
+            auto& src = GetMutableRowByOffset(y);
+            auto& dst = GetMutableRowByOffset(y + delta);
+            src.SwapContents(dst);
+        }
     }
 
     const auto vacatedBegin = delta < 0 ? std::max(firstRow, firstRow + size + delta) : firstRow;
