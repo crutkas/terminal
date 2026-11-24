@@ -42,6 +42,11 @@ namespace Microsoft::Terminal::Core
     class Terminal;
 }
 
+namespace InprocSnapshot
+{
+    struct Data;
+}
+
 // fwdecl unittest classes
 #ifdef UNIT_TESTING
 namespace TerminalCoreUnitTests
@@ -106,6 +111,12 @@ public:
 
     // Write comes from the PTY and goes to our parser to be stored in the output buffer
     void Write(std::wstring_view stringView);
+
+    // In-process direct-write prototype (GH#14000), lazy readback coherence. Call with the write lock held.
+    // Captures the visible viewport for conhost. connectionWrites = how many Write() calls carried connection
+    // output; any other buffer mutation (UI writes, selection coloring, resets) or resize shows up in the counters
+    // the snapshot carries, so conhost can tell that the screens may have diverged.
+    bool CaptureInprocSnapshot(uint64_t connectionWrites, InprocSnapshot::Data& snapshot);
 
     void _assertLocked() const noexcept;
     void _assertUnlocked() const noexcept;
@@ -222,6 +233,7 @@ public:
     std::wstring GetHyperlinkUri(uint16_t id) const override;
     std::wstring GetHyperlinkCustomId(uint16_t id) const override;
     std::vector<size_t> GetPatternId(const til::point viewportPos) const override;
+    std::vector<Microsoft::Console::Render::PatternRun> GetPatternRuns(til::CoordType viewportRow) const override;
 
     std::pair<COLORREF, COLORREF> GetAttributeColors(const TextAttribute& attr) const noexcept override;
     std::span<const til::point_span> GetSelectionSpans() const noexcept override;
@@ -371,6 +383,17 @@ private:
 
     RenderSettings _renderSettings;
     std::unique_ptr<::Microsoft::Console::VirtualTerminal::StateMachine> _stateMachine;
+    uint64_t _inprocWrites = 0;
+    // Buffer rotations summed within one Write() while no per-line consumer exists.
+    bool _batchingRotations = false;
+    // Sticky: once any scrollbar mark exists, rotations stay per-line.
+    bool _marksSeen = false;
+    int _pendingRotation = 0;
+    bool _rotationNeedsPerLine() const noexcept;
+    void _FlushPendingRotation() noexcept;
+    void _ApplyBufferRotation(const int delta);
+    uint64_t _inprocMutations = 0;
+    uint64_t _inprocResizes = 0;
     ::Microsoft::Console::VirtualTerminal::TerminalInput _terminalInput;
 
     std::optional<std::wstring> _title;

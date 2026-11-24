@@ -15,7 +15,11 @@
 #include "handle.h"
 #include "misc.h"
 #include "VtIo.hpp"
+#include "DirectWriteClassifier.hpp"
+#include "DirectWriteRewrite.hpp"
 #include "InprocModeScanner.hpp"
+#include "inproc/InprocSnapshot.h"
+#include "../terminal/parser/OutputStateMachineEngine.hpp"
 
 #include "../types/inc/convert.hpp"
 #include "../types/inc/Viewport.hpp"
@@ -200,6 +204,12 @@ static bool _writeCharsLegacyUnprocessed(SCREEN_INFORMATION& screenInfo, const s
 void WriteCharsLegacy(SCREEN_INFORMATION& screenInfo, const std::wstring_view& text, til::CoordType* psScrollY)
 {
     static constexpr wchar_t tabSpaces[8]{ L' ', L' ', L' ', L' ', L' ', L' ', L' ', L' ' };
+
+    // In-process direct write: apply pending direct text first, so this lands at the right cursor position.
+    if (ServiceLocator::LocateGlobals().inprocSinkUtf16)
+    {
+        InprocDirectWriteSyncAndInvalidate();
+    }
 
     auto& textBuffer = screenInfo.GetTextBuffer();
     const auto width = textBuffer.GetSize().Width();
@@ -394,11 +404,510 @@ void WriteCharsLegacy(SCREEN_INFORMATION& screenInfo, const std::wstring_view& t
 // - tier 0: the cursor is marked possibly-wrong, so GetConsoleScreenBufferInfo resyncs it via DSR CPR (GH#18725).
 // - tier 1: InprocModeScanner tracks the input-affecting modes the skipped StateMachine would have applied.
 
-struct DirectInjection
+// DirectInjection, ScanDirect and RewriteDirect live in DirectWriteRewrite.hpp.
+
+namespace
 {
-    size_t offset;
-    std::wstring_view sequence;
-};
+    // DirectWriteClassifier (lazy coherence v4, SIMD ground fast path in .97) lives in DirectWriteClassifier.hpp.
+
+    // Text the direct path sent to the terminal but conhost hasn't parsed yet. Guarded by the console lock.
+    struct DirectWriteLog
+    {
+        std::wstring text;
+        bool incoherent = false;
+        bool draining = false;
+        DirectWriteClassifier classifier;
+        // A snapshot comparison proved conhost's screen equal to the terminal's, and nothing since then could have
+        // made them differ, other than classifier-eligible direct text. Atomic: ApiSorter clears it unlocked.
+        std::atomic<bool> trusted{ false };
+        uint64_t baselineExternalWrites = 0;
+        uint64_t baselineResizes = 0;
+        // The classifier matches conhost's parser after the last replay, as long as nothing else parsed since.
+        bool continuable = false;
+        uint64_t continuableGeneration = 0;
+        // This log started inside the sequence the last replay ended in: conhost's parser isn't in ground,
+        // but parsing this (SafeEnd) log would finish that sequence and end in ground.
+        bool continued = false;
+        InprocDirectWriteStats stats;
+        InprocDirectWriteLimits limits;
+    };
+
+    DirectWriteLog& directWriteLog() noexcept
+    {
+        static DirectWriteLog log;
+        return log;
+    }
+
+    OutputStateMachineEngine& conhostEngine(CONSOLE_INFORMATION& gci) noexcept
+    {
+        return reinterpret_cast<OutputStateMachineEngine&>(gci.GetActiveOutputBuffer().GetStateMachine().Engine());
+    }
+
+    // Diagnostics for benchmarks (InprocConptySetStatsBlock): block[0] = count, then the stats in declaration order.
+    void publishStats(const DirectWriteLog& log) noexcept
+    {
+        const auto& g = ServiceLocator::LocateGlobals();
+        if (!g.inprocStatsBlock || g.inprocStatsCount < 2)
+        {
+            return;
+        }
+        static_assert(sizeof(InprocDirectWriteStats) % sizeof(uint64_t) == 0);
+        uint64_t values[sizeof(InprocDirectWriteStats) / sizeof(uint64_t)];
+        memcpy(&values[0], &log.stats, sizeof(values));
+        const auto count = std::min<size_t>(g.inprocStatsCount - 1, std::size(values));
+        for (size_t i = 0; i < count; i++)
+        {
+            InterlockedExchange64(&g.inprocStatsBlock[1 + i], static_cast<LONG64>(values[i]));
+        }
+        InterlockedExchange64(&g.inprocStatsBlock[0], static_cast<LONG64>(count));
+    }
+
+    enum class ReplayReason
+    {
+        Locked,
+        Boundary,
+        Trust,
+        Fallback,
+        Hard,
+    };
+
+    // Parses the whole log into conhost, discarding whatever that would send to the terminal. Console lock held.
+    void replayLocked(CONSOLE_INFORMATION& gci, DirectWriteLog& log, const ReplayReason reason) noexcept
+    {
+        auto& g = ServiceLocator::LocateGlobals();
+        g.inprocGeneration++;
+        if (log.text.empty() || log.draining)
+        {
+            return;
+        }
+
+        // Ineligible text may be handled differently by conhost and the terminal (modes, buffers, OSC, ...).
+        // Eligible text that ends mid-sequence is fine: both parsers are now in the same partial sequence.
+        if (!log.classifier.eligible || log.classifier.highSurrogate)
+        {
+            log.trusted = false;
+        }
+
+        log.draining = true;
+        g.inprocReplaying = true;
+        const auto done = wil::scope_exit([&] {
+            log.draining = false;
+            g.inprocReplaying = false;
+        });
+
+        try
+        {
+            // Anything conhost queued before the replay is real output; send it now, outside the discarded region.
+            if (auto writer = gci.GetVtWriter())
+            {
+                writer.Submit();
+            }
+
+            auto text = std::move(log.text);
+            log.text = std::wstring{};
+            log.stats.replays++;
+            log.stats.replayedChars += text.size();
+            switch (reason)
+            {
+            case ReplayReason::Locked:
+                log.stats.replaysLocked++;
+                break;
+            case ReplayReason::Boundary:
+                log.stats.replaysBoundary++;
+                break;
+            case ReplayReason::Trust:
+                log.stats.replaysTrust++;
+                break;
+            case ReplayReason::Fallback:
+                log.stats.replaysFallback++;
+                break;
+            case ReplayReason::Hard:
+                log.stats.replaysHard++;
+                break;
+            }
+            const auto publish = wil::scope_exit([&] { publishStats(log); });
+
+            // The terminal already received this text. Whatever conhost would forward or answer while parsing it
+            // again (passthrough, CUP/SGR, LNM injections, ...) is dropped. ReturnResponse is a no-op in VtIo mode
+            // and inprocReplaying suppresses conhost's own side effects (bell, clipboard, MIDI, window).
+            const auto vtio = gci.GetVtIo();
+            auto writer = gci.GetVtWriter();
+            const auto saved = vtio ? vtio->SavePendingOutput() : std::pair<size_t, bool>{};
+            {
+                // Restore even if parsing throws, so a partial replay can't leak to the terminal either.
+                const auto restore = wil::scope_exit([&] {
+                    if (vtio)
+                    {
+                        vtio->RestorePendingOutput(saved);
+                    }
+                });
+                gci.GetActiveOutputBuffer().GetStateMachine().ProcessString(text);
+            }
+            if (writer)
+            {
+                writer.Submit();
+            }
+
+            // A lone high surrogate may be buffered or replaced differently by the parser; don't reason about it.
+            log.continuable = log.classifier.eligible && !log.classifier.highSurrogate;
+            log.continuableGeneration = g.inprocGeneration;
+
+            // Reuse streaming-sized buffers without retaining unusually large bursts.
+            text.clear();
+            if (text.capacity() <= log.limits.retainChars && log.text.empty())
+            {
+                log.text = std::move(text);
+            }
+        }
+        catch (...)
+        {
+            LOG_CAUGHT_EXCEPTION();
+            log.text = std::wstring{};
+            log.incoherent = true;
+            log.trusted = false;
+            log.continuable = false;
+            gci.GetActiveOutputBuffer().GetActiveBuffer().SetConptyCursorPositionMayBeWrong();
+        }
+    }
+
+    void syncWithReason(const ReplayReason reason) noexcept
+    {
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        gci.LockConsole();
+        const auto unlock = wil::scope_exit([&] { gci.UnlockConsole(); });
+        replayLocked(gci, directWriteLog(), reason);
+    }
+
+    // Conhost's side of the comparison, captured with the same builder as the terminal's. Console lock held.
+    // Conhost's ConPTY buffer has no scrollback: the viewport must be the whole buffer, so applying is total.
+    bool captureConhost(CONSOLE_INFORMATION& gci, InprocSnapshot::Data& d, bool& lineFeed)
+    {
+        auto& active = gci.GetActiveOutputBuffer().GetActiveBuffer();
+        const auto viewport = active.GetViewport();
+        const auto size = active.GetBufferSize();
+        if (viewport.Top() != 0 || viewport.Left() != 0 || viewport.Width() != size.Width() || viewport.Height() != size.Height())
+        {
+            return false;
+        }
+        if (!InprocSnapshot::CaptureScreen(active.GetTextBuffer(), 0, size.Height(), d))
+        {
+            return false;
+        }
+
+        auto& stateMachine = gci.GetActiveOutputBuffer().GetStateMachine();
+        til::inclusive_rect margins;
+        if (!conhostEngine(gci).Dispatch().GetCoherenceState(d.state, margins, lineFeed))
+        {
+            return false;
+        }
+        d.marginTop = margins.top;
+        d.marginBottom = margins.bottom;
+        WI_SetFlagIf(d.flags, InprocSnapshot::AltBuffer, &active != &active.GetMainBuffer());
+        WI_SetFlagIf(d.flags, InprocSnapshot::ParserGround, stateMachine.IsGround());
+        return true;
+    }
+
+    struct SnapshotRequest
+    {
+        InprocSnapshot::Data data;
+        bool received = false;
+        bool valid = false;
+    };
+
+    void CALLBACK snapshotSink(void* context, const INPROC_CONPTY_SNAPSHOT* snapshot) noexcept
+    {
+        auto& request = *static_cast<SnapshotRequest*>(context);
+        if (request.received || !snapshot)
+        {
+            request.valid = false;
+            return;
+        }
+        request.received = true;
+        try
+        {
+            request.valid = request.data.Assign(*snapshot);
+        }
+        catch (...)
+        {
+            request.valid = false;
+        }
+    }
+
+    // Terminal-side state that conhost must share for the terminal's screen to stand in for parsing the log.
+    bool compatible(const InprocSnapshot::Data& terminal, const InprocSnapshot::Data& conhost, const bool conhostLineFeed, const bool conhostContinued) noexcept
+    {
+        return terminal.width == conhost.width && terminal.height == conhost.height &&
+               WI_IsFlagSet(terminal.flags, InprocSnapshot::ParserGround) &&
+               (WI_IsFlagSet(conhost.flags, InprocSnapshot::ParserGround) || conhostContinued) &&
+               WI_IsFlagSet(terminal.flags, InprocSnapshot::AltBuffer) == WI_IsFlagSet(conhost.flags, InprocSnapshot::AltBuffer) &&
+               // conhost hands the terminal CRLF for each LF unless DISABLE_NEWLINE_AUTO_RETURN; a terminal in LNM
+               // would turn the LF of a CRLF into CRLF too, which only matches conhost's LF translation.
+               (WI_IsFlagClear(terminal.flags, InprocSnapshot::LineFeedMode) || conhostLineFeed) &&
+               terminal.state == conhost.state;
+    }
+}
+
+InprocDirectWriteLimits& InprocDirectWriteGetLimits() noexcept
+{
+    return directWriteLog().limits;
+}
+
+InprocDirectWriteStats InprocDirectWriteGetStats() noexcept
+{
+    return directWriteLog().stats;
+}
+
+bool InprocDirectWriteIsTrusted() noexcept
+{
+    return directWriteLog().trusted;
+}
+
+void InprocDirectWriteInvalidate() noexcept
+{
+    directWriteLog().trusted = false;
+}
+
+// Exact replay. Every internal path that parses or mutates conhost's buffer calls this first (with the lock held),
+// so it also bumps the generation that lazy compaction validates across its unlocked snapshot request.
+void InprocDirectWriteSync() noexcept
+{
+    syncWithReason(ReplayReason::Locked);
+}
+
+// For internal paths where conhost mutates its buffer on its own (legacy writes, internal VT, PTY signals):
+// apply the log first, then conhost no longer provably matches the terminal.
+void InprocDirectWriteSyncAndInvalidate() noexcept
+{
+    InprocDirectWriteSync();
+    InprocDirectWriteInvalidate();
+}
+
+// Lazy coherence (v4). Called by the console IO thread at a genuinely unlocked boundary (IoSorter/ApiSorter, before
+// any dispatch locks the console). needsCoherence: the next API reads or modifies conhost's state.
+// Otherwise this only bounds the log's memory. Never loses text: on any doubt it falls back to exact replay.
+void InprocDirectWriteCompact(const bool needsCoherence) noexcept
+{
+    auto& g = ServiceLocator::LocateGlobals();
+    auto& gci = g.getConsoleInformation();
+    if (!g.inprocSinkUtf16)
+    {
+        return;
+    }
+    // Nested inside a locked caller: unlocking here would expose half-done work. The caller's own exact replay
+    // (CheckReadback, WriteCharsLegacy, ...) keeps it coherent instead.
+    if (gci.IsConsoleLocked())
+    {
+        return;
+    }
+
+    auto& log = directWriteLog();
+    gci.LockConsole();
+    auto locked = true;
+    const auto unlock = wil::scope_exit([&] {
+        if (!locked)
+        {
+            gci.LockConsole();
+        }
+        publishStats(log);
+        gci.UnlockConsole();
+    });
+
+    const auto size = log.text.size();
+    if (size == 0 || log.incoherent || log.draining)
+    {
+        return;
+    }
+
+    const auto trusted = log.trusted.load();
+    const auto capped = size >= log.limits.compactChars;
+    const auto wantsTrust = !trusted && size >= log.limits.trustChars;
+    // A log that's already ineligible will be replayed in full eventually; doing it now costs nothing extra and
+    // lets the following text start a fresh, eligible log (e.g. after a benchmark's ESC[2J prelude).
+    if (!needsCoherence && !capped && !wantsTrust && log.classifier.eligible)
+    {
+        return;
+    }
+
+    const auto provider = g.inprocSnapshotProvider;
+
+    // Only memory/trust housekeeping is due, and the log is still eligible but ends inside a sequence (or a
+    // surrogate pair): a snapshot can't stand in for it yet, but replaying it would cost the very parse this avoids.
+    // Leave it for a later boundary, which usually ends at a safe point; hardChars still bounds memory.
+    if (!needsCoherence && provider && log.classifier.eligible && !log.classifier.SafeEnd())
+    {
+        log.stats.deferrals++;
+        return;
+    }
+
+    // Exact replay whenever a snapshot can't stand in for the text, or isn't worth an unlocked round trip.
+    const auto eligible = provider && log.classifier.SafeEnd();
+    if (!eligible || (trusted ? size < log.limits.replayChars && !capped : !wantsTrust))
+    {
+        replayLocked(gci, log, ReplayReason::Boundary);
+        return;
+    }
+
+    try
+    {
+        auto conhost = std::make_unique<InprocSnapshot::Data>();
+        auto conhostLineFeed = false;
+        if (!trusted)
+        {
+            // Establish trust: parse once, then compare conhost's screen with the terminal's.
+            log.stats.trustAttempts++;
+            replayLocked(gci, log, ReplayReason::Trust);
+            if (log.incoherent || !log.text.empty())
+            {
+                return;
+            }
+        }
+        if (!captureConhost(gci, *conhost, conhostLineFeed))
+        {
+            if (trusted)
+            {
+                log.stats.fallbacks++;
+                replayLocked(gci, log, ReplayReason::Fallback);
+            }
+            return;
+        }
+
+        const auto generation = g.inprocGeneration;
+        const auto continued = trusted && log.continued;
+        const auto active = &gci.GetActiveOutputBuffer().GetActiveBuffer();
+        const auto context = g.inprocSnapshotContext;
+        const auto lastPrinted = log.classifier.lastPrinted;
+
+        // Unlocked: the terminal may need to flush output, write responses into the input pipe (which conhost's
+        // input thread consumes under the console lock), or resize. Nothing here waits for the console lock.
+        auto request = std::make_unique<SnapshotRequest>();
+        locked = false;
+        gci.UnlockConsole();
+        const auto hr = provider(context, log.limits.providerTimeoutMs, &snapshotSink, request.get());
+        gci.LockConsole();
+        locked = true;
+
+        // Anything else that touched conhost's buffer or produced terminal output in the meantime bumped the
+        // generation (exact replays, PTY signals, cooked-read echo, any VtIo output). Then the snapshot may predate
+        // or postdate conhost's state: never apply it. The log itself is still intact (or was replayed by others).
+        const auto current = g.inprocGeneration == generation && !log.draining && !log.incoherent &&
+                             &gci.GetActiveOutputBuffer().GetActiveBuffer() == active && log.text.size() == (trusted ? size : 0);
+        const auto ok = SUCCEEDED(hr) && request->received && request->valid && current &&
+                        compatible(request->data, *conhost, conhostLineFeed, continued);
+
+        if (!trusted)
+        {
+            // The terminal's screen must now be exactly conhost's: the replay just parsed the same text.
+            if (ok && request->data.SameScreen(*conhost))
+            {
+                log.trusted = true;
+                log.baselineExternalWrites = request->data.externalWrites;
+                log.baselineResizes = request->data.resizes;
+                log.stats.trustEstablished++;
+            }
+            return;
+        }
+
+        if (!ok || request->data.externalWrites != log.baselineExternalWrites || request->data.resizes != log.baselineResizes)
+        {
+            // A stale or racing snapshot is only a missed shortcut; an epoch or state mismatch means the screens
+            // may have diverged, so require a fresh comparison before trusting a snapshot again.
+            if (current && SUCCEEDED(hr) && request->valid)
+            {
+                log.trusted = false;
+            }
+            log.stats.fallbacks++;
+            replayLocked(gci, log, ReplayReason::Fallback);
+            return;
+        }
+
+        // Apply: the log is classifier-eligible and ends in ground (finishing the sequence conhost's parser may
+        // still be inside, if continued), and the state the log can't change is equal on both sides; so this is
+        // what parsing the log would have produced.
+        auto& buffer = active->GetTextBuffer();
+        if (!InprocSnapshot::ApplyScreen(buffer, request->data))
+        {
+            log.stats.fallbacks++;
+            replayLocked(gci, log, ReplayReason::Fallback);
+            return;
+        }
+        if (continued)
+        {
+            gci.GetActiveOutputBuffer().GetStateMachine().ResetState();
+        }
+        auto& engine = conhostEngine(gci);
+        engine.Dispatch().SetCoherenceMargins({ 0, request->data.marginTop, 0, request->data.marginBottom });
+        if (lastPrinted >= 0)
+        {
+            engine.SetLastPrintedChar(static_cast<wchar_t>(lastPrinted));
+        }
+        g.inprocGeneration++;
+        log.stats.snapshots++;
+        log.stats.snapshotChars += log.text.size();
+        log.text.clear();
+        if (log.text.capacity() > log.limits.retainChars)
+        {
+            log.text = std::wstring{};
+        }
+        log.classifier.Reset(true);
+        log.continuable = false;
+        log.continued = false;
+    }
+    catch (...)
+    {
+        LOG_CAUGHT_EXCEPTION();
+        if (!locked)
+        {
+            gci.LockConsole();
+            locked = true;
+        }
+        log.trusted = false;
+        replayLocked(gci, log, ReplayReason::Fallback);
+        if (log.text.empty())
+        {
+            log.text = std::wstring{};
+        }
+    }
+}
+
+bool InprocDirectWriteIsIncoherent() noexcept
+{
+    return directWriteLog().incoherent;
+}
+
+void InprocDirectWriteReset(const bool incoherent) noexcept
+{
+    auto& log = directWriteLog();
+    log.text = std::wstring{};
+    log.incoherent = incoherent;
+    log.draining = false;
+    log.classifier.Reset(true);
+    log.continuable = false;
+    log.continued = false;
+    log.trusted = false;
+    log.baselineExternalWrites = 0;
+    log.baselineResizes = 0;
+    log.stats = {};
+    log.limits = {};
+}
+
+size_t InprocDirectWritePendingSize() noexcept
+{
+    return directWriteLog().text.size();
+}
+
+// Fail-closed guard for APIs that return conhost's buffer contents.
+[[nodiscard]] HRESULT InprocDirectWriteCheckReadback() noexcept
+{
+    if (ServiceLocator::LocateGlobals().inprocSinkUtf16)
+    {
+        InprocDirectWriteSync();
+        if (InprocDirectWriteIsIncoherent())
+        {
+            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+        }
+    }
+    return S_OK;
+}
 
 // Applies what AdaptDispatch would have done to conhost's input-side state, for the modes the scanner reports.
 // Disabling focus events or win32-input-mode (or RIS) must not reach the terminal unmodified, because conhost
@@ -472,7 +981,7 @@ static void ApplyDirectMode(CONSOLE_INFORMATION& gci, InprocModeScanner::Event e
     case 47:
     case 1047:
     case 1049:
-        // Only the input side: the terminal owns the real alternate buffer, conhost's stays on the main one.
+        // Only the input side here; replaying the log (InprocDirectWriteSync) later switches conhost's buffer too.
         if (enable)
         {
             input.UseAlternateScreenBuffer();
@@ -507,57 +1016,89 @@ static void WriteCharsDirect(SCREEN_INFORMATION& screenInfo, const std::wstring_
         writer.Submit();
     }
 
-    // Tier 0: conhost's cursor didn't move, so make GetConsoleScreenBufferInfo ask the terminal.
-    screenInfo.SetConptyCursorPositionMayBeWrong();
+    // Log the text as the client wrote it, so InprocDirectWriteSync() can replay it into conhost later.
+    // conhost then applies its own LF translation and mode handling, exactly like the normal path would.
+    // The tier 1 injections below are deliberately not logged: they're for the terminal only.
+    // There's no eager parse anymore: conhost catches up at the next unlocked boundary that needs it (see
+    // InprocDirectWriteCompact). hardChars only bounds memory for a client that floods without ever yielding.
+    g.inprocCoherenceSync = &InprocDirectWriteSyncAndInvalidate;
+    g.inprocCoherenceCompact = &InprocDirectWriteCompact;
+    g.inprocCoherenceInvalidate = &InprocDirectWriteInvalidate;
+    auto& log = directWriteLog();
+    // The classifier examined all of str and found no ESC (see DirectWriteClassifier::Feed).
+    auto classifiedNoEsc = false;
+    // ...or found only sequences the tier 1 scanner ignores (see DirectWriteClassifier::ScanQuiet).
+    auto classifiedQuiet = false;
+    if (!log.incoherent && !log.text.empty() && log.text.size() + str.size() > log.limits.hardChars)
+    {
+        syncWithReason(ReplayReason::Hard);
+    }
+    if (!log.incoherent)
+    {
+        try
+        {
+            if (log.text.empty())
+            {
+                // The classifier's claims hold only for text that starts while conhost's parser is in ground, or
+                // in the exact partial sequence the classifier saw the last replay end in (nothing parsed since).
+                const auto ground = screenInfo.GetStateMachine().IsGround();
+                log.continued = !ground && log.continuable && log.continuableGeneration == g.inprocGeneration &&
+                                log.classifier.state != DirectWriteClassifier::State::Ground;
+                if (log.continued)
+                {
+                    log.classifier.Continue();
+                    log.stats.continuations++;
+                }
+                else
+                {
+                    log.classifier.Reset(ground);
+                }
+            }
+            // Once past small batches, reserve one compaction cycle instead of repeatedly growing it.
+            const auto reserveChars = std::min(log.limits.compactChars, log.limits.retainChars);
+            if (log.text.capacity() < reserveChars &&
+                str.size() <= reserveChars - log.text.size() &&
+                log.text.size() + str.size() > log.limits.trustChars)
+            {
+                log.text.reserve(reserveChars);
+            }
+            log.text.append(str);
+            const auto before = log.classifier.state;
+            classifiedNoEsc = log.classifier.Feed(str);
+            classifiedQuiet = classifiedNoEsc || DirectWriteClassifier::ScanQuiet(before, log.classifier);
+        }
+        catch (...)
+        {
+            classifiedNoEsc = false;
+            classifiedQuiet = false;
+            log.text = std::wstring{};
+            log.incoherent = true;
+            log.trusted = false;
+        }
+    }
+
+    // Tier 0: once the log is gone, conhost's cursor didn't move, so make GetConsoleScreenBufferInfo ask the terminal.
+    if (log.incoherent)
+    {
+        screenInfo.SetConptyCursorPositionMayBeWrong();
+    }
 
     // Tier 1. The console lock serializes all callers, so function-local statics are safe to reuse.
     static InprocModeScanner scanner;
     static std::vector<DirectInjection> injections;
     injections.clear();
-    scanner.Scan(str, [&](InprocModeScanner::Event event, unsigned mode, bool enable, size_t end) {
+    // In ground, Scan of classifier-quiet text is a no-op that ends in ground, so it's skipped (see ScanDirect).
+    ScanDirect(scanner, classifiedQuiet, str, [&](InprocModeScanner::Event event, unsigned mode, bool enable, size_t end) {
         ApplyDirectMode(gci, event, mode, enable, end, injections);
     });
 
+    // LF -> CRLF and tier 1 injections are applied in a reused scratch buffer, so the terminal still gets one call per write.
     const auto translateLF = WI_IsFlagClear(screenInfo.OutputMode, DISABLE_NEWLINE_AUTO_RETURN);
-    const auto data = str.data();
-    const auto size = str.size();
-    // DISABLE_NEWLINE_AUTO_RETURN not being set is equivalent to a LF -> CRLF translation.
-    const auto needsCR = [&](size_t i) noexcept {
-        return translateLF && data[i] == L'\n' && (i == 0 || (data[i - 1] != L'\r' && data[i - 1] != L'\n'));
-    };
-
-    size_t first = 0;
-    while (first < size && !needsCR(first))
-    {
-        ++first;
-    }
-    if (first == size && injections.empty())
-    {
-        g.inprocSinkUtf16(g.inprocSinkContext, data, size);
-        return;
-    }
-
-    // Otherwise rewrite into a reused scratch buffer, so the terminal still gets one call per write.
     static std::wstring scratch;
-    scratch.clear();
-    scratch.reserve(size + size / 8 + 32);
-    scratch.append(data, first);
-    auto next = injections.begin();
-    for (auto i = first; i <= size; ++i)
+    if (!RewriteDirect(str, translateLF, injections, scratch))
     {
-        for (; next != injections.end() && next->offset == i; ++next)
-        {
-            scratch.append(next->sequence);
-        }
-        if (i == size)
-        {
-            break;
-        }
-        if (needsCR(i))
-        {
-            scratch.push_back(L'\r');
-        }
-        scratch.push_back(data[i]);
+        g.inprocSinkUtf16(g.inprocSinkContext, str.data(), str.size());
+        return;
     }
     g.inprocSinkUtf16(g.inprocSinkContext, scratch.data(), scratch.size());
 }
@@ -566,10 +1107,11 @@ static void WriteCharsDirect(SCREEN_INFORMATION& screenInfo, const std::wstring_
 // This wrapper around StateMachine exists so that we can add the necessary ConPTY transformations.
 void WriteCharsVT(SCREEN_INFORMATION& screenInfo, const std::wstring_view& str, std::string_view utf8)
 {
-    if (auto& g = ServiceLocator::LocateGlobals(); g.inprocSinkUtf16)
+    // In-process direct write: only client WriteConsole calls take the direct path (see DoWriteConsole).
+    // Internal callers (scroll/clear shims, cooked read echo) parse here, so the log must be applied first.
+    if (ServiceLocator::LocateGlobals().inprocSinkUtf16)
     {
-        WriteCharsDirect(screenInfo, str, g);
-        return;
+        InprocDirectWriteSyncAndInvalidate();
     }
 
     auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
@@ -688,6 +1230,11 @@ try
     if (WI_IsAnyFlagClear(screenInfo.OutputMode, ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT))
     {
         WriteCharsLegacy(screenInfo, str, nullptr);
+    }
+    // In-process direct write, only for the active buffer: an inactive buffer's text must not reach the terminal.
+    else if (auto& g = ServiceLocator::LocateGlobals(); g.inprocSinkUtf16 && &screenInfo.GetActiveBuffer() == &g.getConsoleInformation().GetActiveOutputBuffer())
+    {
+        WriteCharsDirect(screenInfo, str, g);
     }
     else
     {

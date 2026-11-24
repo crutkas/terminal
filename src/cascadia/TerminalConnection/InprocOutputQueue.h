@@ -17,6 +17,7 @@
 #include <condition_variable>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -61,7 +62,36 @@ public:
             }
         }
         _pending.append(text);
+        _pushed++;
         _ready.notify_one();
+    }
+
+    // Lazy coherence (v4): waits until everything pushed so far was delivered and the delivery returned, and
+    // returns that push count. The caller binds a terminal snapshot to it by checking IsIdleAt() afterwards: if
+    // nothing was pushed or delivered in between, the snapshot reflects exactly these pushes. nullopt on timeout,
+    // when stopped, not started, after a failed delivery, or when called from the delivery thread (would deadlock).
+    std::optional<uint64_t> WaitIdle(std::chrono::milliseconds timeout)
+    {
+        std::unique_lock guard{ _lock };
+        if (!_running || _stopped || _faulted || _thread.get_id() == std::this_thread::get_id())
+        {
+            return std::nullopt;
+        }
+        if (!_idle.wait_for(guard, timeout, [&] { return _stopped || _faulted || (_delivered == _pushed && !_delivering); }))
+        {
+            return std::nullopt;
+        }
+        if (_stopped || _faulted)
+        {
+            return std::nullopt;
+        }
+        return _pushed;
+    }
+
+    bool IsIdleAt(const uint64_t pushes)
+    {
+        std::lock_guard guard{ _lock };
+        return !_stopped && !_faulted && !_delivering && _pushed == pushes && _delivered == pushes;
     }
 
     // Starts delivering (including anything buffered so far) on a dedicated thread.
@@ -87,6 +117,7 @@ public:
         }
         _ready.notify_all();
         _drained.notify_all();
+        _idle.notify_all();
         if (_thread.joinable() && _thread.get_id() != std::this_thread::get_id())
         {
             _thread.join();
@@ -103,6 +134,7 @@ private:
         std::wstring chunk;
         for (;;)
         {
+            uint64_t covered = 0;
             {
                 std::unique_lock guard{ _lock };
                 _ready.wait(guard, [&] { return _stopped || !_pending.empty(); });
@@ -112,22 +144,38 @@ private:
                 }
                 chunk.clear();
                 chunk.swap(_pending);
+                covered = _pushed;
+                _delivering = true;
             }
             _drained.notify_all();
+            auto ok = true;
             try
             {
                 deliver(chunk);
             }
             catch (...)
             {
+                ok = false;
             }
+            {
+                std::lock_guard guard{ _lock };
+                _delivering = false;
+                _delivered = covered;
+                // The terminal may have applied only part of the chunk: never vouch for its state again.
+                _faulted = _faulted || !ok;
+            }
+            _idle.notify_all();
         }
     }
 
     std::mutex _lock;
     std::condition_variable _ready;
     std::condition_variable _drained;
-    std::wstring _pending;
+    std::condition_variable _idle;
+    uint64_t _pushed = 0;
+    uint64_t _delivered = 0;
+    bool _delivering = false;
+    bool _faulted = false;    std::wstring _pending;
     std::thread _thread;
     size_t _highWater;
     std::chrono::milliseconds _maxProducerWait;

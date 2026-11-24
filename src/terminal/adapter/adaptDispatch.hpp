@@ -115,6 +115,7 @@ namespace Microsoft::Console::VirtualTerminal
         void EnquireAnswerback() override; // ENQ
         void WarningBell() override; // BEL
         void CarriageReturn() override; // CR
+        bool CarriageReturnLineFeed() override; // CR LF
         void LineFeed(const DispatchTypes::LineFeedType lineFeedType) override; // IND, NEL, LF, FF, VT
         void ReverseLineFeed() override; // RI
         void BackIndex() override; // DECBI
@@ -207,6 +208,9 @@ namespace Microsoft::Console::VirtualTerminal
         void PlaySounds(const VTParameters parameters) override; // DECPS
 
         void SetOptionalFeatures(const til::enumset<OptionalFeature> features) noexcept override;
+
+        bool GetCoherenceState(std::wstring& state, til::inclusive_rect& margins, bool& lineFeedMode) override;
+        bool SetCoherenceMargins(const til::inclusive_rect& margins) override;
 
     private:
         class ImageMutationGuard;

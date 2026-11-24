@@ -47,6 +47,7 @@ namespace Microsoft::Console::Render
         void TriggerSearchHighlight(const std::vector<til::point_span>& oldHighlights);
         void TriggerScroll();
         void TriggerScroll(const til::point* const pcoordDelta);
+        void TriggerRotationScroll(const til::point* const pcoordDelta);
 
         void TriggerTitleChange();
 
@@ -77,6 +78,39 @@ namespace Microsoft::Console::Render
 
         void UpdateHyperlinkHoveredId(uint16_t id) noexcept;
         void UpdateLastHoveredInterval(const std::optional<interval_tree::IntervalTree<til::point, size_t>::interval>& newInterval);
+
+        // GH#14000 prototype: coalesces the TriggerRedraw() calls of one console-locked write
+        // into a single engine Invalidate() + NotifyPaintFrame() at scope exit. Only the thread
+        // that opened the outermost scope defers, and only while every engine opts in via
+        // IRenderEngine::SupportsDeferredInvalidate(). Scopes opened by other threads while the
+        // owner has suspended the lock are inert and do not affect the owner's nesting depth. The scope must be opened, used and closed
+        // while that thread holds the console lock; the lock must not be released in between
+        // without calling FlushDeferredRedraw() first.
+        class DeferredRedrawScope
+        {
+        public:
+            explicit DeferredRedrawScope(Renderer& renderer) noexcept;
+            ~DeferredRedrawScope();
+            DeferredRedrawScope(const DeferredRedrawScope&) = delete;
+            DeferredRedrawScope& operator=(const DeferredRedrawScope&) = delete;
+
+        private:
+            Renderer& _renderer;
+            bool _engaged;
+        };
+        void FlushDeferredRedraw() noexcept;
+
+        enum DeferMutation : uint8_t
+        {
+            DeferMutationNone = 0,
+            DeferMutationSkipScopeExitFlush = 1,
+            DeferMutationSkipPreEngineFlush = 2,
+            DeferMutationSkipPaintFlush = 4,
+            // Not a fault injection: disables scroll coalescing to model the per-line (uncoalesced) path.
+            DeferMutationNoScrollCoalesce = 8,
+        };
+        void SetDeferMutationForTesting(uint8_t mutation) noexcept;
+        size_t PaintNotificationsForTesting() const noexcept;
 
     protected:
         // Paints one frame on the calling thread. The render thread is the only caller in
@@ -141,7 +175,7 @@ namespace Microsoft::Console::Render
         void _prepareImageFrame();
         void _buildImageRowBackgrounds(const ROW& r);
         bool _rowHasDirectImages(til::CoordType row, ImagePlacement::RenderPosition* underlay = nullptr) const noexcept;
-        void _PaintBufferOutputGridLineHelper(_In_ IRenderEngine* const pEngine, const TextAttribute textAttribute, const size_t cchLine, const til::point coordTarget);
+        void _PaintBufferOutputGridLineHelper(_In_ IRenderEngine* const pEngine, const TextAttribute textAttribute, const size_t cchLine, const til::point coordTarget, bool hasPattern);
         bool _isHoveredHyperlink(const TextAttribute& textAttribute) const noexcept;
         void _PaintSelection(_In_ IRenderEngine* const pEngine);
         void _PaintCursor(_In_ IRenderEngine* const pEngine);
@@ -149,7 +183,7 @@ namespace Microsoft::Console::Render
         [[nodiscard]] HRESULT _PerformScrolling(_In_ IRenderEngine* const pEngine);
         void _ScrollPreviousSelection(const til::point delta);
         [[nodiscard]] HRESULT _PaintTitle(IRenderEngine* const pEngine);
-        bool _isInHoveredInterval(til::point coordTarget) const noexcept;
+        bool _isInHoveredInterval(til::point coordTarget, bool hasPattern) const noexcept;
         void _updateCursorInfo();
         void _invalidateCurrentCursor() const;
         void _invalidateOldComposition();
@@ -164,6 +198,7 @@ namespace Microsoft::Console::Render
         wil::srwlock _threadMutex;
         wil::unique_handle _thread;
         wil::unique_event _shutdownEvent;
+        wil::unique_event _paintingDisabledEvent;
         wil::slim_event_manual_reset _enable;
         std::atomic<bool> _redraw;
         std::atomic<bool> _threadKeepRunning{ false };
@@ -207,5 +242,22 @@ namespace Microsoft::Console::Render
         til::point_span _lastSelectionPaintSpan{};
         size_t _lastSelectionPaintSize{};
         std::vector<til::rect> _lastSelectionRectsByViewport{};
+
+        bool _beginDeferredRedraw() noexcept;
+        void _endDeferredRedraw() noexcept;
+        void _flushDeferredRedrawLocked() noexcept;
+        void _flushBeforeEngineCall() noexcept;
+        // _deferDepth, _deferPending and _deferRect are only accessed under the console lock.
+        // _deferOwner is atomic because unlocked callers of TriggerRedraw() compare against it.
+        std::atomic<DWORD> _deferOwner{ 0 };
+        // True iff every engine returns SupportsDeferredInvalidate(); recomputed on Add/RemoveRenderEngine.
+        std::atomic<bool> _deferEnginesOptIn{ false };
+        uint32_t _deferDepth = 0;
+        bool _deferPending = false;
+        til::rect _deferRect{};
+        // Sum of coalesced upward buffer-rotation scrolls (<= 0), emitted before _deferRect.
+        til::CoordType _deferScrollY = 0;
+        uint8_t _deferMutation = DeferMutationNone;
+        std::atomic<size_t> _paintNotifications{ 0 };
     };
 }

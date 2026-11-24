@@ -7,6 +7,11 @@ namespace Microsoft.Terminal.TerminalConnection
 {
     delegate void NewConnectionHandler(ConptyConnection connection);
 
+    // In-process direct-write prototype (GH#14000): the owner captures its viewport for conhost.
+    // sink/sinkContext are a PFN_InprocConptySnapshotSink and its argument (see InprocConpty.h);
+    // call it at most once, synchronously, and return whether it was called.
+    delegate Boolean InprocSnapshotHandler(UInt64 sink, UInt64 sinkContext);
+
     [default_interface] runtimeclass ConptyConnection : ITerminalConnection
     {
         ConptyConnection();
@@ -26,6 +31,9 @@ namespace Microsoft.Terminal.TerminalConnection
         void ReparentWindow(UInt64 newParent);
 
         UInt64 RootProcessHandle();
+
+        // Direct-write prototype: null clears. Close() waits for an in-flight call and clears it.
+        void SetInprocSnapshotHandler(InprocSnapshotHandler handler);
 
         static event NewConnectionHandler NewConnection;
         static void StartInboundListener();

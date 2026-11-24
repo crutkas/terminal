@@ -94,6 +94,13 @@
       <Project>{CA5CAD1A-039A-4929-BA2A-8BEB2E4106FE}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
+    <!-- Build ordering only; the package project owns the prototype payload. -->
+    <ProjectReference Include="$(OpenConsoleDir)src\host\inproc\Host.InProc.vcxproj" Condition="'$(EnableExperimentalInprocConpty)' == 'true'">
+      <Project>{FAB35561-97F7-42F8-B034-5F93303114EE}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+      <Private>false</Private>
+    </ProjectReference>
   </ItemGroup>
 
   <!-- Manually add a reference to Core here. We need this so MDMERGE will know
@@ -187,6 +194,7 @@
     <Exec Command="tar.exe -x -C &quot;$(OutDir)\_xaml&quot; -f &quot;@(CurrentXamlPackage)&quot;" />
   </Target>
   <Target Name="_WTCalculateUnpackagedRunFiles" DependsOnTargets="CopyFilesToOutputDirectory;_GetFullFatXamlAssets">
+    <Error Condition="'$(EnableExperimentalInprocConpty)' == 'true' and !Exists('$(OutDir)\..\OpenConsoleInproc.dll')" Text="Experimental unpackaged layout requires $(OutDir)\..\OpenConsoleInproc.dll. Build Host.InProc with the same configuration and platform." />
     <CallTarget Targets="GetPackagingOutputs">
       <Output TaskParameter="TargetOutputs" ItemName="WTPackagingOutputsFromDependencyProjects" />
     </CallTarget>
@@ -195,17 +203,22 @@
       <DependencyPriFiles Include="@(WTFullXamlAssets)" Condition="'%(WTFullXamlAssets.Extension)'=='.pri'" />
       <DependencyExecutables Include="@(WTFullXamlAssets)" Condition="'%(WTFullXamlAssets.Extension)'=='.dll'" />
       <DependencyExecutables Include="$(OutDir)\..\OpenConsole.exe" />
-      <DependencyExecutables Include="$(OutDir)\..\OpenConsoleInproc.dll" Condition="Exists('$(OutDir)\..\OpenConsoleInproc.dll')" />
+      <DependencyExecutables Include="$(OutDir)\..\OpenConsoleInproc.dll" Condition="'$(EnableExperimentalInprocConpty)' == 'true'" />
       <DependencyExecutables Include="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Foundation.$(TerminalWinAppSDKVersion)\runtimes\win-$(Platform)\native\Microsoft.WindowsAppRuntime.Bootstrap.dll" Condition="'$(TerminalWinAppSDK)' == 'true'" />
     </ItemGroup>
+    <Delete Files="$(OutDir)\OpenConsoleInproc.dll" Condition="'$(EnableExperimentalInprocConpty)' != 'true' and Exists('$(OutDir)\OpenConsoleInproc.dll')" />
   </Target>
-  <Target Name="_WTPrepareUnpackagedLayoutForRun" Inputs="@(DependencyPriFiles);@(DependencyExecutables)" Outputs="$(OutDir)\stamp" DependsOnTargets="_WTCalculateUnpackagedRunFiles">
+  <Target Name="_WTCopyUnpackagedExecutables" DependsOnTargets="_WTCalculateUnpackagedRunFiles">
     <Copy SourceFiles="@(DependencyExecutables)" DestinationFolder="$(OutDir)" UseHardlinksIfPossible="true" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <FileWrites Include="@(DependencyExecutables->'$(OutDir)%(Filename)%(Extension)')" />
+    </ItemGroup>
+  </Target>
+  <Target Name="_WTPrepareUnpackagedLayoutForRun" Inputs="@(DependencyPriFiles)" Outputs="$(OutDir)\stamp" DependsOnTargets="_WTCopyUnpackagedExecutables">
     <Exec Command="pwsh.exe -noprofile -c &quot;$(OpenConsoleDir)\build\scripts\Merge-PriFiles.ps1&quot; -Path &quot;@(DependencyPriFiles, '&quot;, &quot;')&quot; -OutputPath &quot;$(OutDir)resources.pri&quot;" />
     <Touch Files="$(OutDir)\stamp" AlwaysCreate="true" />
     <!-- So Clean/Rebuild removes the layout and its stamp too, instead of leaving a stamp that skips re-layout. -->
     <ItemGroup>
-      <FileWrites Include="@(DependencyExecutables->'$(OutDir)%(Filename)%(Extension)')" />
       <FileWrites Include="$(OutDir)resources.pri;$(OutDir)\stamp" />
     </ItemGroup>
   </Target>

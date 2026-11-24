@@ -214,6 +214,97 @@ static void StopIsFinal()
     CHECK(calls.load() == 0);
 }
 
+// Lazy coherence (v4): WaitIdle returns only once every push was delivered AND the delivery returned, and
+// IsIdleAt detects any push or delivery after that point (the snapshot's epoch binding).
+static void WaitIdleBindsToPushes()
+{
+    InprocOutputQueue queue{ 1 << 20, 50ms };
+    std::mutex gate;
+    std::unique_lock held{ gate };
+    std::atomic<int> entered{ 0 };
+    std::wstring received;
+    queue.Push(L"a");
+    queue.Start([&](std::wstring_view t) {
+        ++entered;
+        std::lock_guard g{ gate };
+        received.append(t);
+    });
+    // The delivery is in flight (blocked): not idle, so WaitIdle times out.
+    for (int i = 0; i < 500 && entered.load() == 0; ++i)
+    {
+        std::this_thread::sleep_for(1ms);
+    }
+    CHECK(entered.load() == 1);
+    CHECK(!queue.WaitIdle(20ms).has_value());
+    held.unlock();
+    const auto first = queue.WaitIdle(5s);
+    CHECK(first.has_value() && *first == 1);
+    CHECK(received == L"a");
+    CHECK(queue.IsIdleAt(1));
+    queue.Push(L"b");
+    CHECK(!queue.IsIdleAt(1));
+    const auto second = queue.WaitIdle(5s);
+    CHECK(second.has_value() && *second == 2);
+    CHECK(!queue.IsIdleAt(1));
+    CHECK(queue.IsIdleAt(2));
+    queue.Stop();
+    CHECK(!queue.IsIdleAt(2));
+    CHECK(!queue.WaitIdle(10ms).has_value());
+}
+
+// Every situation where the queue can't vouch for the terminal's state yields nullopt rather than blocking.
+static void WaitIdleFailsClosed()
+{
+    {
+        InprocOutputQueue queue;
+        CHECK(!queue.WaitIdle(10ms).has_value()); // not started
+    }
+    {
+        InprocOutputQueue queue;
+        std::atomic<bool> fromDelivery{ true };
+        queue.Start([&](std::wstring_view) { fromDelivery = queue.WaitIdle(1s).has_value(); });
+        queue.Push(L"x");
+        CHECK(queue.WaitIdle(5s).has_value());
+        CHECK(!fromDelivery.load()); // the delivery thread can't wait for itself
+    }
+    {
+        InprocOutputQueue queue;
+        queue.Start([&](std::wstring_view t) {
+            if (t.find(L"throw") != std::wstring_view::npos)
+            {
+                throw 1;
+            }
+        });
+        queue.Push(L"ok");
+        CHECK(queue.WaitIdle(5s).has_value());
+        queue.Push(L"throw");
+        std::this_thread::sleep_for(50ms);
+        CHECK(!queue.WaitIdle(1s).has_value()); // partially applied output: faulted for good
+        queue.Push(L"ok");
+        std::this_thread::sleep_for(50ms);
+        CHECK(!queue.WaitIdle(1s).has_value());
+    }
+    {
+        // Stop() wakes a waiter instead of leaving it for the full timeout.
+        InprocOutputQueue queue;
+        std::mutex gate;
+        std::unique_lock held{ gate };
+        queue.Start([&](std::wstring_view) { std::lock_guard g{ gate }; });
+        queue.Push(L"x");
+        std::optional<uint64_t> result{ 0 };
+        const auto begin = std::chrono::steady_clock::now();
+        std::thread waiter{ [&] { result = queue.WaitIdle(10s); } };
+        std::this_thread::sleep_for(50ms);
+        std::thread stopper{ [&] { queue.Stop(); } };
+        std::this_thread::sleep_for(50ms);
+        held.unlock();
+        waiter.join();
+        stopper.join();
+        CHECK(!result.has_value());
+        CHECK(std::chrono::steady_clock::now() - begin < 5s);
+    }
+}
+
 int main()
 {
     OutputBeforeStartIsDelivered();
@@ -221,6 +312,8 @@ int main()
     BackpressureCannotDeadlock();
     BulkOrdering();
     StopIsFinal();
+    WaitIdleBindsToPushes();
+    WaitIdleFailsClosed();
     std::printf("InprocOutputQueueTests: %s (%d failures)\n", g_failures ? "FAILED" : "all passed", g_failures);
     return g_failures ? 1 : 0;
 }

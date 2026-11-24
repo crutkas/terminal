@@ -192,6 +192,29 @@ extern "C" HRESULT WINAPI InprocConptySetOutputSink(void* context, PFN_InprocCon
     return S_OK;
 }
 
+// Optional, lazy readback coherence (v4): lets conhost ask the terminal for its screen instead of parsing the
+// direct-write log. The provider is called on conhost's IO thread without the console lock and must call the sink
+// at most once, synchronously, before returning. context must stay valid until the session's threads are gone.
+extern "C" HRESULT WINAPI InprocConptySetSnapshotProvider(void* context, PFN_InprocConptySnapshotProvider provider) noexcept
+{
+    RETURN_HR_IF(HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED), g_started.load());
+    auto& g = ServiceLocator::LocateGlobals();
+    g.inprocSnapshotContext = context;
+    g.inprocSnapshotProvider = provider;
+    return S_OK;
+}
+
+// Diagnostics: lets a benchmark prove which coherence path ran (see InprocDirectWriteStats).
+extern "C" HRESULT WINAPI InprocConptySetStatsBlock(volatile LONG64* block, UINT32 count) noexcept
+{
+    RETURN_HR_IF(HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED), g_started.load());
+    RETURN_HR_IF(E_INVALIDARG, count && !block);
+    auto& g = ServiceLocator::LocateGlobals();
+    g.inprocStatsBlock = block;
+    g.inprocStatsCount = count;
+    return S_OK;
+}
+
 extern "C" BOOL WINAPI _DllMainCRTStartup(HINSTANCE, DWORD, LPVOID);
 
 // The session's threads may still be parked inside this module when the host process exits.

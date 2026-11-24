@@ -39,6 +39,8 @@ namespace Microsoft::Console::Render
         [[nodiscard]] bool WaitUntilCanRender(HANDLE shutdownEvent) noexcept override;
         [[nodiscard]] HRESULT Present(HANDLE shutdownEvent) noexcept override;
         [[nodiscard]] HRESULT ScrollFrame() noexcept override;
+        // Invalidate() only sets _textBufferChanged and ignores the rect.
+        [[nodiscard]] bool SupportsDeferredInvalidate() const noexcept override { return true; }
         [[nodiscard]] HRESULT Invalidate(const til::rect* const psrRegion) noexcept override;
         [[nodiscard]] HRESULT InvalidateCursor(const til::rect* const psrRegion) noexcept override;
         [[nodiscard]] HRESULT InvalidateSystem(const til::rect* const prcDirtyClient) noexcept override;

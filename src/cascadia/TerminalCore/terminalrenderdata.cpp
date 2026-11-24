@@ -101,6 +101,56 @@ std::vector<size_t> Terminal::GetPatternId(const til::point viewportPos) const
     return {};
 }
 
+std::vector<PatternRun> Terminal::GetPatternRuns(const til::CoordType viewportRow) const
+{
+    _assertLocked();
+    if (_patternIntervalTree.empty())
+    {
+        return {};
+    }
+
+    const auto row = viewportRow + _VisibleStartIndex();
+    const auto width = _activeBuffer().GetSize().Width();
+    const auto intervals = _patternIntervalTree.findOverlapping({ 0, row }, { width, row });
+    if (intervals.empty())
+    {
+        return {};
+    }
+
+    std::vector<til::CoordType> boundaries{ 0, width };
+    for (const auto& interval : intervals)
+    {
+        boundaries.emplace_back(interval.start.y == row ? std::clamp(interval.start.x, 0, width) : 0);
+        boundaries.emplace_back(interval.stop.y == row ? std::clamp(interval.stop.x, 0, width) : width);
+    }
+    std::sort(boundaries.begin(), boundaries.end());
+    boundaries.erase(std::unique(boundaries.begin(), boundaries.end()), boundaries.end());
+
+    std::vector<PatternRun> runs;
+    for (size_t i = 1; i < boundaries.size(); ++i)
+    {
+        const til::point pos{ boundaries[i - 1], row };
+        std::vector<size_t> ids;
+        // Keep the tree's visitation order, including duplicate IDs, just as GetPatternId does.
+        for (const auto& interval : intervals)
+        {
+            if (interval.start <= pos && interval.stop >= til::point{ pos.x + 1, row })
+            {
+                ids.emplace_back(interval.value);
+            }
+        }
+        if (!runs.empty() && runs.back().ids == ids)
+        {
+            runs.back().end = boundaries[i];
+        }
+        else
+        {
+            runs.push_back({ boundaries[i], std::move(ids) });
+        }
+    }
+    return runs;
+}
+
 std::pair<COLORREF, COLORREF> Terminal::GetAttributeColors(const TextAttribute& attr) const noexcept
 {
     return GetRenderSettings().GetAttributeColors(attr);
@@ -214,6 +264,9 @@ void Terminal::LockConsole() noexcept
 // - Unlocks the terminal after a call to Terminal::LockConsole.
 void Terminal::UnlockConsole() noexcept
 {
+    // C2: a lock release inside a batched Write (e.g. the renderer's DECRST 2026 handoff) must not expose
+    // un-applied buffer rotations. Only the lock holder can have any pending, so this is a no-op otherwise.
+    _FlushPendingRotation();
     _readWriteLock.unlock();
 }
 

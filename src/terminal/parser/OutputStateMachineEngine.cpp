@@ -108,6 +108,32 @@ bool OutputStateMachineEngine::ActionExecute(const wchar_t wch)
 }
 
 // Routine Description:
+// - Executes a ground-state CR immediately followed by LF as one dispatch.
+//   The dispatcher only throws once the CR part has been applied, which is
+//   when the separate path would already have cleared the last character.
+// Return Value:
+// - true if both controls were executed; false if nothing was done and the
+//   caller must execute them separately.
+bool OutputStateMachineEngine::ActionExecuteCrLf()
+{
+    bool handled;
+    try
+    {
+        handled = _dispatch->CarriageReturnLineFeed();
+    }
+    catch (...)
+    {
+        _ClearLastChar();
+        throw;
+    }
+    if (handled)
+    {
+        _ClearLastChar();
+    }
+    return handled;
+}
+
+// Routine Description:
 // - Triggers the Execute action to indicate that the listener should
 //      immediately respond to a C0 control character.
 // This is called from the Escape state in the state machine, indicating the

@@ -125,6 +125,11 @@ namespace Microsoft::Console::Render
         [[nodiscard]] virtual HRESULT StartPaint() noexcept = 0; // Returns S_FALSE, to skip EndPaint(), Present(), etc.
         [[nodiscard]] virtual HRESULT EndPaint() noexcept = 0;
         [[nodiscard]] virtual bool RequiresContinuousRedraw() noexcept = 0;
+        // Queried only by the render thread, outside the console lock.
+        [[nodiscard]] virtual bool IsSoftwareRenderer() const noexcept { return false; }
+        // True if Invalidate() only accumulates a union (no ordering or per-call effects), so the
+        // Renderer may coalesce several Invalidate() calls into one with the union rect.
+        [[nodiscard]] virtual bool SupportsDeferredInvalidate() const noexcept { return false; }
         [[nodiscard]] virtual bool WaitUntilCanRender(HANDLE shutdownEvent) noexcept = 0; // Returns false, if shutdownEvent is signaled
         [[nodiscard]] virtual HRESULT Present(HANDLE shutdownEvent) noexcept = 0;
         [[nodiscard]] virtual HRESULT ScrollFrame() noexcept = 0;

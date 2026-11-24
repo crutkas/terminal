@@ -45,6 +45,22 @@ namespace Microsoft::Console::VirtualTerminal
         bool IsSingleShiftPending(const size_t gsetNumber) const noexcept;
         bool NeedToTranslate() const noexcept;
         void EnableGrTranslation(const bool enabled);
+        bool IsGrTranslationEnabled() const noexcept { return _grTranslationEnabled; }
+        bool UsesDrcs() const noexcept
+        {
+            if (static_cast<uint64_t>(_drcsId) == 0)
+            {
+                return false;
+            }
+            for (const auto id : _gsetIds)
+            {
+                if (static_cast<uint64_t>(id) == static_cast<uint64_t>(_drcsId))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
 
     private:
         const std::wstring_view _LookupTranslationTable94(const VTID charset) const;

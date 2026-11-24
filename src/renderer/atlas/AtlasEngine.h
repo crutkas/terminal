@@ -25,6 +25,9 @@ namespace Microsoft::Console::Render::Atlas
         [[nodiscard]] HRESULT StartPaint() noexcept override;
         [[nodiscard]] HRESULT EndPaint() noexcept override;
         [[nodiscard]] bool RequiresContinuousRedraw() noexcept override;
+        [[nodiscard]] bool IsSoftwareRenderer() const noexcept override;
+        // Invalidate() only widens invalidatedRows by min/max, so a union of rects is equivalent.
+        [[nodiscard]] bool SupportsDeferredInvalidate() const noexcept override { return true; }
         [[nodiscard]] bool WaitUntilCanRender(HANDLE shutdownEvent) noexcept override;
         [[nodiscard]] HRESULT Present(HANDLE shutdownEvent) noexcept override;
         [[nodiscard]] HRESULT ScrollFrame() noexcept override;

@@ -11,6 +11,8 @@
 #include "../../types/inc/colorTable.hpp"
 #include "../../buffer/out/search.h"
 #include "../../buffer/out/UTextAdapter.h"
+#include "../../host/inproc/InprocSnapshot.h"
+#include "../../renderer/base/renderer.hpp"
 
 #include <til/hash.h>
 #include <til/regex.h>
@@ -66,6 +68,7 @@ void Terminal::Create(til::size viewportSize, til::CoordType scrollbackLines, Re
 void Terminal::HardResetWithoutErase()
 {
     _assertLocked();
+    _inprocMutations++;
     _stateMachine->ResetState();
     auto& engine = reinterpret_cast<OutputStateMachineEngine&>(_stateMachine->Engine());
     engine.Dispatch().HardReset(false);
@@ -344,6 +347,7 @@ try
     {
         return S_FALSE;
     }
+    _inprocResizes++;
     const auto synchronizeImagePlacements = [&]() {
         if (!_stateMachine)
         {
@@ -550,7 +554,55 @@ CATCH_RETURN()
 
 void Terminal::Write(std::wstring_view stringView)
 {
-    _stateMachine->ProcessString(stringView);
+    _inprocWrites++;
+    const auto outerBatch = std::exchange(_batchingRotations, true);
+    const auto endBatch = wil::scope_exit([&]() noexcept {
+        if (!outerBatch)
+        {
+            _FlushPendingRotation();
+            _batchingRotations = false;
+        }
+    });
+    // Callers hold the write lock; coalesce this write's row invalidations into one
+    // engine Invalidate + paint notification at scope exit (still under the lock).
+    if (_renderer)
+    {
+        const Microsoft::Console::Render::Renderer::DeferredRedrawScope deferScope{ *_renderer };
+        _stateMachine->ProcessString(stringView);
+    }
+    else
+    {
+        _stateMachine->ProcessString(stringView);
+    }
+}
+
+bool Terminal::CaptureInprocSnapshot(const uint64_t connectionWrites, InprocSnapshot::Data& snapshot)
+{
+    _assertLocked();
+    if (connectionWrites > _inprocWrites)
+    {
+        return false;
+    }
+    const auto viewport = _GetMutableViewport();
+    if (!InprocSnapshot::CaptureScreen(_activeBuffer(), viewport.Top(), viewport.Height(), snapshot))
+    {
+        return false;
+    }
+    auto& engine = reinterpret_cast<OutputStateMachineEngine&>(_stateMachine->Engine());
+    til::inclusive_rect margins;
+    auto lineFeedMode = false;
+    if (!engine.Dispatch().GetCoherenceState(snapshot.state, margins, lineFeedMode))
+    {
+        return false;
+    }
+    snapshot.marginTop = margins.top;
+    snapshot.marginBottom = margins.bottom;
+    WI_SetFlagIf(snapshot.flags, InprocSnapshot::AltBuffer, _inAltBuffer());
+    WI_SetFlagIf(snapshot.flags, InprocSnapshot::ParserGround, _stateMachine->IsGround());
+    WI_SetFlagIf(snapshot.flags, InprocSnapshot::LineFeedMode, lineFeedMode);
+    snapshot.externalWrites = _inprocWrites - connectionWrites + _inprocMutations;
+    snapshot.resizes = _inprocResizes;
+    return true;
 }
 
 // Method Description:
@@ -1080,6 +1132,12 @@ void Terminal::_assertUnlocked() const noexcept
 // - a ticket_lock which can be used to manually lock or unlock the terminal.
 til::recursive_ticket_lock_suspension Terminal::SuspendLock() noexcept
 {
+    // A deferred union must never outlive the lock that protects it.
+    _FlushPendingRotation();
+    if (_renderer)
+    {
+        _renderer->FlushDeferredRedraw();
+    }
     return _readWriteLock.suspend();
 }
 
@@ -1531,6 +1589,7 @@ void Terminal::AddMarkFromUI(ScrollbarData mark,
     }
 
     _activeBuffer().SetScrollbarData(mark, y);
+    _marksSeen = true;
 
     // Tell the control that the scrollbar has somehow changed. Used as a
     // workaround to force the control to redraw any scrollbar marks
@@ -1627,6 +1686,7 @@ void Terminal::UnknownSequence() noexcept
 void Terminal::ColorSelection(const TextAttribute& attr, winrt::Microsoft::Terminal::Core::MatchMode matchMode)
 {
     const auto colorSelection = [this](const til::point coordStartInclusive, const til::point coordEndExclusive, const TextAttribute& attr) {
+        _inprocMutations++;
         auto& textBuffer = _activeBuffer();
         const auto spanLength = textBuffer.GetSize().CompareInBounds(coordEndExclusive, coordStartInclusive, true);
         textBuffer.Write(OutputCellIterator(attr, spanLength), coordStartInclusive);

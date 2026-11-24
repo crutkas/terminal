@@ -155,6 +155,13 @@ void InteractDispatch::WindowManipulation(const DispatchTypes::WindowManipulatio
 // - col: The column to move the cursor to.
 void InteractDispatch::MoveCursor(const VTInt row, const VTInt col)
 {
+    // In-process direct write: the terminal's reported position already includes all direct text,
+    // so apply that text to conhost first; replaying it afterwards would move the cursor again.
+    if (const auto sync = ServiceLocator::LocateGlobals().inprocCoherenceSync)
+    {
+        sync();
+    }
+
     const auto& api = ServiceLocator::LocateGlobals().api;
     auto& info = ServiceLocator::LocateGlobals().getConsoleInformation().GetActiveOutputBuffer();
 

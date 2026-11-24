@@ -28,6 +28,7 @@ namespace Microsoft::Console::VirtualTerminal
         bool EncounteredWin32InputModeSequence() const noexcept override;
 
         bool ActionExecute(const wchar_t wch) override;
+        bool ActionExecuteCrLf() override;
         bool ActionExecuteFromEscape(const wchar_t wch) override;
 
         bool ActionPrint(const wchar_t wch) override;
@@ -52,6 +53,10 @@ namespace Microsoft::Console::VirtualTerminal
 
         const ITermDispatch& Dispatch() const noexcept;
         ITermDispatch& Dispatch() noexcept;
+
+        // In-process direct-write prototype: REP state, so a snapshot can stand in for a replayed print.
+        wchar_t GetLastPrintedChar() const noexcept { return _lastPrintedChar; }
+        void SetLastPrintedChar(const wchar_t wch) noexcept { _lastPrintedChar = wch; }
 
     private:
         std::unique_ptr<ITermDispatch> _dispatch;

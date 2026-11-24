@@ -106,6 +106,19 @@ The Terminal is bundled as an `.msix`, which is produced by the `CascadiaPackage
 "%msbuild%" "%OPENCON%\OpenConsole.slnx" /p:Configuration=%_LAST_BUILD_CONF% /p:Platform=%ARCH% /p:AppxSymbolPackageEnabled=false /t:Terminal\CascadiaPackage /m
 ```
 
+The default WinUI 3 build uses the out-of-process console and excludes
+`OpenConsoleInproc.dll`, even if the prototype environment variables are inherited.
+To reproduce the experimental in-process preview, add
+`/p:EnableExperimentalInprocConpty=true` to the build command; at runtime set
+`WT_INPROC_CONPTY=1` and, for direct write, also `WT_INPROC_DIRECT_WRITE=1`.
+Use a clean rebuild when switching modes so that the package and
+`TerminalConnection.dll` are built with the same option. This opt-in prototype
+uses an undocumented console driver interface.
+
+Check the emitted package's console file membership with
+`py -3 src\cascadia\CascadiaPackage\check_console_package.py <package.msix> normal`
+(or `preview` for the opt-in build). This checks the ZIP and block map, not runtime selection.
+
 This takes quite some time, and only generates an `msix`. It does not install the msix. To deploy the package:
 
 ```powershell

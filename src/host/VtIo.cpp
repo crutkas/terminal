@@ -530,6 +530,8 @@ void VtIo::_flushNow()
     // In-process direct-write prototype: hand the bytes to the terminal instead of the pipe.
     if (const auto& g = ServiceLocator::LocateGlobals(); g.inprocSinkUtf8)
     {
+        // Conhost produced terminal output: lazy coherence must not adopt a snapshot taken across this.
+        ServiceLocator::LocateGlobals().inprocGeneration++;
         g.inprocSinkUtf8(g.inprocSinkContext, _front.data(), _front.size());
         return;
     }

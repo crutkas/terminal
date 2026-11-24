@@ -15,6 +15,8 @@
 #include "../host/getset.h"
 #include "../host/stream.h"
 
+#include "../interactivity/inc/ServiceLocator.hpp"
+
 void IoSorter::ServiceIoOperation(_In_ CONSOLE_API_MSG* const pMsg,
                                   _Out_ CONSOLE_API_MSG** ReplyMsg)
 {
@@ -26,6 +28,13 @@ void IoSorter::ServiceIoOperation(_In_ CONSOLE_API_MSG* const pMsg,
     ZeroMemory(&pMsg->Complete, sizeof(CD_IO_COMPLETE));
 
     pMsg->Complete.Identifier = pMsg->Descriptor.Identifier;
+
+    // In-process direct write: an unlocked boundary between client IOs. Bounds the direct-write log's memory and
+    // establishes that conhost matches the terminal, without parsing the log unless it has to (see _stream.cpp).
+    if (const auto compact = Microsoft::Console::Interactivity::ServiceLocator::LocateGlobals().inprocCoherenceCompact)
+    {
+        compact(false);
+    }
 
     switch (pMsg->Descriptor.Function)
     {

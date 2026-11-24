@@ -204,6 +204,7 @@ namespace winrt::TerminalApp::implementation
 
         void SetStartupActions(std::vector<Microsoft::Terminal::Settings::Model::ActionAndArgs> actions);
         void SetStartupConnection(winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection connection);
+        void SetStartupShowWindowCommand(uint32_t command) noexcept;
         void SetPrespawnedConnection(PrespawnedConnection prespawn);
         static std::optional<PrespawnedConnection> PrespawnConnection(const Microsoft::Terminal::Settings::Model::CascadiaSettings& settings,
                                                                       const TerminalApp::WindowProperties& windowProperties,
@@ -338,6 +339,7 @@ namespace winrt::TerminalApp::implementation
 
         bool _activated{ false };
         bool _visible{ true };
+        bool _deferStartupFocus{ false };
 
         std::vector<std::vector<Microsoft::Terminal::Settings::Model::ActionAndArgs>> _previouslyClosedPanesAndTabs{};
 

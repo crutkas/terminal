@@ -32,6 +32,9 @@ namespace Microsoft::Console::VirtualTerminal
         virtual bool EncounteredWin32InputModeSequence() const noexcept = 0;
 
         virtual bool ActionExecute(const wchar_t wch) = 0;
+        // Ground-state CR immediately followed by LF. Returns false, having changed nothing,
+        // when the parser must execute the two controls separately instead.
+        virtual bool ActionExecuteCrLf() { return false; }
         virtual bool ActionExecuteFromEscape(const wchar_t wch) = 0;
         virtual bool ActionPrint(const wchar_t wch) = 0;
         virtual bool ActionPrintString(const std::wstring_view string) = 0;

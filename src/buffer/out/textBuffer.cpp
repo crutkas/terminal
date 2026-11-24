@@ -1417,6 +1417,14 @@ void TextBuffer::TriggerScroll(const til::point delta)
     }
 }
 
+void TextBuffer::TriggerRotationScroll(const til::point delta)
+{
+    if (_isActiveBuffer && _renderer)
+    {
+        _renderer->TriggerRotationScroll(&delta);
+    }
+}
+
 void TextBuffer::TriggerNewTextNotification(const std::wstring_view newText)
 {
     if (_isActiveBuffer && _renderer)

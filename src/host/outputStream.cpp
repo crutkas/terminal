@@ -54,7 +54,8 @@ void ConhostInternalGetSet::ReturnResponse(const std::wstring_view response)
     auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
 
     // ConPTY should not respond to requests. That's the job of the terminal.
-    if (gci.IsInVtIoMode())
+    // The same goes for replaying in-process direct-write text, regardless of the mode.
+    if (gci.IsInVtIoMode() || ServiceLocator::LocateGlobals().inprocReplaying)
     {
         return;
     }
@@ -189,6 +190,11 @@ void ConhostInternalGetSet::ReturnAnswerback()
 // - <none>
 void ConhostInternalGetSet::WarningBell()
 {
+    // In-process direct write: the terminal already rang this bell when it got the text.
+    if (ServiceLocator::LocateGlobals().inprocReplaying)
+    {
+        return;
+    }
     _io.GetActiveOutputBuffer().SendNotifyBeep();
 }
 
@@ -251,7 +257,7 @@ void ConhostInternalGetSet::ShowWindow(bool showOrHide)
     // As such, it must not react to this "CSI 1 t" or "CSI 2 t" sequence. That's the job of the terminal.
     // If the terminal encounters such a sequence, it can show/hide itself and let ConPTY know via its signal API.
     const auto window = ServiceLocator::LocateConsoleWindow();
-    if (!window)
+    if (!window || ServiceLocator::LocateGlobals().inprocReplaying)
     {
         return;
     }
@@ -323,8 +329,8 @@ void ConhostInternalGetSet::CopyToClipboard(const wil::zwstring_view content)
 {
     auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
 
-    // Only allow VT clipboard writes when the console has focus
-    if (WI_IsFlagSet(gci.Flags, CONSOLE_HAS_FOCUS))
+    // Only allow VT clipboard writes when the console has focus (and never twice for in-process direct write).
+    if (WI_IsFlagSet(gci.Flags, CONSOLE_HAS_FOCUS) && !ServiceLocator::LocateGlobals().inprocReplaying)
     {
         gci.CopyTextToClipboard(content);
     }
@@ -363,7 +369,7 @@ void ConhostInternalGetSet::SetWorkingDirectory(const std::wstring_view /*uri*/)
 void ConhostInternalGetSet::PlayMidiNote(const int noteNumber, const int velocity, const std::chrono::microseconds duration)
 {
     const auto window = ServiceLocator::LocateConsoleWindow();
-    if (!window)
+    if (!window || ServiceLocator::LocateGlobals().inprocReplaying)
     {
         return;
     }

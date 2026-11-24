@@ -192,6 +192,11 @@ std::vector<size_t> RenderData::GetPatternId(const til::point /*location*/) cons
     return {};
 }
 
+std::vector<Microsoft::Console::Render::PatternRun> RenderData::GetPatternRuns(til::CoordType /*viewportRow*/) const
+{
+    return {};
+}
+
 // Routine Description:
 // - Converts a text attribute into the RGB values that should be presented, applying
 //   relevant table translation information and preferences.

@@ -27,6 +27,12 @@ namespace Microsoft::Console::Render
         size_t cursorPos = 0;
     };
 
+    struct PatternRun
+    {
+        til::CoordType end; // Exclusive buffer-column boundary; the first run starts at 0.
+        std::vector<size_t> ids;
+    };
+
     // Technically this entire block of definitions is specific to the Renderer class,
     // but defining it here allows us to use the TimerDuration definition for IRenderData.
     struct TimerHandle
@@ -66,6 +72,8 @@ namespace Microsoft::Console::Render
         virtual std::wstring GetHyperlinkUri(uint16_t id) const = 0;
         virtual std::wstring GetHyperlinkCustomId(uint16_t id) const = 0;
         virtual std::vector<size_t> GetPatternId(const til::point location) const = 0;
+        // Empty means the entire row has no patterns. Coordinates match GetPatternId.
+        virtual std::vector<PatternRun> GetPatternRuns(til::CoordType viewportRow) const = 0;
 
         // This block used to be IUiaData.
         virtual std::pair<COLORREF, COLORREF> GetAttributeColors(const TextAttribute& attr) const noexcept = 0;

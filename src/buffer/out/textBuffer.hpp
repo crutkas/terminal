@@ -200,6 +200,8 @@ public:
     void TriggerRedrawAll();
     void TriggerScroll();
     void TriggerScroll(const til::point delta);
+    // Full-page rotation scroll (no margins, main buffer); may be coalesced inside a deferral scope.
+    void TriggerRotationScroll(const til::point delta);
     void TriggerNewTextNotification(const std::wstring_view newText);
     void TriggerSelection();
 

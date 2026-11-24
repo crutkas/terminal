@@ -183,6 +183,11 @@ void PtySignalInputThread::_DoResizeWindow(const ResizeWindowData& data)
         return;
     }
 
+    // In-process direct write: reflow conhost's buffer with the text the terminal already has.
+    if (const auto sync = ServiceLocator::LocateGlobals().inprocCoherenceSync)
+    {
+        sync();
+    }
     _api.ResizeWindow(data.sx, data.sy);
 }
 
@@ -198,6 +203,11 @@ void PtySignalInputThread::_DoClearBuffer(const bool keepCursorRow) const
     if (!_consoleConnected)
     {
         return;
+    }
+
+    if (const auto sync = ServiceLocator::LocateGlobals().inprocCoherenceSync)
+    {
+        sync();
     }
 
     auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();

@@ -12972,6 +12972,135 @@ public:
         VERIFY_IS_TRUE(_testGetSet->_response.empty(), L"SOS/PM strings should be ignored.");
     }
 
+    // In-process direct-write prototype (GH#14000), lazy readback coherence. A snapshot transfers cells, cursor,
+    // current rendition, vertical margins and the REP character; everything else that decides how later output
+    // mutates the buffer must be in the coherence state (so conhost and the terminal must already agree on it).
+    struct CoherenceState
+    {
+        bool ok = false;
+        std::wstring state;
+        til::inclusive_rect margins;
+        bool lineFeed = false;
+    };
+
+    CoherenceState _coherenceAfter(const std::wstring_view text)
+    {
+        CleanupMethods();
+        SetupMethods();
+        _testGetSet->PrepData();
+        _stateMachine->ProcessString(text);
+        CoherenceState s;
+        s.ok = _pDispatch->GetCoherenceState(s.state, s.margins, s.lineFeed);
+        return s;
+    }
+
+    TEST_METHOD(InprocCoherenceStateCoversNonTransferredState)
+    {
+        const auto baseline = _coherenceAfter(L"");
+        VERIFY_IS_TRUE(baseline.ok);
+        VERIFY_IS_FALSE(baseline.lineFeed);
+
+        static constexpr std::wstring_view changing[]{
+            L"\x1b[4h", // IRM
+            L"\x1b[?6h", // DECOM
+            L"\x1b[?7l", // DECAWM
+            L"\x1b[?2l", // DECANM (VT52)
+            L"\x1b[?40h", // allow DECCOLM
+            L"\x1b[?69h", // DECLRMM
+            L"\x1b[?69h\x1b[2;5s", // DECSLRM
+            L"\x1b[?117h", // DECECM (erase color)
+            L"\x1b[2*x", // DECSACE
+            L"\x1b[?64l", // DECPCCM (set by default, so reset it)
+            L"\x1b[?1049h", // alternate buffer
+            L"\x1b(0", // G0 = DEC special graphics
+            L"\x1b)A", // G1
+            L"\x1bn", // LS2
+            L"\x1b~", // LS1R
+            L"\x1b[3G\x1bH", // HTS
+            L"\x1b[3g", // TBC all
+            L"\x1b[17G\x1b[g", // TBC at a lazily initialized default stop
+            L"\x1b[5;9H\x1b" L"7", // DECSC (saved row/column differ from the default home state)
+            L"\x1b[?1049h\x1b[5;9H\x1b" L"7", // DECSC in the alternate buffer
+            L"\x1b[5;9H\x1b[s", // SCOSC
+            L"\x1b[4:3m\x1b[58:2::255:0:0m\x1b" L"7", // DECSC with curly, colored underline
+        };
+        for (const auto text : changing)
+        {
+            Log::Comment(NoThrowString().Format(L"changing: %s", std::wstring{ text }.c_str()));
+            const auto s = _coherenceAfter(text);
+            VERIFY_IS_TRUE(s.ok);
+            VERIFY_IS_TRUE(baseline.state != s.state);
+        }
+
+        // The alternate buffer's own saved cursor slot must be covered, not just the buffer flag.
+        const auto alt = _coherenceAfter(L"\x1b[?1049h");
+        VERIFY_IS_TRUE(alt.ok);
+        const auto altSaved = _coherenceAfter(L"\x1b[?1049h\x1b[5;9H\x1b" L"7");
+        VERIFY_IS_TRUE(altSaved.ok);
+        VERIFY_IS_TRUE(alt.state != altSaved.state);
+
+        // LNM is reported separately (conhost only tolerates it with its own LF translation).
+        const auto lnm = _coherenceAfter(L"\x1b[20h");
+        VERIFY_IS_TRUE(lnm.ok);
+        VERIFY_IS_TRUE(lnm.lineFeed);
+
+        // A pending single shift can't be carried over: fail closed.
+        VERIFY_IS_FALSE(_coherenceAfter(L"\x1bN").ok);
+        VERIFY_IS_FALSE(_coherenceAfter(L"\x1bO").ok);
+    }
+
+    TEST_METHOD(InprocCoherenceStateIgnoresEligibleSequences)
+    {
+        // Everything the conhost-side classifier (_stream.cpp, DirectWriteClassifier) lets a snapshot stand in for.
+        const auto baseline = _coherenceAfter(L"");
+        VERIFY_IS_TRUE(baseline.ok);
+
+        static constexpr std::wstring_view eligible[]{
+            L"text \xD83D\xDE00 \x4E00",
+            L"\x07\x08\x09\x0a\x0d",
+            L"\x1b" L"D\x1b" L"E\x1bM",
+            L"\x1b[31;42;1;3;7m\x1b[4:3m\x1b[58:2::1:2:3m\x1b[38;5;99m\x1b[m",
+            L"\x1b[2;3H\x1b[5;6f",
+            L"\x1b[2;8r",
+            L"\x1b[2@\x1b[A\x1b[B\x1b[C\x1b[D\x1b[E\x1b[F\x1b[3G\x1b[2I\x1b[Z",
+            L"\x1b[J\x1b[0J\x1b[1J\x1b[K\x1b[1K\x1b[2K",
+            L"\x1b[2L\x1b[2M\x1b[2P\x1b[S\x1b[2T\x1b[3X",
+            L"\x1b[5`\x1b[2a\x1b[3b\x1b[4d\x1b[e",
+        };
+        for (const auto text : eligible)
+        {
+            Log::Comment(NoThrowString().Format(L"eligible: %s", std::wstring{ text }.c_str()));
+            const auto s = _coherenceAfter(text);
+            VERIFY_IS_TRUE(s.ok);
+            VERIFY_IS_FALSE(s.lineFeed);
+            VERIFY_IS_TRUE(baseline.state == s.state);
+        }
+    }
+
+    TEST_METHOD(InprocCoherenceMarginsRoundTrip)
+    {
+        const auto source = _coherenceAfter(L"\x1b[3;7r");
+        VERIFY_IS_TRUE(source.ok);
+        VERIFY_ARE_EQUAL(2, source.margins.top);
+        VERIFY_ARE_EQUAL(6, source.margins.bottom);
+
+        // Applied to a fresh dispatcher: exactly the stored margins, no DECSTBM homing, and output honors them.
+        const auto target = _coherenceAfter(L"\x1b[7;4H");
+        const auto cursor = _testGetSet->_textBuffer->GetCursor().GetPosition();
+        VERIFY_IS_TRUE(_pDispatch->SetCoherenceMargins(source.margins));
+        VERIFY_ARE_EQUAL(cursor, _testGetSet->_textBuffer->GetCursor().GetPosition());
+
+        CoherenceState s;
+        VERIFY_IS_TRUE(_pDispatch->GetCoherenceState(s.state, s.margins, s.lineFeed));
+        VERIFY_IS_TRUE(target.state == s.state);
+        VERIFY_ARE_EQUAL(source.margins.top, s.margins.top);
+        VERIFY_ARE_EQUAL(source.margins.bottom, s.margins.bottom);
+
+        // IND at the bottom margin scrolls the region instead of moving down.
+        _stateMachine->ProcessString(L"\x1b" L"D");
+        VERIFY_ARE_EQUAL(cursor, _testGetSet->_textBuffer->GetCursor().GetPosition());
+    }
+
 private:
     TerminalInput _terminalInput;
     std::unique_ptr<TestGetSet> _testGetSet;

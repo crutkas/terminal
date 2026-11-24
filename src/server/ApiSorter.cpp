@@ -8,6 +8,9 @@
 #include "ApiDispatchers.h"
 
 #include "../host/tracing.hpp"
+#include "../interactivity/inc/ServiceLocator.hpp"
+
+using Microsoft::Console::Interactivity::ServiceLocator;
 
 #define CONSOLE_API_STRUCT(Routine, Struct, TraceName) \
     {                                                  \
@@ -132,6 +135,53 @@ const CONSOLE_API_LAYER_DESCRIPTOR ConsoleApiLayerTable[] = {
     { ConsoleApiLayer3, RTL_NUMBER_OF(ConsoleApiLayer3) },
 };
 
+// In-process direct-write prototype: these APIs observe or modify conhost's output state (buffer, cursor,
+// attributes, modes, title, active buffer), so the direct-write log must be replayed into conhost first.
+// Everything else (WriteConsole itself, input, aliases, history, code pages, fonts/display queries, ...) doesn't
+// depend on the text the terminal received directly.
+static bool InprocNeedsCoherence(const PCONSOLE_API_ROUTINE routine) noexcept
+{
+    static constexpr PCONSOLE_API_ROUTINE routines[]{
+        ApiDispatchers::ServerGetConsoleMode,
+        ApiDispatchers::ServerSetConsoleMode,
+        ApiDispatchers::ServerReadConsole,
+        ApiDispatchers::ServerFillConsoleOutput,
+        ApiDispatchers::ServerSetConsoleActiveScreenBuffer,
+        ApiDispatchers::ServerGetConsoleCursorInfo,
+        ApiDispatchers::ServerSetConsoleCursorInfo,
+        ApiDispatchers::ServerGetConsoleScreenBufferInfo,
+        ApiDispatchers::ServerSetConsoleScreenBufferInfo,
+        ApiDispatchers::ServerSetConsoleScreenBufferSize,
+        ApiDispatchers::ServerSetConsoleCursorPosition,
+        ApiDispatchers::ServerScrollConsoleScreenBuffer,
+        ApiDispatchers::ServerSetConsoleTextAttribute,
+        ApiDispatchers::ServerSetConsoleWindowInfo,
+        ApiDispatchers::ServerReadConsoleOutputString,
+        ApiDispatchers::ServerWriteConsoleOutput,
+        ApiDispatchers::ServerWriteConsoleOutputString,
+        ApiDispatchers::ServerReadConsoleOutput,
+        ApiDispatchers::ServerGetConsoleTitle,
+        ApiDispatchers::ServerSetConsoleTitle,
+        ApiDispatchers::ServerSetConsoleDisplayMode,
+        ApiDispatchers::ServerSetConsoleCurrentFont,
+    };
+    return std::find(std::begin(routines), std::end(routines), routine) != std::end(routines);
+}
+
+// Routines from the list above that only read conhost's state, so they keep the lazy-coherence trust.
+static bool InprocIsQuery(const PCONSOLE_API_ROUTINE routine) noexcept
+{
+    static constexpr PCONSOLE_API_ROUTINE routines[]{
+        ApiDispatchers::ServerGetConsoleMode,
+        ApiDispatchers::ServerGetConsoleCursorInfo,
+        ApiDispatchers::ServerGetConsoleScreenBufferInfo,
+        ApiDispatchers::ServerReadConsoleOutputString,
+        ApiDispatchers::ServerReadConsoleOutput,
+        ApiDispatchers::ServerGetConsoleTitle,
+    };
+    return std::find(std::begin(routines), std::end(routines), routine) != std::end(routines);
+}
+
 // Routine Description:
 // - This routine validates a user IO and dispatches it to the appropriate worker routine.
 // Arguments:
@@ -171,6 +221,20 @@ PCONSOLE_API_MSG ApiSorter::ConsoleDispatchRequest(_Inout_ PCONSOLE_API_MSG Mess
     HRESULT hr = S_OK;
     try
     {
+        if (InprocNeedsCoherence(Descriptor->Routine))
+        {
+            // Unlocked here: catch up lazily (snapshot or exact replay). Routines that may make conhost diverge
+            // from the terminal on their own also drop the proof that the two screens match.
+            const auto& g = ServiceLocator::LocateGlobals();
+            if (const auto compact = g.inprocCoherenceCompact)
+            {
+                compact(true);
+            }
+            if (const auto sync = g.inprocCoherenceSync; sync && !InprocIsQuery(Descriptor->Routine))
+            {
+                sync();
+            }
+        }
         hr = (*Descriptor->Routine)(Message, &ReplyPending);
     }
     catch (const wil::ResultException& e)

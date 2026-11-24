@@ -1145,7 +1145,10 @@ namespace winrt::TerminalApp::implementation
             const auto p = CommandPaletteElement();
             if (!p || p.Visibility() != Visibility::Visible)
             {
-                tab.Focus(FocusState::Programmatic);
+                if (!_deferStartupFocus)
+                {
+                    tab.Focus(FocusState::Programmatic);
+                }
                 _UpdateMRUTab(tab);
                 _updateAllTabCloseButtons();
             }
@@ -1334,7 +1337,10 @@ namespace winrt::TerminalApp::implementation
             // Return focus to the active control
             if (auto tab{ _GetFocusedTab() })
             {
-                tab.Focus(FocusState::Programmatic);
+                if (!_deferStartupFocus)
+                {
+                    tab.Focus(FocusState::Programmatic);
+                }
                 _UpdateMRUTab(tab);
                 _updateAllTabCloseButtons();
             }

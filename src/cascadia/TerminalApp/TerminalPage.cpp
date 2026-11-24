@@ -812,11 +812,14 @@ namespace winrt::TerminalApp::implementation
         // GH#6586: now that we're done processing all startup commands,
         // focus the active control. This will work as expected for both
         // commandline invocations and for `wt` action invocations.
-        if (const auto& tabImpl{ _GetFocusedTabImpl() })
+        if (!_deferStartupFocus)
         {
-            if (const auto& content{ tabImpl->GetActiveContent() })
+            if (const auto& tabImpl{ _GetFocusedTabImpl() })
             {
-                content.Focus(FocusState::Programmatic);
+                if (const auto& content{ tabImpl->GetActiveContent() })
+                {
+                    content.Focus(FocusState::Programmatic);
+                }
             }
         }
     }
@@ -2368,7 +2371,10 @@ namespace winrt::TerminalApp::implementation
                             page->_tabContent.Children().Append(std::move(content));
                         }
 
-                        tab->Focus(FocusState::Programmatic);
+                        if (!page->_deferStartupFocus)
+                        {
+                            tab->Focus(FocusState::Programmatic);
+                        }
                     }
                 }
             }
@@ -3200,7 +3206,7 @@ namespace winrt::TerminalApp::implementation
         // After GH#6586, the control will no longer focus itself
         // automatically when it's finished being laid out. Manually focus
         // the control here instead.
-        if (_startupState == StartupState::Initialized)
+        if (_startupState == StartupState::Initialized && !_deferStartupFocus)
         {
             if (const auto& content{ newGuy->GetContent() })
             {
@@ -5705,11 +5711,39 @@ namespace winrt::TerminalApp::implementation
 #endif
     }
 
+    void TerminalPage::SetStartupShowWindowCommand(const uint32_t command) noexcept
+    {
+        _deferStartupFocus = command == SW_SHOWNOACTIVATE ||
+                             command == SW_SHOWNA ||
+                             command == SW_SHOWMINNOACTIVE;
+    }
+
     void TerminalPage::WindowActivated(const bool activated)
     {
         // Stash if we're activated. Use that when we reload
         // the settings, change active panes, etc.
         _activated = activated;
+        if (activated && std::exchange(_deferStartupFocus, false))
+        {
+            const auto xamlRoot = XamlRoot();
+            const bool overlayOpen = _commandPaletteIs(Visibility::Visible) ||
+                                     _suggestionsControlIs(Visibility::Visible) ||
+                                     (xamlRoot && VisualTreeHelper::GetOpenPopupsForXamlRoot(xamlRoot).Size() > 0);
+            if (!overlayOpen)
+            {
+                if (const auto tab{ _GetFocusedTabImpl() })
+                {
+                    tab->Focus(FocusState::Programmatic);
+                    if (!tab->GetActiveTerminalControl())
+                    {
+                        if (const auto content{ tab->GetActiveContent() })
+                        {
+                            content.Focus(FocusState::Programmatic);
+                        }
+                    }
+                }
+            }
+        }
         _updateThemeColors();
 
         // Quiet chrome: an inactive window dims its tab row while the backdrop

@@ -1087,6 +1087,9 @@ void ApiRoutines::GetLargestConsoleWindowSizeImpl(const SCREEN_INFORMATION& cont
                 Viewport readViewport;
                 Viewport writtenViewport;
 
+                // In-process direct write: this copies cells conhost read back from its own buffer.
+                RETURN_IF_FAILED(InprocDirectWriteCheckReadback());
+
                 writer.BackupCursor();
 
                 if (copySourceViewport.IsValid())

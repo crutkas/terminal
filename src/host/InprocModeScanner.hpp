@@ -142,6 +142,12 @@ public:
         }
     }
 
+    // In ground, scanning text without ESC changes nothing and reports nothing.
+    bool IsGround() const noexcept
+    {
+        return _state == State::Ground;
+    }
+
 private:
     enum class State : uint8_t
     {

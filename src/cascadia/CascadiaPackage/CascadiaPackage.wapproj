@@ -86,8 +86,8 @@
     <ProjectReference Include="$(OpenConsoleDir)src\host\exe\Host.EXE.vcxproj">
       <Project>{9CBD7DFA-1754-4A9D-93D7-857A9D17CB1B}</Project>
     </ProjectReference>
-    <!-- In-process ConPTY prototype (#14000): loaded by ConptyConnection only when WT_INPROC_CONPTY=1. -->
-    <ProjectReference Include="$(OpenConsoleDir)src\host\inproc\Host.InProc.vcxproj">
+    <!-- The in-process ConPTY prototype is an explicit build opt-in. -->
+    <ProjectReference Include="$(OpenConsoleDir)src\host\inproc\Host.InProc.vcxproj" Condition="'$(EnableExperimentalInprocConpty)' == 'true'">
       <Project>{FAB35561-97F7-42F8-B034-5F93303114EE}</Project>
     </ProjectReference>
     <ProjectReference Include="$(OpenConsoleDir)src\cascadia\ElevateShim\elevate-shim.vcxproj" >
@@ -147,6 +147,9 @@
       <!-- Remove all of the xaml files, because we are using embedded xbf payloads (saves about 500kb on disk!) -->
       <AppxPackagePayload Remove="@(AppxPackagePayload)" Condition="'%(Extension)' == '.xaml'" />
       <AppxUploadPackagePayload Remove="@(AppxUploadPackagePayload)" Condition="'%(Extension)' == '.xaml'" />
+      <!-- Do not package a stale prototype DLL brought in by another payload source. -->
+      <AppxPackagePayload Remove="@(AppxPackagePayload)" Condition="'$(EnableExperimentalInprocConpty)' != 'true' and '%(Filename)%(Extension)' == 'OpenConsoleInproc.dll'" />
+      <AppxUploadPackagePayload Remove="@(AppxUploadPackagePayload)" Condition="'$(EnableExperimentalInprocConpty)' != 'true' and '%(Filename)%(Extension)' == 'OpenConsoleInproc.dll'" />
     </ItemGroup>
   </Target>
 

@@ -17,6 +17,7 @@
 #include "../../renderer/uia/UiaRenderer.hpp"
 #include "../../types/inc/CodepointWidthDetector.hpp"
 #include "../../types/inc/utils.hpp"
+#include "../../host/inproc/InprocSnapshot.h"
 
 #include "SelectionColor.g.cpp"
 
@@ -345,6 +346,25 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             if (auto conpty{ newConnection.try_as<TerminalConnection::ConptyConnection>() })
             {
                 conpty.ReparentWindow(_owningHwnd);
+
+#if defined(ENABLE_EXPERIMENTAL_INPROC_CONPTY)
+                // In-process direct-write prototype (GH#14000): lets conhost adopt our viewport instead of parsing
+                // the text it handed us. `this` is safe: _closeConnection() calls Close(), which waits for an
+                // in-flight call and clears the handler, before we're destroyed or switch connections.
+                conpty.SetInprocSnapshotHandler([this](uint64_t sink, uint64_t sinkContext) -> bool {
+                    InprocSnapshot::Data snapshot;
+                    {
+                        const auto lock = _terminal->LockForWriting();
+                        if (!_terminal->CaptureInprocSnapshot(_inprocConnectionWrites, snapshot))
+                        {
+                            return false;
+                        }
+                    }
+                    const auto view = snapshot.View();
+                    reinterpret_cast<PFN_InprocConptySnapshotSink>(sink)(reinterpret_cast<void*>(sinkContext), &view);
+                    return true;
+                });
+#endif
             }
 
             // This event is explicitly revoked in the destructor: does not need weak_ref
@@ -2331,6 +2351,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         {
             {
                 const auto lock = _terminal->LockForWriting();
+#if defined(ENABLE_EXPERIMENTAL_INPROC_CONPTY)
+                _inprocConnectionWrites++;
+#endif
                 _terminal->Write(winrt_array_to_wstring_view(str));
             }
 

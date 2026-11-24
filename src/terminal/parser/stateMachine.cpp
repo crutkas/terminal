@@ -392,6 +392,23 @@ void StateMachine::_ActionExecute(const wchar_t wch)
 }
 
 // Routine Description:
+// - Executes a ground-state CR LF pair through a single engine call.
+//   The engine only throws after the CR part completed, so a failure is
+//   logged and treated as executed, like a separately dispatched LF that threw.
+// Return Value:
+// - false if nothing was executed and the pair must be processed separately.
+bool StateMachine::_ActionExecuteCrLf()
+try
+{
+    return _engine->ActionExecuteCrLf();
+}
+catch (...)
+{
+    LOG_HR(wil::ResultFromCaughtException());
+    return true;
+}
+
+// Routine Description:
 // - Triggers the Execute action to indicate that the listener should
 //      immediately respond to a C0 control character, with the added
 //      information that we're executing it from the Escape state.
@@ -2196,6 +2213,29 @@ void StateMachine::ProcessString(const std::wstring_view string)
                 _runSize = 0;
             }
 
+            // Fuse a ground-state CR LF pair (e.g. every line of plain output) into a
+            // single dispatch. The run state is what the separate LF dispatch would see.
+            if (_state == VTStates::Ground &&
+                string.size() - i >= 2 &&
+                til::at(string, i) == AsciiChars::CR &&
+                til::at(string, i + 1) == AsciiChars::LF &&
+                !_isEngineForInput &&
+                !_trace.IsEnabled())
+            {
+                _runOffset = i + 1;
+                _runSize = 1;
+                _processingLastCharacter = i + 2 == string.size();
+                if (_ActionExecuteCrLf())
+                {
+                    i += 2;
+                    _runOffset = i;
+                    _runSize = 0;
+                    continue;
+                }
+                _runOffset = i;
+                _runSize = 0;
+            }
+
             if (_state == VTStates::Ground &&
                 string.size() - i >= 2 &&
                 til::at(string, i) == AsciiChars::ESC &&
@@ -2204,15 +2244,49 @@ void StateMachine::ProcessString(const std::wstring_view string)
                 _parserMode.test(Mode::Ansi) &&
                 !_trace.IsEnabled())
             {
-                // Only Ground reaches this scan. Interrupt is a no-op here;
-                // retain both entry actions and the raw prefix for passthrough.
-                _runSize = 1;
-                _processingLastCharacter = false;
-                _EnterEscape();
+                // Only Ground reaches this scan. Interrupt is a no-op here. This is
+                // _EnterEscape() + _EnterCsiEntry() fused: nothing changes between
+                // their two _ActionClear() calls, so one suffices. The raw prefix
+                // stays in the run for passthrough.
                 _runSize = 2;
                 _processingLastCharacter = i + 2 == string.size();
-                _EnterCsiEntry();
+                _state = VTStates::CsiEntry;
+                _ActionClear();
+                _trace.ClearSequenceTrace();
                 i += 2;
+
+                if (i < string.size())
+                {
+                    const auto wch = til::at(string, i);
+                    if (_isNumericParamValue(wch) || _isParameterDelimiter(wch))
+                    {
+                        // _EventCsiEntry() -> _ActionParam() + _EnterCsiParam(), with the
+                        // character itself left to the CsiParam register loop below. For
+                        // ';' that loop's _ActionParam() pushes the second parameter.
+                        _parameters.push_back({});
+                        _state = VTStates::CsiParam;
+                    }
+                    else if (wch >= L'@' && wch <= L'~')
+                    {
+                        // _EventCsiEntry()'s dispatch branch for a parameterless sequence.
+                        _runSize = 3;
+                        _processingLastCharacter = i + 1 == string.size();
+                        _ActionCsiDispatch(wch);
+                        _EnterGround();
+                        _ExecuteCsiCompleteCallback();
+                        ++i;
+                        if (_state == VTStates::Ground)
+                        {
+                            _runOffset = i;
+                            _runSize = 0;
+                            continue;
+                        }
+                        // The callback injected a string that left a sequence open. Like the
+                        // character-wise path, keep this run and resume in the VT loop.
+#pragma warning(suppress : 26438) // Avoid 'goto'(es .76).
+                        goto processStringLoopVtStart;
+                    }
+                }
             }
         }
 
@@ -2268,6 +2342,19 @@ void StateMachine::ProcessString(const std::wstring_view string)
                 }
                 if (i >= string.size() || _parameterLimitOverflowed)
                 {
+                    continue;
+                }
+
+                // A final byte ends the sequence. Dispatch it directly, exactly as
+                // ProcessCharacter() -> _EventCsiParam() would, minus the event routing.
+                if (const auto wch = til::at(string, i); wch >= L'@' && wch <= L'~')
+                {
+                    _runSize++;
+                    _processingLastCharacter = i + 1 >= string.size();
+                    _ActionCsiDispatch(wch);
+                    _EnterGround();
+                    _ExecuteCsiCompleteCallback();
+                    ++i;
                     continue;
                 }
             }

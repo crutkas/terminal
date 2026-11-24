@@ -12,6 +12,7 @@
 #include "handle.h"
 #include "misc.h"
 #include "readDataDirect.hpp"
+#include "_stream.h"
 #include "ApiRoutines.h"
 
 #include "../types/inc/convert.hpp"
@@ -474,6 +475,9 @@ CATCH_RETURN();
     LockConsole();
     auto Unlock = wil::scope_exit([&] { UnlockConsole(); });
 
+    // In-process direct write: never return stale cells for text only the terminal has.
+    RETURN_IF_FAILED(InprocDirectWriteCheckReadback());
+
     try
     {
         const auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
@@ -495,6 +499,9 @@ CATCH_RETURN();
 {
     LockConsole();
     auto Unlock = wil::scope_exit([&] { UnlockConsole(); });
+
+    // In-process direct write: never return stale cells for text only the terminal has.
+    RETURN_IF_FAILED(InprocDirectWriteCheckReadback());
 
     try
     {
@@ -648,6 +655,9 @@ CATCH_RETURN();
     LockConsole();
     auto Unlock = wil::scope_exit([&] { UnlockConsole(); });
 
+    // In-process direct write: never return stale cells for text only the terminal has.
+    RETURN_IF_FAILED(InprocDirectWriteCheckReadback());
+
     try
     {
         const auto attrs = ReadOutputAttributes(context.GetActiveBuffer(), origin, buffer.size());
@@ -668,6 +678,9 @@ CATCH_RETURN();
 
     LockConsole();
     auto Unlock = wil::scope_exit([&] { UnlockConsole(); });
+
+    // In-process direct write: never return stale cells for text only the terminal has.
+    RETURN_IF_FAILED(InprocDirectWriteCheckReadback());
 
     try
     {
@@ -697,6 +710,9 @@ CATCH_RETURN();
 
     LockConsole();
     auto Unlock = wil::scope_exit([&] { UnlockConsole(); });
+
+    // In-process direct write: never return stale cells for text only the terminal has.
+    RETURN_IF_FAILED(InprocDirectWriteCheckReadback());
 
     try
     {

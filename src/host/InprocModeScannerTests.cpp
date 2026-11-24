@@ -105,6 +105,21 @@ int main()
         CHECK(h.size() == 16);
         CHECK(Feed(s, L"\x1b[?99999999h").at(0).mode == 65535);
     }
+    {
+        // IsGround (used by WriteCharsDirect to skip ESC-free text): false whenever a sequence is still open.
+        InprocModeScanner s;
+        CHECK(s.IsGround());
+        Feed(s, L"text\x1b");
+        CHECK(!s.IsGround());
+        Feed(s, L"[");
+        CHECK(!s.IsGround());
+        Feed(s, L"?1");
+        CHECK(!s.IsGround());
+        CHECK(Feed(s, L"h").size() == 1);
+        CHECK(s.IsGround());
+        CHECK(Feed(s, L"no escapes \r\n here").empty());
+        CHECK(s.IsGround());
+    }
 
     std::printf("InprocModeScannerTests: %s (%d failures)\n", g_failures ? "FAILED" : "all passed", g_failures);
     return g_failures ? 1 : 0;

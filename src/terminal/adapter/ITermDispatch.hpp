@@ -84,6 +84,9 @@ public:
     virtual void WarningBell() = 0; // BEL
     virtual void CarriageReturn() = 0; // CR
     virtual void LineFeed(const DispatchTypes::LineFeedType lineFeedType) = 0; // IND, NEL, LF, FF, VT
+    // CR immediately followed by LF (DependsOnMode). Returns false, having changed nothing,
+    // when the caller must dispatch CarriageReturn() and LineFeed() separately instead.
+    virtual bool CarriageReturnLineFeed() { return false; }
     virtual void ReverseLineFeed() = 0; // RI
     virtual void BackIndex() = 0; // DECBI
     virtual void ForwardIndex() = 0; // DECFI
@@ -205,6 +208,15 @@ public:
     virtual void PlaySounds(const VTParameters parameters) = 0; // DECPS
 
     virtual void SetOptionalFeatures(const til::enumset<OptionalFeature> features) = 0;
+
+    // In-process direct-write prototype (GH#14000). A canonical encoding of the adapter state that decides how
+    // a coherence-eligible stream (printables, C0 BS/HT/LF/CR/BEL, ESC D/E/M, plain CSI cursor/erase/SGR/DECSTBM)
+    // mutates the buffer, so conhost can verify it matches the terminal's before taking the terminal's cells
+    // instead of re-parsing. Returns false if the state can't be represented (fail closed).
+    // The scroll margins and the LNM system mode are returned separately: margins are transferred,
+    // and LNM is equivalent to the LF->CRLF translation conhost applies on the direct path.
+    virtual bool GetCoherenceState(std::wstring& /*state*/, til::inclusive_rect& /*margins*/, bool& /*lineFeedMode*/) { return false; }
+    virtual bool SetCoherenceMargins(const til::inclusive_rect& /*margins*/) { return false; }
 };
 inline Microsoft::Console::VirtualTerminal::ITermDispatch::~ITermDispatch() = default;
 #pragma warning(pop)

@@ -773,6 +773,9 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         if (_inprocSink)
         {
             _inprocSink->queue.Stop();
+            // Waits for an in-flight snapshot capture, after which the owner may go away.
+            const std::lock_guard guard{ _inprocSink->handlerLock };
+            _inprocSink->handler = nullptr;
         }
 
         if (_hOutputThread)
@@ -991,6 +994,89 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
     }
     CATCH_LOG()
 
+    void ConptyConnection::SetInprocSnapshotHandler(const InprocSnapshotHandler& handler)
+    {
+        const std::lock_guard guard{ _startMutex };
+        _inprocSnapshotHandler = handler;
+        if (_inprocSink)
+        {
+            const std::lock_guard sinkGuard{ _inprocSink->handlerLock };
+            _inprocSink->handler = _closeRequested ? nullptr : handler;
+        }
+    }
+
+    namespace
+    {
+        // Deep copy of a snapshot, so it can be forwarded to conhost only after the output queue was found
+        // to be still idle (otherwise conhost would accept a capture that raced with a delivery).
+        struct InprocSnapshotCopy
+        {
+            bool received = false;
+            INPROC_CONPTY_SNAPSHOT header{};
+            std::wstring state;
+            std::vector<INPROC_CONPTY_SNAPSHOT_RUN> runs;
+            std::vector<INPROC_CONPTY_SNAPSHOT_ROW> rows;
+            std::vector<INPROC_CONPTY_SNAPSHOT_CELL> cells;
+            std::wstring text;
+
+            static void CALLBACK Sink(void* context, const INPROC_CONPTY_SNAPSHOT* snapshot) noexcept
+            try
+            {
+                const auto self = static_cast<InprocSnapshotCopy*>(context);
+                if (self->received || !snapshot || snapshot->cbSize != sizeof(INPROC_CONPTY_SNAPSHOT) ||
+                    snapshot->width <= 0 || snapshot->height <= 0 || snapshot->width > 0xFFFF || snapshot->height > 0xFFFF ||
+                    !snapshot->rows || !snapshot->cells ||
+                    (snapshot->stateLength && !snapshot->state) || (snapshot->runCount && !snapshot->runs) || (snapshot->textLength && !snapshot->text))
+                {
+                    return;
+                }
+                const auto cellCount = static_cast<size_t>(snapshot->width) * static_cast<size_t>(snapshot->height);
+                self->header = *snapshot;
+                self->state.assign(snapshot->state ? snapshot->state : L"", snapshot->stateLength);
+                self->runs.assign(snapshot->runs, snapshot->runs + snapshot->runCount);
+                self->rows.assign(snapshot->rows, snapshot->rows + snapshot->height);
+                self->cells.assign(snapshot->cells, snapshot->cells + cellCount);
+                self->text.assign(snapshot->text ? snapshot->text : L"", snapshot->textLength);
+                self->received = true;
+            }
+            CATCH_LOG()
+
+            INPROC_CONPTY_SNAPSHOT View() const noexcept
+            {
+                auto s = header;
+                s.state = state.data();
+                s.runs = runs.data();
+                s.rows = rows.data();
+                s.cells = cells.data();
+                s.text = text.data();
+                return s;
+            }
+        };
+    }
+
+    // Direct-write prototype: called by conhost WITHOUT the console lock (see PFN_InprocConptySnapshotProvider).
+    // Binds the capture to the queue's push count: WaitIdle() before, IsIdleAt() after.
+    HRESULT CALLBACK ConptyConnection::_InprocSnapshotProvider(void* context, UINT32 timeoutMs, PFN_InprocConptySnapshotSink sink, void* sinkContext) noexcept
+    try
+    {
+        const auto self = static_cast<InprocSink*>(context);
+        RETURN_HR_IF(E_INVALIDARG, !self || !sink);
+        const std::lock_guard guard{ self->handlerLock };
+        RETURN_HR_IF(E_NOT_VALID_STATE, !self->handler);
+        const auto pushes = self->queue.WaitIdle(std::chrono::milliseconds{ timeoutMs });
+        RETURN_HR_IF(HRESULT_FROM_WIN32(ERROR_TIMEOUT), !pushes);
+        InprocSnapshotCopy copy;
+        if (!self->handler(reinterpret_cast<uint64_t>(&InprocSnapshotCopy::Sink), reinterpret_cast<uint64_t>(&copy)) || !copy.received)
+        {
+            return E_FAIL;
+        }
+        RETURN_HR_IF(E_CHANGED_STATE, !self->queue.IsIdleAt(*pushes));
+        const auto view = copy.View();
+        sink(sinkContext, &view);
+        return S_OK;
+    }
+    CATCH_RETURN()
+
     static winrt::event<NewConnectionHandler> _newConnectionHandlers;
 
     winrt::event_token ConptyConnection::NewConnection(const NewConnectionHandler& handler) { return _newConnectionHandlers.add(handler); };
@@ -1006,6 +1092,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
     // OpenConsole.exe. It speaks the ConPTY protocol over the same pipe, so everything else here is unchanged.
     // Returns false (=> use the out-of-process ConPTY) if it's not enabled or anything fails.
     // NOTE: the DLL talks to the console driver (condrv) directly, which is not a documented public API.
+#if defined(ENABLE_EXPERIMENTAL_INPROC_CONPTY)
     bool ConptyConnection::_StartInprocPseudoConsole(til::size dimensions, HANDLE clientPipe) noexcept
     try
     {
@@ -1052,12 +1139,28 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             THROW_LAST_ERROR_IF_NULL(setSink);
             auto sink = std::make_unique<InprocSink>();
             THROW_IF_FAILED(setSink(sink.get(), &_InprocSinkUtf16, &_InprocSinkUtf8));
-            // Leaked with the sink: lets a benchmark prove the direct path carried the output.
-            const auto name = fmt::format(FMT_COMPILE(L"Local\\WtInprocDirectWrite-{}"), GetCurrentProcessId());
-            if (const auto mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 2 * sizeof(LONG64), name.c_str()))
+            // Lazy readback coherence; without it (older DLL) conhost parses the direct-written text itself.
+            if (const auto setProvider = reinterpret_cast<PFN_InprocConptySetSnapshotProvider>(GetProcAddress(module, INPROC_CONPTY_SET_SNAPSHOT_PROVIDER_EXPORT)))
             {
-                sink->counters = static_cast<LONG64*>(MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, 2 * sizeof(LONG64)));
+                THROW_IF_FAILED(setProvider(sink.get(), &_InprocSnapshotProvider));
             }
+            // Leaked with the sink: lets a benchmark prove the direct path carried the output.
+            // [0..1] are ours (see InprocSink::counters); conhost's coherence stats follow at [2] (count) and [3...].
+            static constexpr UINT32 statsSlots = 32;
+            static constexpr auto mappingSize = (2 + statsSlots) * sizeof(LONG64);
+            const auto name = fmt::format(FMT_COMPILE(L"Local\\WtInprocDirectWrite-{}"), GetCurrentProcessId());
+            if (const auto mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, mappingSize, name.c_str()))
+            {
+                sink->counters = static_cast<LONG64*>(MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, mappingSize));
+            }
+            if (const auto setStats = reinterpret_cast<PFN_InprocConptySetStatsBlock>(GetProcAddress(module, INPROC_CONPTY_SET_STATS_BLOCK_EXPORT));
+                setStats && sink->counters)
+            {
+                LOG_IF_FAILED(setStats(sink->counters + 2, statsSlots));
+            }
+            // Same lock as SetInprocSnapshotHandler(), so a handler set concurrently isn't lost.
+            const std::lock_guard guard{ _startMutex };
+            sink->handler = _closeRequested ? nullptr : _inprocSnapshotHandler;
             _inprocSink = sink.release();
         }
 
@@ -1084,6 +1187,12 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         LOG_CAUGHT_EXCEPTION();
         return false;
     }
+#else
+    bool ConptyConnection::_StartInprocPseudoConsole(til::size /*dimensions*/, HANDLE /*clientPipe*/) noexcept
+    {
+        return false;
+    }
+#endif
 
     void CALLBACK ConptyConnection::_InprocExited(PTP_CALLBACK_INSTANCE, PVOID context, PTP_WAIT, TP_WAIT_RESULT) noexcept
     {

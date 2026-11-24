@@ -9,8 +9,11 @@
 #include "../renderer/inc/DummyRenderer.hpp"
 #include "../renderer/inc/RenderEngineBase.hpp"
 #include "consoletaeftemplates.hpp"
+#include "../../host/inproc/InprocSnapshot.h"
 
 #include <wil/resource.h>
+#include <array>
+#include <thread>
 
 using namespace winrt::Microsoft::Terminal::Core;
 using namespace Microsoft::Terminal::Core;
@@ -68,6 +71,8 @@ namespace
         HRESULT StartPaint() noexcept override
         {
             const auto guard = _lock.lock_exclusive();
+            lineStarts.clear();
+            gridLines.clear();
             _clusters.clear();
             _images.clear();
             _imageFramePreparations = 0;
@@ -142,6 +147,7 @@ namespace
         try
         {
             const auto guard = _lock.lock_exclusive();
+            lineStarts.push_back(position);
             for (const auto& cluster : clusters)
             {
                 _clusters.emplace_back(position, cluster.GetColumns(), std::wstring{ cluster.GetText() }, _currentAttribute);
@@ -151,10 +157,16 @@ namespace
         }
         CATCH_RETURN()
 
-        HRESULT PaintBufferGridLines(GridLineSet /*lines*/, COLORREF /*gridlineColor*/, COLORREF /*underlineColor*/, size_t /*length*/, til::point /*position*/) noexcept override
+        HRESULT PaintBufferGridLines(GridLineSet lines, COLORREF /*gridlineColor*/, COLORREF /*underlineColor*/, size_t /*length*/, til::point position) noexcept override
+        try
         {
+            gridLines.emplace_back(position, lines);
             return S_OK;
         }
+        CATCH_RETURN()
+
+        std::vector<til::point> lineStarts;
+        std::vector<std::pair<til::point, GridLineSet>> gridLines;
 
         HRESULT PrepareImageFrame(const ImageFrameInfo info) noexcept override
         try
@@ -500,6 +512,188 @@ namespace
         });
     }
 
+    // Models AtlasEngine's dirty-row state exactly (AtlasEngine.api.cpp Invalidate,
+    // InvalidateScroll, InvalidateAll): a [start, end) row range unioned by min/max and
+    // shifted by vertical scrolls. Used to compare deferred and immediate delivery.
+    class DeferRowModelEngine final : public RenderEngineBase
+    {
+    public:
+        using Rows = std::pair<uint32_t, uint32_t>;
+        static constexpr uint32_t RowMax = 0xFFFF;
+        static constexpr Rows RowsNone{ RowMax, 0 };
+
+        DeferRowModelEngine(const bool optIn, const til::CoordType height) noexcept :
+            _optIn{ optIn }, _height{ height } {}
+
+        bool SupportsDeferredInvalidate() const noexcept override { return _optIn; }
+
+        void ResetLog()
+        {
+            rows = RowsNone;
+            invalidations = 0;
+            scrolls = 0;
+            scrollDelta = {};
+            newText.clear();
+            paintedRows.clear();
+        }
+
+        HRESULT StartPaint() noexcept override
+        try
+        {
+            paintedRows.push_back(rows);
+            const auto top = std::min(gsl::narrow_cast<til::CoordType>(rows.first), _height);
+            const auto bottom = std::min(gsl::narrow_cast<til::CoordType>(rows.second), _height);
+            _dirty = top < bottom ? til::rect{ 0, top, SHRT_MAX, bottom } : til::rect{};
+            return S_OK;
+        }
+        CATCH_RETURN()
+
+        HRESULT EndPaint() noexcept override
+        {
+            rows = RowsNone;
+            _dirty = {};
+            return S_OK;
+        }
+
+        HRESULT Present(HANDLE /*shutdownEvent*/) noexcept override { return S_OK; }
+        HRESULT ScrollFrame() noexcept override { return S_OK; }
+
+        HRESULT Invalidate(const til::rect* region) noexcept override
+        {
+            ++invalidations;
+            rows.first = std::min<uint32_t>(rows.first, gsl::narrow_cast<uint16_t>(region->top));
+            rows.second = std::max<uint32_t>(rows.second, gsl::narrow_cast<uint16_t>(region->bottom));
+            return S_OK;
+        }
+
+        HRESULT InvalidateScroll(const til::point* delta) noexcept override
+        {
+            ++scrolls;
+            scrollDelta += *delta;
+            if (delta->x)
+            {
+                rows = { 0, RowMax };
+            }
+            if (const auto dy = delta->y)
+            {
+                if (dy < 0)
+                {
+                    rows.first = gsl::narrow_cast<uint32_t>(std::clamp<int>(gsl::narrow_cast<int>(rows.first) + dy, 0, RowMax));
+                    rows.second = gsl::narrow_cast<uint32_t>(_height);
+                }
+                else
+                {
+                    rows.first = 0;
+                    rows.second = gsl::narrow_cast<uint32_t>(std::clamp<int>(gsl::narrow_cast<int>(rows.second) + dy, 0, RowMax));
+                }
+            }
+            return S_OK;
+        }
+
+        HRESULT InvalidateAll() noexcept override
+        {
+            rows = { 0, RowMax };
+            return S_OK;
+        }
+
+        HRESULT NotifyNewText(const std::wstring_view text) noexcept override
+        try
+        {
+            newText.append(text);
+            newText.push_back(L'\n');
+            return S_OK;
+        }
+        CATCH_RETURN()
+
+        HRESULT InvalidateCursor(const til::rect* /*region*/) noexcept override { return S_OK; }
+        HRESULT InvalidateSystem(const til::rect* /*region*/) noexcept override { return S_OK; }
+        HRESULT PaintBackground() noexcept override { return S_OK; }
+        HRESULT PaintBufferLine(std::span<const Cluster> /*clusters*/, til::point /*coord*/, bool /*trimLeft*/) noexcept override { return S_OK; }
+        HRESULT PaintBufferGridLines(GridLineSet /*lines*/, COLORREF /*gridlineColor*/, COLORREF /*underlineColor*/, size_t /*length*/, til::point /*position*/) noexcept override { return S_OK; }
+        HRESULT PaintSelection(const til::rect& /*rect*/) noexcept override { return S_OK; }
+        HRESULT PaintCursor(const CursorOptions& /*options*/) noexcept override { return S_OK; }
+        HRESULT UpdateDrawingBrushes(const TextAttribute& /*textAttributes*/, const RenderSettings& /*renderSettings*/, gsl::not_null<IRenderData*> /*renderData*/, bool /*usingSoftFont*/, bool /*isSettingDefaultBrushes*/) noexcept override { return S_OK; }
+        HRESULT UpdateFont(const FontInfoDesired& /*desired*/, _Out_ FontInfo& /*actual*/) noexcept override { return S_OK; }
+        HRESULT UpdateDpi(int /*dpi*/) noexcept override { return S_OK; }
+        HRESULT UpdateViewport(const til::inclusive_rect& /*viewport*/) noexcept override { return S_OK; }
+        HRESULT GetProposedFont(const FontInfoDesired& /*desired*/, _Out_ FontInfo& /*actual*/, int /*dpi*/) noexcept override { return S_OK; }
+        HRESULT GetDirtyArea(std::span<const til::rect>& area) noexcept override
+        {
+            area = { &_dirty, 1 };
+            return S_OK;
+        }
+        HRESULT GetFontSize(_Out_ til::size* const fontSize) noexcept override
+        {
+            *fontSize = { 10, 20 };
+            return S_OK;
+        }
+        HRESULT IsGlyphWideByFont(std::wstring_view /*glyph*/, _Out_ bool* const isWide) noexcept override
+        {
+            *isWide = false;
+            return S_OK;
+        }
+        void UpdateHyperlinkHoveredId(const uint16_t /*hoveredId*/) noexcept override {}
+
+        Rows rows = RowsNone;
+        size_t invalidations = 0;
+        size_t scrolls = 0;
+        // Sum of all InvalidateScroll deltas: Atlas applies them additively (scrollOffset += dy,
+        // monotonic clamps), so the rendered result depends on this sum, not on the call count.
+        til::point scrollDelta;
+        std::wstring newText;
+        std::vector<Rows> paintedRows;
+
+    protected:
+        HRESULT _DoUpdateTitle(const std::wstring_view /*newTitle*/) noexcept override { return S_OK; }
+
+    private:
+        bool _optIn;
+        til::CoordType _height;
+        til::rect _dirty;
+    };
+
+    class DeferRenderFixture
+    {
+    public:
+        static constexpr til::CoordType Height = 6;
+
+        explicit DeferRenderFixture(const bool optIn, const til::CoordType history = 0, const uint8_t mutation = Renderer::DeferMutationNone) :
+            engine{ optIn, Height },
+            terminal{ Terminal::TestDummyMarker{} },
+            renderer{ &terminal }
+        {
+            renderer.SetDeferMutationForTesting(mutation);
+            renderer.AddRenderEngine(&engine);
+            terminal.Create({ 20, Height }, history, renderer);
+            Settle();
+        }
+
+        ~DeferRenderFixture()
+        {
+            renderer.TriggerTeardown();
+        }
+
+        // Paint once (on this thread) so dirty state, _redraw and the logs start clean.
+        void Settle()
+        {
+            renderer.TriggerRedrawAll();
+            THROW_IF_FAILED(renderer.PaintFrame());
+            engine.ResetLog();
+        }
+
+        // The production write path: ControlCore holds the write lock around Terminal::Write.
+        void Write(const std::wstring_view text)
+        {
+            const auto lock = terminal.LockForWriting();
+            terminal.Write(text);
+        }
+
+        DeferRowModelEngine engine;
+        Terminal terminal;
+        DummyRenderer renderer;
+    };
+
+    constexpr std::wstring_view DeferCursorModeWrite{ L"\x1b[2;3Hab\x1b[4;1Hcd\x1b[1;7Hef" };
 }
 
 namespace TerminalCoreUnitTests
@@ -562,11 +756,603 @@ namespace TerminalCoreUnitTests
         TEST_METHOD(ReadSharedMemoryRejectsOffsetPastEnd);
         TEST_METHOD(ReadSharedMemoryRejectsReservedPages);
         TEST_METHOD(ReadSharedMemoryRejectsPartiallyCommittedMapping);
+
+        // In-process direct write (GH#14000): the snapshot conhost uses to recover readback coherence.
+        TEST_METHOD(InprocSnapshotTracksDivergence);
+
+        TEST_METHOD(CrLfAndCsiFastPathsMatchSplitProcessing);
+
+        // .103 scoped redraw deferral (Terminal::Write coalesces row invalidations).
+        TEST_METHOD(DeferredRedrawMatchesImmediateInvalidation);
+        TEST_METHOD(DeferredRedrawScrollBetweenPrintsMatchesImmediate);
+        TEST_METHOD(DeferredRedrawMutationsDiverge);
+        TEST_METHOD(DeferredRedrawNotifiesPaintOncePerScope);
+        TEST_METHOD(DeferredRedrawNonAllowlistedEngineStaysImmediate);
+        TEST_METHOD(DeferredRedrawFlushesBeforeLockSuspension);
+        TEST_METHOD(DeferredRedrawCrossedSuspensionKeepsOwnership);
+        TEST_METHOD(DeferredRotationScrollCoalescesAsSuperset);
+        TEST_METHOD(DeferredRotationScrollMarginsAndAltBufferStayPerLine);
+        TEST_METHOD(PatternRunsMatchPointQueriesWithOverlapsAndScroll);
+        TEST_METHOD(PatternRunsFollowWrappedUrlsAndInvalidation);
+        TEST_METHOD(RendererPatternRunsSplitTextAndHover);
+        TEST_METHOD(PatternRunsMidRowUrl);
+        TEST_METHOD(PatternRunsUrlAtRowEnd);
+        TEST_METHOD(PatternRunsWrappedUrl);
+        TEST_METHOD(PatternRunsOverlappingAndAdjacentIds);
+        TEST_METHOD(PatternRunsEmptyTreeAfterClear);
     };
 };
 
 using namespace TerminalCoreUnitTests;
 
+namespace
+{
+    void VerifyPatternRuns(Terminal& terminal)
+    {
+        const auto viewport = terminal.GetViewport();
+        const auto width = terminal.GetTextBuffer().GetSize().Width();
+        for (til::CoordType y = 0; y < viewport.Height(); ++y)
+        {
+            const auto runs = terminal.GetPatternRuns(y);
+            til::CoordType begin = 0;
+            for (const auto& run : runs)
+            {
+                VERIFY_IS_TRUE(run.end > begin && run.end <= width);
+                begin = run.end;
+            }
+            VERIFY_IS_TRUE(runs.empty() || begin == width);
+            for (til::CoordType x = 0; x < width; ++x)
+            {
+                const auto run = std::ranges::find_if(runs, [=](const auto& candidate) { return x < candidate.end; });
+                const auto expected = terminal.GetPatternId({ x, y });
+                VERIFY_IS_TRUE(run == runs.end() ? expected.empty() : run->ids == expected);
+            }
+        }
+    }
+}
+
+void TerminalApiTest::PatternRunsMatchPointQueriesWithOverlapsAndScroll()
+{
+    KittyRenderFixture f{ { 80, 6 }, 32 };
+    const auto lock = f.terminal.LockForWriting();
+    for (auto i = 0; i < 15; ++i)
+    {
+        f.terminal.Write(L"filler\r\n");
+    }
+    const auto top = f.terminal.GetViewport().Top();
+    VERIFY_IS_TRUE(top > 0);
+    using Tree = interval_tree::IntervalTree<til::point, size_t>;
+    Tree::interval_vector intervals{
+        { { 0, top }, { 80, top }, 1 },
+        { { 3, top }, { 9, top + 2 }, 2 },
+        { { 9, top + 2 }, { 17, top + 2 }, 3 },
+        { { 20, top + 2 }, { 20, top + 2 }, 4 },
+    };
+    for (til::CoordType i = 0; i < 100; ++i)
+    {
+        const auto y = top + i % 6;
+        intervals.emplace_back(til::point{ i % 70, y }, til::point{ i % 70 + 7, y }, i % 5);
+    }
+    const Tree patterns{ std::move(intervals) };
+    f.terminal._patternIntervalTree = patterns;
+    VerifyPatternRuns(f.terminal);
+    f.terminal.UserScrollViewport(top - 2);
+    f.terminal._patternIntervalTree = patterns;
+    VerifyPatternRuns(f.terminal);
+}
+
+void TerminalApiTest::PatternRunsMidRowUrl()
+{
+    KittyRenderFixture f{ { 40, 6 }, 0 };
+    const auto lock = f.terminal.LockForWriting();
+    f.terminal._detectURLs = true;
+    f.terminal.Write(L"before https://example.com/a after");
+    f.terminal.UpdatePatternsUnderLock();
+    const auto runs = f.terminal.GetPatternRuns(0);
+    VERIFY_ARE_EQUAL(size_t{ 3 }, runs.size());
+    VERIFY_ARE_EQUAL(7, runs[0].end);
+    VERIFY_IS_TRUE(runs[0].ids.empty());
+    VERIFY_ARE_EQUAL(28, runs[1].end);
+    VERIFY_IS_FALSE(runs[1].ids.empty());
+    VERIFY_IS_TRUE(runs[2].ids.empty());
+    VerifyPatternRuns(f.terminal);
+}
+
+void TerminalApiTest::PatternRunsUrlAtRowEnd()
+{
+    KittyRenderFixture f{ { 40, 6 }, 0 };
+    const auto lock = f.terminal.LockForWriting();
+    f.terminal._detectURLs = true;
+    f.terminal.Write(L"                   https://example.com/a");
+    f.terminal.UpdatePatternsUnderLock();
+    const auto runs = f.terminal.GetPatternRuns(0);
+    VERIFY_ARE_EQUAL(size_t{ 2 }, runs.size());
+    VERIFY_ARE_EQUAL(19, runs[0].end);
+    VERIFY_ARE_EQUAL(40, runs[1].end);
+    VERIFY_IS_FALSE(runs[1].ids.empty());
+    VERIFY_IS_TRUE(f.terminal.GetPatternId({ 0, 1 }).empty());
+    VerifyPatternRuns(f.terminal);
+}
+
+void TerminalApiTest::PatternRunsWrappedUrl()
+{
+    KittyRenderFixture f{ { 20, 6 }, 0 };
+    const auto lock = f.terminal.LockForWriting();
+    f.terminal._detectURLs = true;
+    f.terminal.Write(L"before https://example.com/a/long/path/which/wraps/across/more/than/two/rows after");
+    f.terminal.UpdatePatternsUnderLock();
+    for (til::CoordType y = 1; y <= 2; ++y)
+    {
+        const auto runs = f.terminal.GetPatternRuns(y);
+        VERIFY_ARE_EQUAL(size_t{ 1 }, runs.size());
+        VERIFY_ARE_EQUAL(20, runs.front().end);
+        VERIFY_IS_FALSE(runs.front().ids.empty());
+    }
+    VerifyPatternRuns(f.terminal);
+}
+
+void TerminalApiTest::PatternRunsOverlappingAndAdjacentIds()
+{
+    KittyRenderFixture f{ { 20, 4 }, 0 };
+    const auto lock = f.terminal.LockForWriting();
+    using Tree = interval_tree::IntervalTree<til::point, size_t>;
+    f.terminal._patternIntervalTree = Tree{ Tree::interval_vector{
+        { { 2, 0 }, { 6, 0 }, 1 },
+        { { 4, 0 }, { 8, 0 }, 2 },
+        { { 8, 0 }, { 10, 0 }, 3 },
+    } };
+    const auto runs = f.terminal.GetPatternRuns(0);
+    VERIFY_ARE_EQUAL(size_t{ 6 }, runs.size());
+    VERIFY_IS_TRUE(runs[2].ids == (std::vector<size_t>{ 1, 2 }));
+    VERIFY_ARE_EQUAL(6, runs[2].end);
+    VERIFY_IS_TRUE(runs[3].ids == (std::vector<size_t>{ 2 }));
+    VERIFY_ARE_EQUAL(8, runs[3].end);
+    VERIFY_IS_TRUE(runs[4].ids == (std::vector<size_t>{ 3 }));
+    VERIFY_ARE_EQUAL(10, runs[4].end);
+    VerifyPatternRuns(f.terminal);
+}
+
+void TerminalApiTest::PatternRunsEmptyTreeAfterClear()
+{
+    KittyRenderFixture f{ { 40, 6 }, 0 };
+    const auto lock = f.terminal.LockForWriting();
+    VERIFY_IS_TRUE(f.terminal.GetPatternRuns(0).empty());
+    f.terminal._detectURLs = true;
+    f.terminal.Write(L"https://example.com/a");
+    f.terminal.UpdatePatternsUnderLock();
+    VERIFY_IS_FALSE(f.terminal.GetPatternRuns(0).empty());
+    f.terminal._clearPatternTree();
+    VERIFY_IS_TRUE(f.terminal.GetPatternRuns(0).empty());
+    VerifyPatternRuns(f.terminal);
+}
+
+void TerminalApiTest::PatternRunsFollowWrappedUrlsAndInvalidation()
+{
+    KittyRenderFixture f{ { 40, 6 }, 32 };
+    const auto lock = f.terminal.LockForWriting();
+    f.terminal._detectURLs = true;
+    f.terminal.Write(L"before https://example.com/a/long/path/which/wraps/across/rows after\r\nhttp://example.org/end plain");
+    f.terminal.UpdatePatternsUnderLock();
+    VERIFY_IS_FALSE(f.terminal.GetPatternId({ 8, 0 }).empty());
+    VerifyPatternRuns(f.terminal);
+    for (auto i = 0; i < 10; ++i)
+    {
+        f.terminal.Write(L"\r\nplain");
+    }
+    f.terminal.UserScrollViewport(0);
+    f.terminal.UpdatePatternsUnderLock();
+    VerifyPatternRuns(f.terminal);
+    f.terminal._clearPatternTree();
+    VERIFY_IS_TRUE(f.terminal.GetPatternRuns(0).empty());
+}
+
+void TerminalApiTest::RendererPatternRunsSplitTextAndHover()
+{
+    KittyRenderFixture f{ { 20, 4 }, 0 };
+    {
+        const auto lock = f.terminal.LockForWriting();
+        f.terminal.Write(L"abcdefghijklmnop");
+        using Tree = interval_tree::IntervalTree<til::point, size_t>;
+        f.terminal._patternIntervalTree = Tree{ Tree::interval_vector{
+            { { 2, 0 }, { 5, 0 }, 1 },
+            { { 7, 0 }, { 9, 0 }, 2 },
+        } };
+        f.renderer.UpdateLastHoveredInterval(Tree::interval{ { 2, 0 }, { 5, 0 }, 1 });
+    }
+    f.Repaint();
+    std::vector<til::CoordType> starts;
+    for (const auto point : f.engine.lineStarts)
+    {
+        if (point.y == 0)
+        {
+            starts.push_back(point.x);
+        }
+    }
+    VERIFY_IS_TRUE(starts == (std::vector<til::CoordType>{ 0, 2, 5, 7, 9 }));
+    VERIFY_IS_TRUE(std::ranges::any_of(f.engine.gridLines, [](const auto& line) {
+        return line.first == til::point{ 2, 0 } && line.second.test(GridLines::Underline);
+    }));
+    VERIFY_IS_FALSE(std::ranges::any_of(f.engine.gridLines, [](const auto& line) {
+        return line.first == til::point{ 5, 0 } && line.second.test(GridLines::Underline);
+    }));
+}
+
+void TerminalApiTest::DeferredRedrawMatchesImmediateInvalidation()
+{
+    // Cursor-mode CUP/print, CRLF scrolling past the viewport, SGR, a scroll region,
+    // erase-all and a title change (an engine-call barrier) in the middle of a write.
+    static constexpr std::array<std::wstring_view, 6> inputs{
+        DeferCursorModeWrite,
+        L"one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\nseven\r\neight",
+        L"\x1b[1;31mred\x1b[0m\x1b[3;10H\x1b[7mx\x1b[0m\x1b[6;1Hz",
+        L"\x1b[2;4r\x1b[4;1H\n\nX\x1b[r\x1b[5;5HY",
+        L"abc\x1b[2J\x1b[3;3Hq",
+        L"\x1b[2;2Ha\x1b]0;title\x07\x1b[5;2Hb",
+    };
+    for (const auto history : { 0, 8 })
+    {
+        for (const auto input : inputs)
+        {
+            DeferRenderFixture immediate{ false, history };
+            DeferRenderFixture deferred{ true, history };
+            immediate.Write(input);
+            deferred.Write(input);
+
+            VERIFY_IS_TRUE(immediate.engine.rows == deferred.engine.rows, L"same dirty rows after the write");
+            // C1 coalesces full-page rotation scrolls inside the scope into one summed call.
+            VERIFY_ARE_EQUAL(immediate.engine.scrollDelta, deferred.engine.scrollDelta, L"same total scroll");
+            VERIFY_IS_TRUE(deferred.engine.scrolls <= immediate.engine.scrolls);
+            VERIFY_IS_TRUE((immediate.engine.scrolls == 0) == (deferred.engine.scrolls == 0), L"a scroll is never dropped");
+            VERIFY_ARE_EQUAL(immediate.engine.newText, deferred.engine.newText, L"text notifications are neither suppressed nor reordered");
+            VERIFY_IS_TRUE(deferred.engine.invalidations <= immediate.engine.invalidations);
+
+            THROW_IF_FAILED(immediate.renderer.PaintFrame());
+            THROW_IF_FAILED(deferred.renderer.PaintFrame());
+            VERIFY_IS_TRUE(immediate.engine.paintedRows == deferred.engine.paintedRows, L"same rows painted");
+        }
+    }
+
+    // Batching actually happens: several prints in one write reach the engine once.
+    DeferRenderFixture immediate{ false };
+    DeferRenderFixture deferred{ true };
+    immediate.Write(DeferCursorModeWrite);
+    deferred.Write(DeferCursorModeWrite);
+    VERIFY_IS_TRUE(immediate.engine.invalidations > 1);
+    VERIFY_ARE_EQUAL(size_t{ 1 }, deferred.engine.invalidations);
+    VERIFY_IS_TRUE(immediate.engine.rows == deferred.engine.rows);
+
+    // Rotation scrolls actually coalesce: 8 lines in a 6-row page without history rotate twice.
+    DeferRenderFixture rotImmediate{ false };
+    DeferRenderFixture rotDeferred{ true };
+    rotImmediate.Write(inputs[1]);
+    rotDeferred.Write(inputs[1]);
+    VERIFY_ARE_EQUAL(size_t{ 2 }, rotImmediate.engine.scrolls);
+    VERIFY_ARE_EQUAL(size_t{ 1 }, rotDeferred.engine.scrolls);
+    VERIFY_ARE_EQUAL(til::point(0, -2), rotDeferred.engine.scrollDelta);
+    VERIFY_IS_TRUE(rotImmediate.engine.rows == rotDeferred.engine.rows);
+}
+
+namespace
+{
+    // Inside one scope: print on row 3, scroll the engines down by one, print on row 1.
+    DeferRowModelEngine::Rows DeferScrollBetweenPrints(const bool optIn, const uint8_t mutation)
+    {
+        using Microsoft::Console::Types::Viewport;
+        DeferRenderFixture f{ optIn, 0, mutation };
+        const auto lock = f.terminal.LockForWriting();
+        {
+            const Renderer::DeferredRedrawScope scope{ f.renderer };
+            f.renderer.TriggerRedraw(Viewport::FromExclusive({ 0, 3, 5, 4 }));
+            const til::point delta{ 0, 1 };
+            f.renderer.TriggerScroll(&delta);
+            f.renderer.TriggerRedraw(Viewport::FromExclusive({ 0, 1, 5, 2 }));
+        }
+        return f.engine.rows;
+    }
+
+    // Inside one scope: print on row 2, then paint on the owner thread before the scope closes.
+    DeferRowModelEngine::Rows DeferPaintInsideScope(const bool optIn, const uint8_t mutation)
+    {
+        using Microsoft::Console::Types::Viewport;
+        DeferRenderFixture f{ optIn, 0, mutation };
+        const auto lock = f.terminal.LockForWriting();
+        const Renderer::DeferredRedrawScope scope{ f.renderer };
+        f.renderer.TriggerRedraw(Viewport::FromExclusive({ 0, 2, 5, 3 }));
+        THROW_IF_FAILED(f.renderer.PaintFrame());
+        return f.engine.paintedRows.back();
+    }
+}
+
+void TerminalApiTest::DeferredRedrawScrollBetweenPrintsMatchesImmediate()
+{
+    const auto expected = DeferScrollBetweenPrints(false, Renderer::DeferMutationNone);
+    VERIFY_IS_TRUE(expected == (DeferRowModelEngine::Rows{ 0, 5 }), L"Atlas row model: [3,4) -> scroll +1 -> [0,5) -> u [1,2)");
+    VERIFY_IS_TRUE(DeferScrollBetweenPrints(true, Renderer::DeferMutationNone) == expected);
+}
+
+void TerminalApiTest::DeferredRedrawMutationsDiverge()
+{
+    // Each flush point is load-bearing: removing any one of them changes what the engine sees.
+    {
+        DeferRenderFixture immediate{ false };
+        DeferRenderFixture deferred{ true };
+        DeferRenderFixture mutated{ true, 0, Renderer::DeferMutationSkipScopeExitFlush };
+        constexpr std::wstring_view input{ L"\x1b[3;1Hx" };
+        immediate.Write(input);
+        deferred.Write(input);
+        mutated.Write(input);
+        VERIFY_IS_TRUE(deferred.engine.rows == immediate.engine.rows);
+        VERIFY_IS_FALSE(mutated.engine.rows == immediate.engine.rows, L"dropping the scope-exit flush must lose the write's rows");
+    }
+
+    const auto scrollExpected = DeferScrollBetweenPrints(false, Renderer::DeferMutationNone);
+    VERIFY_IS_FALSE(DeferScrollBetweenPrints(true, Renderer::DeferMutationSkipPreEngineFlush) == scrollExpected,
+                    L"dropping the pre-scroll flush must shift the pending rows wrongly");
+
+    const auto paintExpected = DeferPaintInsideScope(false, Renderer::DeferMutationNone);
+    VERIFY_IS_TRUE(paintExpected == (DeferRowModelEngine::Rows{ 2, 3 }));
+    VERIFY_IS_TRUE(DeferPaintInsideScope(true, Renderer::DeferMutationNone) == paintExpected);
+    VERIFY_IS_FALSE(DeferPaintInsideScope(true, Renderer::DeferMutationSkipPaintFlush) == paintExpected,
+                    L"dropping the post-lock paint flush must paint without the pending rows");
+}
+
+void TerminalApiTest::DeferredRedrawNotifiesPaintOncePerScope()
+{
+    using Microsoft::Console::Types::Viewport;
+    DeferRenderFixture f{ true };
+    {
+        const auto lock = f.terminal.LockForWriting();
+        const auto before = f.renderer.PaintNotificationsForTesting();
+        {
+            const Renderer::DeferredRedrawScope scope{ f.renderer };
+            for (til::CoordType y = 0; y < 4; ++y)
+            {
+                f.renderer.TriggerRedraw(Viewport::FromExclusive({ 0, y, 3, y + 1 }));
+            }
+            VERIFY_ARE_EQUAL(before, f.renderer.PaintNotificationsForTesting(), L"no wake while the scope is open");
+            VERIFY_ARE_EQUAL(size_t{ 0 }, f.engine.invalidations);
+        }
+        VERIFY_ARE_EQUAL(before + 1, f.renderer.PaintNotificationsForTesting(), L"exactly one false->true wake at scope exit");
+        VERIFY_ARE_EQUAL(size_t{ 1 }, f.engine.invalidations);
+        VERIFY_IS_TRUE(f.engine.rows == (DeferRowModelEngine::Rows{ 0, 4 }));
+    }
+
+    f.Settle();
+    const auto before = f.renderer.PaintNotificationsForTesting();
+    f.Write(DeferCursorModeWrite);
+    VERIFY_ARE_EQUAL(before + 1, f.renderer.PaintNotificationsForTesting());
+}
+
+void TerminalApiTest::DeferredRedrawNonAllowlistedEngineStaysImmediate()
+{
+    using Microsoft::Console::Types::Viewport;
+    {
+        DeferRowModelEngine other{ false, DeferRenderFixture::Height };
+        DeferRenderFixture immediate{ false };
+        DeferRenderFixture mixed{ true };
+        mixed.renderer.AddRenderEngine(&other);
+        mixed.Settle();
+        immediate.Write(DeferCursorModeWrite);
+        mixed.Write(DeferCursorModeWrite);
+        VERIFY_ARE_EQUAL(immediate.engine.invalidations, mixed.engine.invalidations, L"any non-allowlisted engine disables deferral");
+        VERIFY_IS_TRUE(immediate.engine.rows == mixed.engine.rows);
+    }
+
+    // An engine added mid-scope flushes the pending union first; later rects go out immediately.
+    DeferRowModelEngine late{ false, DeferRenderFixture::Height };
+    DeferRenderFixture f{ true };
+    const auto lock = f.terminal.LockForWriting();
+    const Renderer::DeferredRedrawScope scope{ f.renderer };
+    f.renderer.TriggerRedraw(Viewport::FromExclusive({ 0, 1, 3, 2 }));
+    VERIFY_ARE_EQUAL(size_t{ 0 }, f.engine.invalidations);
+    f.renderer.AddRenderEngine(&late);
+    VERIFY_ARE_EQUAL(size_t{ 1 }, f.engine.invalidations);
+    VERIFY_IS_TRUE(f.engine.rows == (DeferRowModelEngine::Rows{ 1, 2 }));
+    f.renderer.TriggerRedraw(Viewport::FromExclusive({ 0, 3, 3, 4 }));
+    VERIFY_ARE_EQUAL(size_t{ 2 }, f.engine.invalidations);
+    VERIFY_ARE_EQUAL(size_t{ 1 }, late.invalidations);
+    VERIFY_IS_TRUE(late.rows == (DeferRowModelEngine::Rows{ 3, 4 }));
+}
+
+void TerminalApiTest::DeferredRedrawFlushesBeforeLockSuspension()
+{
+    // DECPS reaches ControlCore::_terminalPlayMidiNote, which suspends the write lock in
+    // the middle of Terminal::Write. Another thread may then scroll the engines, so a
+    // rectangle still pending across the suspension would be in a stale coordinate basis.
+    const auto run = [](const bool optIn) {
+        DeferRenderFixture f{ optIn };
+        size_t invalidationsAtSuspend = 0;
+        f.terminal.SetPlayMidiNoteCallback([&](const int, const int, const std::chrono::microseconds) {
+            const auto suspension = f.terminal.SuspendLock();
+            invalidationsAtSuspend = f.engine.invalidations;
+            std::thread other{ [&] {
+                const auto lock = f.terminal.LockForWriting();
+                const til::point delta{ 0, 1 };
+                f.renderer.TriggerScroll(&delta);
+            } };
+            other.join();
+        });
+        f.Write(L"\x1b[3;1Hx\x1b[0;0;0,~\x1b[1;1Hy");
+        return std::pair{ invalidationsAtSuspend, f.engine.rows };
+    };
+
+    const auto [immediateAtSuspend, immediateRows] = run(false);
+    const auto [deferredAtSuspend, deferredRows] = run(true);
+    VERIFY_IS_TRUE(immediateAtSuspend > 0);
+    VERIFY_IS_TRUE(deferredAtSuspend > 0, L"the pending union must reach the engines before the lock is suspended");
+    VERIFY_IS_TRUE(deferredRows == immediateRows, L"rows written before and after the suspended scroll keep their own coordinate basis");
+}
+
+void TerminalApiTest::DeferredRedrawCrossedSuspensionKeepsOwnership()
+{
+    // A opens the owner scope and suspends (MIDI); B then takes the lock, opens its own
+    // DeferredRedrawScope and suspends too. A resumes, queues a row and must flush it at its own outermost
+    // scope exit, before releasing the lock. B's scope must not count toward A's depth, else
+    // the union would outlive A's lock and be flushed later by B in a post-scroll basis.
+    struct Result
+    {
+        size_t invalidationsBeforeAExit;
+        size_t invalidationsAfterAExit;
+        DeferRowModelEngine::Rows rowsAfterAExit;
+        DeferRowModelEngine::Rows finalRows;
+    };
+    const auto run = [](const bool optIn) {
+        DeferRenderFixture f{ optIn };
+        Result r{};
+        wil::slim_event_manual_reset bSuspended;
+        wil::slim_event_manual_reset bResume;
+        std::thread b;
+        // B must not call Terminal::Write here: A is suspended inside StateMachine::ProcessString, whose
+        // per-call parse state lives in members, so a nested parse on B would corrupt A's (build17 0xC0000409).
+        // B instead opens its write scope directly on the renderer under the lock, like a second
+        // lock-holder (UI thread) would, then suspends inside it and finally scrolls and redraws.
+        f.terminal.SetPlayMidiNoteCallback([&](const int, const int, const std::chrono::microseconds) {
+            const auto suspension = f.terminal.SuspendLock();
+            b = std::thread{ [&] {
+                const auto lock = f.terminal.LockForWriting();
+                const Renderer::DeferredRedrawScope scope{ f.renderer };
+                {
+                    const auto bSuspension = f.terminal.SuspendLock();
+                    bSuspended.SetEvent();
+                    bResume.wait();
+                }
+                // Back under the lock, still inside B's scope: scroll the engines, then touch row 4.
+                const til::point delta{ 0, 1 };
+                f.renderer.TriggerScroll(&delta);
+                f.renderer.TriggerRedraw(Microsoft::Console::Types::Viewport::FromDimensions({ 0, 4 }, { 20, 1 }));
+            } };
+            bSuspended.wait();
+            r.invalidationsBeforeAExit = f.engine.invalidations;
+        });
+        f.Write(L"\x1b[3;1Hx\x1b[0;0;0,~\x1b[1;1Hy");
+        // A has released the lock; B is still suspended inside its own scope.
+        r.invalidationsAfterAExit = f.engine.invalidations;
+        r.rowsAfterAExit = f.engine.rows;
+        bResume.SetEvent();
+        b.join();
+        r.finalRows = f.engine.rows;
+        return r;
+    };
+
+    const auto immediate = run(false);
+    const auto deferred = run(true);
+    VERIFY_IS_TRUE(deferred.invalidationsAfterAExit > deferred.invalidationsBeforeAExit,
+                   L"A must flush its post-resume union at its own final scope exit");
+    VERIFY_IS_TRUE(deferred.rowsAfterAExit == immediate.rowsAfterAExit, L"A's rows are delivered before A releases the lock");
+    VERIFY_IS_TRUE(deferred.finalRows == immediate.finalRows, L"B's scroll shifts A's rows exactly as on the immediate path");
+}
+
+namespace
+{
+    struct RotationRun
+    {
+        DeferRowModelEngine::Rows rows{};
+        size_t scrolls{};
+        std::vector<DeferRowModelEngine::Rows> paintedRows;
+        std::vector<std::wstring> text;
+        til::point shiftedAnchor;
+        til::point shiftedEnd;
+        til::point anchor;
+        til::point end;
+        std::vector<til::point_span> spans;
+    };
+
+    bool RowsCover(const DeferRowModelEngine::Rows& outer, const DeferRowModelEngine::Rows& inner)
+    {
+        return inner.first >= inner.second || (outer.first <= inner.first && outer.second >= inner.second);
+    }
+
+    // write -> rotation scroll -> write -> rotation scroll -> selection, all inside one DeferredRedrawScope.
+    // A selection exists before the scope so the renderer's previous-selection rects are scrolled too.
+    RotationRun RunRotationInterleave(const bool optIn, const uint8_t mutation, const std::span<const std::wstring_view> writes)
+    {
+        DeferRenderFixture f{ optIn, 0, mutation };
+        {
+            const auto lock = f.terminal.LockForWriting();
+            f.terminal.SetSelectionAnchor({ 2, 4 });
+            f.terminal.SetSelectionEnd({ 8, 5 });
+            f.renderer.TriggerSelection();
+        }
+        RotationRun r{};
+        f.Settle();
+        {
+            const auto lock = f.terminal.LockForWriting();
+            const Renderer::DeferredRedrawScope scope{ f.renderer };
+            for (const auto w : writes)
+            {
+                f.terminal.Write(w);
+            }
+            r.shiftedAnchor = f.terminal.GetSelectionAnchor();
+            r.shiftedEnd = f.terminal.GetSelectionEnd();
+            f.terminal.SetSelectionAnchor({ 1, 1 });
+            f.terminal.SetSelectionEnd({ 6, 3 });
+            f.renderer.TriggerSelection();
+        }
+        r.rows = f.engine.rows;
+        r.scrolls = f.engine.scrolls;
+        THROW_IF_FAILED(f.renderer.PaintFrame());
+        r.paintedRows = f.engine.paintedRows;
+        const auto lock = f.terminal.LockForWriting();
+        auto& buffer = f.terminal.GetTextBuffer();
+        for (til::CoordType y = 0; y < buffer.GetSize().Height(); ++y)
+        {
+            r.text.emplace_back(buffer.GetRowByOffset(y).GetText());
+        }
+        r.anchor = f.terminal.GetSelectionAnchor();
+        r.end = f.terminal.GetSelectionEnd();
+        const auto spans = f.terminal.GetSelectionSpans();
+        r.spans.assign(spans.begin(), spans.end());
+        return r;
+    }
+}
+
+void TerminalApiTest::DeferredRotationScrollCoalescesAsSuperset()
+{
+    // history 0: the viewport is the whole buffer, so a LF on the last row rotates it (TriggerRotationScroll).
+    static constexpr std::array<std::wstring_view, 4> writes{
+        L"\x1b[3;1Hab",
+        L"\x1b[6;1Hrow\r\n",
+        L"\x1b[2;5Hcd",
+        L"\x1b[6;1H\r\nx\r\n\r\n",
+    };
+    const auto immediate = RunRotationInterleave(false, Renderer::DeferMutationNone, writes);
+    const auto uncoalesced = RunRotationInterleave(true, Renderer::DeferMutationNoScrollCoalesce, writes);
+    const auto coalesced = RunRotationInterleave(true, Renderer::DeferMutationNone, writes);
+
+    VERIFY_IS_TRUE(uncoalesced.scrolls >= 4, L"the per-line path scrolls the engines once per rotation");
+    VERIFY_IS_TRUE(coalesced.scrolls < uncoalesced.scrolls, L"rotations inside the scope are coalesced");
+    for (const auto* baseline : { &immediate, &uncoalesced })
+    {
+        VERIFY_IS_TRUE(RowsCover(coalesced.rows, baseline->rows), L"dirty rows are a superset of the per-line path");
+        VERIFY_ARE_EQUAL(baseline->paintedRows.size(), coalesced.paintedRows.size());
+        for (size_t i = 0; i < coalesced.paintedRows.size(); ++i)
+        {
+            VERIFY_IS_TRUE(RowsCover(coalesced.paintedRows[i], baseline->paintedRows[i]), L"painted rows are a superset");
+        }
+        VERIFY_IS_TRUE(coalesced.text == baseline->text, L"buffer contents are identical");
+        VERIFY_ARE_EQUAL(baseline->shiftedAnchor, coalesced.shiftedAnchor, L"rotation moves the prior selection identically");
+        VERIFY_ARE_EQUAL(baseline->shiftedEnd, coalesced.shiftedEnd);
+        VERIFY_ARE_EQUAL(baseline->anchor, coalesced.anchor);
+        VERIFY_ARE_EQUAL(baseline->end, coalesced.end);
+        VERIFY_IS_TRUE(coalesced.spans == baseline->spans, L"selection state is identical");
+    }
+}
+
+void TerminalApiTest::DeferredRotationScrollMarginsAndAltBufferStayPerLine()
+{
+    // DECSTBM with a bottom margin above the page bottom, and the alt buffer: never coalesced.
+    static constexpr std::array<std::wstring_view, 2> margins{ L"\x1b[1;4r\x1b[4;1Ha\r\nb\r\n", L"\x1b[4;1Hc\r\n\x1b[r" };
+    static constexpr std::array<std::wstring_view, 2> alt{ L"\x1b[?1049h\x1b[6;1Ha\r\nb\r\n", L"\x1b[6;1Hc\r\n" };
+    for (const auto writes : { std::span<const std::wstring_view>{ margins }, std::span<const std::wstring_view>{ alt } })
+    {
+        const auto uncoalesced = RunRotationInterleave(true, Renderer::DeferMutationNoScrollCoalesce, writes);
+        const auto coalesced = RunRotationInterleave(true, Renderer::DeferMutationNone, writes);
+        VERIFY_ARE_EQUAL(uncoalesced.scrolls, coalesced.scrolls);
+        VERIFY_IS_TRUE(uncoalesced.rows == coalesced.rows);
+        VERIFY_IS_TRUE(uncoalesced.paintedRows == coalesced.paintedRows);
+        VERIFY_IS_TRUE(uncoalesced.text == coalesced.text);
+    }
+}
 void TerminalApiTest::RendererRedrawClipsInvisibleRows()
 {
     using Microsoft::Console::Types::Viewport;
@@ -600,6 +1386,59 @@ void TerminalApiTest::RendererRedrawClipsInvisibleRows()
     VERIFY_ARE_EQUAL(size_t{ 1 }, fixture.engine.InvalidationCount());
     const til::rect clippedAboveViewport{ 1, 0, 3, 1 };
     VERIFY_IS_TRUE(fixture.engine.LastInvalidation() == clippedAboveViewport);
+}
+
+void TerminalApiTest::InprocSnapshotTracksDivergence()
+{
+    Terminal term{ Terminal::TestDummyMarker{} };
+    DummyRenderer renderer{ &term };
+    term.Create({ 10, 4 }, 0, renderer);
+    auto lock = term.LockForWriting();
+
+    InprocSnapshot::Data snapshot;
+    term.Write(L"ab\x1b[31mc");
+    VERIFY_IS_TRUE(term.CaptureInprocSnapshot(1, snapshot));
+    VERIFY_ARE_EQUAL(10, snapshot.width);
+    VERIFY_ARE_EQUAL(4, snapshot.height);
+    VERIFY_ARE_EQUAL(3, snapshot.cursorX);
+    VERIFY_ARE_EQUAL(0, snapshot.cursorY);
+    VERIFY_ARE_EQUAL(uint64_t{ 0 }, snapshot.externalWrites);
+    VERIFY_IS_TRUE(WI_IsFlagSet(snapshot.flags, InprocSnapshot::ParserGround));
+    VERIFY_IS_FALSE(WI_IsFlagSet(snapshot.flags, InprocSnapshot::AltBuffer));
+    VERIFY_IS_FALSE(snapshot.text.empty());
+    const auto resizes = snapshot.resizes;
+
+    // The Terminal parsed more connection output than the caller has accounted for: refuse.
+    VERIFY_IS_FALSE(term.CaptureInprocSnapshot(2, snapshot));
+
+    // A write that didn't come from the connection, and a reset, both count as divergence.
+    term.Write(L"d");
+    VERIFY_IS_TRUE(term.CaptureInprocSnapshot(1, snapshot));
+    VERIFY_ARE_EQUAL(uint64_t{ 1 }, snapshot.externalWrites);
+    term.HardResetWithoutErase();
+    VERIFY_IS_TRUE(term.CaptureInprocSnapshot(2, snapshot));
+    VERIFY_ARE_EQUAL(uint64_t{ 1 }, snapshot.externalWrites);
+
+    // Parser continuation and the alternate buffer are reported.
+    term.Write(L"\x1b[?1049h\x1b[3");
+    VERIFY_IS_TRUE(term.CaptureInprocSnapshot(3, snapshot));
+    VERIFY_IS_TRUE(WI_IsFlagSet(snapshot.flags, InprocSnapshot::AltBuffer));
+    VERIFY_IS_FALSE(WI_IsFlagSet(snapshot.flags, InprocSnapshot::ParserGround));
+    term.Write(L"1m\x1b[?1049l");
+    VERIFY_IS_TRUE(term.CaptureInprocSnapshot(4, snapshot));
+    VERIFY_IS_FALSE(WI_IsFlagSet(snapshot.flags, InprocSnapshot::AltBuffer));
+    VERIFY_IS_TRUE(WI_IsFlagSet(snapshot.flags, InprocSnapshot::ParserGround));
+    VERIFY_ARE_EQUAL(resizes, snapshot.resizes);
+
+    // A resize is counted.
+    VERIFY_SUCCEEDED(term.UserResize({ 12, 4 }));
+    VERIFY_IS_TRUE(term.CaptureInprocSnapshot(4, snapshot));
+    VERIFY_ARE_EQUAL(resizes + 1, snapshot.resizes);
+    VERIFY_ARE_EQUAL(12, snapshot.width);
+
+    // Content conhost can't represent is refused rather than approximated.
+    term.Write(L"\x1b#6");
+    VERIFY_IS_FALSE(term.CaptureInprocSnapshot(5, snapshot));
 }
 
 void TerminalApiTest::SetColorTableEntry()
@@ -2082,4 +2921,161 @@ void TerminalApiTest::KittyPlaceholderSuppressesGlyphAfterScroll()
         const auto attribute = buffer.GetRowByOffset(movedPosition->y).GetAttrByColumn(movedPosition->x);
         VerifyPlaceholderFrame(fixture.engine.Snapshot(), *movedPosition, attribute, 1);
     }
+}
+
+void TerminalApiTest::CrLfAndCsiFastPathsMatchSplitProcessing()
+{
+    // The parser executes a ground-state CR LF pair and a CSI final byte through fast
+    // paths. Feeding one character per write bypasses the CR LF fusion (the pair is split
+    // across writes), though not necessarily the CSI final-byte dispatch, which
+    // StateMachineTest checks against ProcessCharacter. One character per write is the
+    // reference for the whole and randomly chunked writes.
+    struct Instance
+    {
+        Terminal term{ Terminal::TestDummyMarker{} };
+        DummyRenderer renderer{ &term };
+    };
+
+    {
+        Log::Comment(L"REP after a CR LF has nothing to repeat");
+        Instance instance;
+        instance.term.Create({ 20, 6 }, 0, instance.renderer);
+        auto lock = instance.term.LockForWriting();
+        instance.term.Write(L"abc\r\n\x1b[3b");
+        const auto& buffer = *instance.term._mainBuffer;
+        VERIFY_ARE_EQUAL(L"abc", buffer.GetRowByOffset(0).GetText().substr(0, 3));
+        VERIFY_ARE_EQUAL(L"   ", buffer.GetRowByOffset(1).GetText().substr(0, 3));
+        VERIFY_ARE_EQUAL(til::point(0, 1), buffer.GetCursor().GetPosition());
+    }
+
+    static constexpr std::wstring_view scenarios[] = {
+        L"one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\nseven\r\neight\r\nnine\r\nten\r\n",
+        L"\x1b[Habc\r\n\x1b[3b",
+        L"\x1b[H01234567890123456789\r\nX\x1b[6;1H01234567890123456789\r\nY",
+        L"\x1b[2;4r\x1b[4;1Ha\r\nb\r\nc\r\n\x1b[r",
+        L"\x1b[2;3r\x1b[5;1Hz\r\nw\r\nv\r\n\x1b[r",
+        L"\x1b[2;4r\x1b[?6h\x1b[Hp\r\nq\r\nr\r\ns\r\n\x1b[?6l\x1b[r",
+        L"\x1b[?69h\x1b[3;10s\x1b[3;3Hx\r\ny\r\nz\x1b[?69l",
+        L"\x1b[20hab\r\ncd\nef\r\n\x1b[20l",
+        L"\x1b[44mbg\r\nbg\r\nbg\r\nbg\r\nbg\r\nbg\r\nbg\r\n\x1b[m",
+        L"\x1b[?2lab\r\ncd\x1bY\"#ef\r\n\x1b<",
+        L"\x1b[2 Pp2\r\nq2\r\n\x1b[1 P\x1b[U\r\nnp\r\n\x1b[V",
+        L"\x1b[?1049hA\r\nB\r\nC\r\nD\r\nE\r\nF\r\nG\x1b[?1049l",
+        L"\x1b[5H\x1b[5;10H\x1b[?25l\x1b[?25h\x1b[1:2m\x1b[5 q\x1b[12\x18\x1b[1\r;2H\x1b[m",
+    };
+    static constexpr std::wstring_view tokens[] = {
+        L"a", L"Zq", L"0123456789", L"abcdefghijklmnopqrstuvwxy", L" ", L"\u304b",
+        L"\r", L"\n", L"\r\n", L"\r\n", L"\r\n", L"\r\n", L"\r\r\n", L"\n\r", L"\t", L"\b",
+        L"\x1b[2;4r", L"\x1b[r", L"\x1b[?6h", L"\x1b[?6l", L"\x1b[20h", L"\x1b[20l",
+        L"\x1b[H", L"\x1b[3;7H", L"\x1b[6;1H", L"\x1b[A", L"\x1b[2B", L"\x1b[K", L"\x1b[3b",
+        L"\x1b[31m", L"\x1b[44m", L"\x1b[m", L"\x1b[?69h\x1b[2;8s", L"\x1b[?69l",
+        L"\x1b[?7l", L"\x1b[?7h", L"\x1b" L"D", L"\x1bM", L"\x1b[S", L"\x1b[L",
+        L"\x1b[U", L"\x1b[V", L"\x1b[2 P", L"\x1b[1 P", L"\x1b[?1049h", L"\x1b[?1049l",
+    };
+
+    uint32_t seed = 0;
+    const auto next = [&](const uint32_t bound) {
+        seed = seed * 1664525u + 1013904223u;
+        return (seed >> 8) % bound;
+    };
+
+    const auto dumpBuffer = [](const TextBuffer& buffer, std::wstring& text, std::vector<TextAttribute>& attrs) {
+        const auto height = buffer.GetSize().Height();
+        for (til::CoordType y = 0; y < height; ++y)
+        {
+            const auto& row = buffer.GetRowByOffset(y);
+            text.append(row.GetText());
+            text.append(row.WasWrapForced() ? L"|w" : L"|-");
+            text.append(std::to_wstring(static_cast<int>(row.GetLineRendition())));
+            text.push_back(L'\n');
+            attrs.insert(attrs.end(), row.AttrBegin(), row.AttrEnd());
+        }
+        const auto& cursor = buffer.GetCursor();
+        const auto position = cursor.GetPosition();
+        text.append(L"cursor " + std::to_wstring(position.x) + L',' + std::to_wstring(position.y));
+        if (const auto& delayed = cursor.GetDelayEOLWrap())
+        {
+            text.append(L" delayed " + std::to_wstring(delayed->x) + L',' + std::to_wstring(delayed->y));
+        }
+        text.append(cursor.IsVisible() ? L" visible\n" : L" hidden\n");
+        attrs.push_back(buffer.GetCurrentAttributes());
+    };
+    const auto dump = [&](Terminal& term, std::vector<TextAttribute>& attrs) {
+        std::wstring text;
+        dumpBuffer(*term._mainBuffer, text, attrs);
+        if (term._altBuffer)
+        {
+            text.append(L"alt\n");
+            dumpBuffer(*term._altBuffer, text, attrs);
+        }
+        const auto viewport = term._mutableViewport;
+        text.append(L"viewport " + std::to_wstring(viewport.Left()) + L',' + std::to_wstring(viewport.Top()) + L' ' +
+                    std::to_wstring(viewport.Width()) + L'x' + std::to_wstring(viewport.Height()));
+        text.append(term._inAltBuffer() ? L" alt" : L" main");
+        return text;
+    };
+
+    const auto check = [&](const til::size size, const til::CoordType history) {
+        Log::Comment(WEX::Common::NoThrowString().Format(L"Terminal %dx%d, %d rows of scrollback", size.width, size.height, history));
+        std::array<std::unique_ptr<Instance>, 3> instances;
+        std::vector<std::unique_lock<til::recursive_ticket_lock>> locks;
+        for (auto& instance : instances)
+        {
+            instance = std::make_unique<Instance>();
+            instance->term.Create(size, history, instance->renderer);
+            locks.emplace_back(instance->term.LockForWriting());
+        }
+        auto& whole = instances[0]->term;
+        auto& charwise = instances[1]->term;
+        auto& chunked = instances[2]->term;
+
+        // A wide glyph can't be placed in a single column, so leave it out there.
+        seed = 0x2545F491;
+        std::vector<std::wstring> inputs{ std::begin(scenarios), std::end(scenarios) };
+        for (auto n = 0; n < 40; ++n)
+        {
+            auto& input = inputs.emplace_back();
+            for (auto k = 0; k < 80; ++k)
+            {
+                const auto token = tokens[next(static_cast<uint32_t>(std::size(tokens)))];
+                if (size.width > 1 || token != L"\u304b")
+                {
+                    input.append(token);
+                }
+            }
+        }
+
+        for (size_t index = 0; index < inputs.size(); ++index)
+        {
+            const std::wstring_view input{ inputs[index] };
+            whole.Write(input);
+            for (const auto& ch : input)
+            {
+                charwise.Write({ &ch, 1 });
+            }
+            for (size_t offset = 0; offset < input.size();)
+            {
+                const auto length = std::min<size_t>(1 + next(7), input.size() - offset);
+                chunked.Write(input.substr(offset, length));
+                offset += length;
+            }
+
+            std::vector<TextAttribute> wholeAttrs, charwiseAttrs, chunkedAttrs;
+            const auto expected = dump(charwise, charwiseAttrs);
+            const auto actualWhole = dump(whole, wholeAttrs);
+            const auto actualChunked = dump(chunked, chunkedAttrs);
+            if (expected != actualWhole || expected != actualChunked || charwiseAttrs != wholeAttrs || charwiseAttrs != chunkedAttrs)
+            {
+                Log::Comment(WEX::Common::NoThrowString().Format(L"Diverged after input %zu", index));
+            }
+            VERIFY_ARE_EQUAL(expected, actualWhole);
+            VERIFY_ARE_EQUAL(expected, actualChunked);
+            VERIFY_IS_TRUE(charwiseAttrs == wholeAttrs);
+            VERIFY_IS_TRUE(charwiseAttrs == chunkedAttrs);
+        }
+    };
+
+    check({ 20, 6 }, 4);
+    // A single column page can't take the fused path, so this checks its fallback.
+    check({ 1, 4 }, 2);
 }

@@ -3,6 +3,7 @@
 
 #include "precomp.h"
 #include "renderer.hpp"
+#include "RenderPacer.hpp"
 
 #include <til/atomic.h>
 
@@ -53,6 +54,7 @@ Renderer::Renderer(RenderSettings& renderSettings, IRenderData* pData) :
     _pData(pData)
 {
     _shutdownEvent.create(wil::EventOptions::ManualReset);
+    _paintingDisabledEvent.create(wil::EventOptions::ManualReset);
     _cursorBlinker = RegisterTimer("cursor blink", [](Renderer& renderer, TimerHandle) {
         renderer._cursorBlinkerOn = !renderer._cursorBlinkerOn;
     });
@@ -100,6 +102,7 @@ void Renderer::EnablePainting()
     // This ensures that any missed invalidations are redrawn.
     TriggerRedrawAll();
 
+    _paintingDisabledEvent.ResetEvent();
     _enable.SetEvent();
 
     if (const auto guard = _threadMutex.lock_exclusive(); !_thread)
@@ -123,6 +126,7 @@ void Renderer::EnablePainting()
 void Renderer::_disablePainting() noexcept
 {
     _enable.ResetEvent();
+    _paintingDisabledEvent.SetEvent();
 }
 
 // Method Description:
@@ -134,6 +138,8 @@ void Renderer::_disablePainting() noexcept
 // - <none>
 void Renderer::TriggerTeardown() noexcept
 {
+    _flushBeforeEngineCall();
+
     if (const auto guard = _threadMutex.lock_exclusive(); _thread)
     {
         // The render thread first waits for the event and then checks _threadKeepRunning. By doing it
@@ -157,8 +163,116 @@ void Renderer::NotifyPaintFrame() noexcept
     // Output calls this several times per cursor move and write, so skip the redundant wakes.
     if (!_redraw.exchange(true, std::memory_order_relaxed))
     {
+        _paintNotifications.fetch_add(1, std::memory_order_relaxed);
         til::atomic_notify_one(_redraw);
     }
+}
+
+Renderer::DeferredRedrawScope::DeferredRedrawScope(Renderer& renderer) noexcept :
+    _renderer{ renderer },
+    _engaged{ renderer._beginDeferredRedraw() }
+{
+}
+
+Renderer::DeferredRedrawScope::~DeferredRedrawScope()
+{
+    if (_engaged)
+    {
+        _renderer._endDeferredRedraw();
+    }
+}
+
+// Returns true if the calling thread now owns (or already owned) the deferral. A scope opened
+// by another thread while the owner has suspended the lock stays inert: it neither changes the
+// owner's depth nor defers, so its writes take the immediate path, and the owner alone flushes
+// and releases ownership at its own outermost scope exit.
+// NOTE: You must be holding the console lock when calling this function.
+bool Renderer::_beginDeferredRedraw() noexcept
+{
+    const auto self = GetCurrentThreadId();
+    const auto owner = _deferOwner.load(std::memory_order_relaxed);
+    if (owner == 0)
+    {
+        _deferOwner.store(self, std::memory_order_relaxed);
+    }
+    else if (owner != self)
+    {
+        return false;
+    }
+    ++_deferDepth;
+    return true;
+}
+
+// Only called for engaged scopes, i.e. by the owner thread.
+// NOTE: You must be holding the console lock when calling this function.
+void Renderer::_endDeferredRedraw() noexcept
+{
+    if (--_deferDepth == 0)
+    {
+        if (!(_deferMutation & DeferMutationSkipScopeExitFlush))
+        {
+            _flushDeferredRedrawLocked();
+        }
+        _deferOwner.store(0, std::memory_order_relaxed);
+    }
+}
+
+// Flushes the pending union if the calling thread owns the open scope. The owner holds
+// the console lock for as long as anything is pending, so this is safe to call from
+// any thread, locked or not: a non-owner never touches the pending state.
+void Renderer::FlushDeferredRedraw() noexcept
+{
+    if (_deferOwner.load(std::memory_order_relaxed) == GetCurrentThreadId())
+    {
+        _flushDeferredRedrawLocked();
+    }
+}
+
+void Renderer::_flushBeforeEngineCall() noexcept
+{
+    if (!(_deferMutation & DeferMutationSkipPreEngineFlush))
+    {
+        FlushDeferredRedraw();
+    }
+}
+
+// NOTE: You must be holding the console lock when calling this function.
+void Renderer::_flushDeferredRedrawLocked() noexcept
+{
+    if (!_deferPending && _deferScrollY == 0)
+    {
+        return;
+    }
+    // A coalesced scroll goes first: _deferRect is already in the post-scroll basis.
+    if (const auto dy = std::exchange(_deferScrollY, 0))
+    {
+        const til::point delta{ 0, dy };
+        for (const auto pEngine : _engines)
+        {
+            LOG_IF_FAILED(pEngine->InvalidateScroll(&delta));
+        }
+        _ScrollPreviousSelection(delta);
+    }
+    if (_deferPending)
+    {
+        _deferPending = false;
+        const auto rect = _deferRect;
+        for (const auto pEngine : _engines)
+        {
+            LOG_IF_FAILED(pEngine->Invalidate(&rect));
+        }
+    }
+    NotifyPaintFrame();
+}
+
+void Renderer::SetDeferMutationForTesting(uint8_t mutation) noexcept
+{
+    _deferMutation = mutation;
+}
+
+size_t Renderer::PaintNotificationsForTesting() const noexcept
+{
+    return _paintNotifications.load(std::memory_order_relaxed);
 }
 
 DWORD WINAPI Renderer::s_renderThread(void* param) noexcept
@@ -168,6 +282,9 @@ DWORD WINAPI Renderer::s_renderThread(void* param) noexcept
 
 DWORD Renderer::_renderThread() noexcept
 {
+    RenderPacer pacer;
+    std::optional<RenderPacer::TimePoint> frameStart;
+    wil::unique_handle pacingTimer;
     _renderThreadId.store(GetCurrentThreadId(), std::memory_order_relaxed);
     const auto clearThreadId = wil::scope_exit([&]() noexcept {
         _renderThreadId.store(0, std::memory_order_relaxed);
@@ -175,12 +292,65 @@ DWORD Renderer::_renderThread() noexcept
 
     while (_threadKeepRunning.load(std::memory_order_relaxed))
     {
+        if (frameStart && _paintingDisabledEvent.is_signaled())
+        {
+            pacer.Reset();
+            frameStart.reset();
+        }
         _enable.wait();
         if (!_waitUntilCanRender())
         {
             break;
         }
+
+        const auto software = std::ranges::any_of(_engines, [](const auto engine) {
+            return engine->IsSoftwareRenderer();
+        });
+        if (software && frameStart)
+        {
+            // WARP submits work asynchronously. Include Present and the subsequent
+            // frame-latency wait, but never the idle/redraw wait or our own pacing.
+            pacer.Record(*frameStart, RenderPacer::Clock::now());
+        }
+        else
+        {
+            pacer.Reset();
+        }
+        frameStart.reset();
         _waitUntilTimerOrRedraw();
+
+        if (software)
+        {
+            for (auto delay = pacer.Delay(RenderPacer::Clock::now()); delay > RenderPacer::Duration::zero(); delay = pacer.Delay(RenderPacer::Clock::now()))
+            {
+                if (!pacingTimer)
+                {
+                    pacingTimer.reset(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE));
+                    if (!pacingTimer)
+                    {
+                        const auto error = GetLastError();
+                        // Older Windows versions do not support high-resolution timers.
+                        if (error != ERROR_INVALID_PARAMETER)
+                        {
+                            LOG_WIN32(error);
+                        }
+                        pacingTimer.reset(CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_MODIFY_STATE | SYNCHRONIZE));
+                        FAIL_FAST_LAST_ERROR_IF(!pacingTimer);
+                    }
+                }
+
+                LARGE_INTEGER due;
+                due.QuadPart = -std::max<LONGLONG>(1, (delay.count() + 99) / 100);
+                FAIL_FAST_IF_WIN32_BOOL_FALSE(SetWaitableTimer(pacingTimer.get(), &due, 0, nullptr, nullptr, FALSE));
+                const HANDLE handles[]{ _shutdownEvent.get(), _paintingDisabledEvent.get(), pacingTimer.get() };
+                const auto result = WaitForMultipleObjects(ARRAYSIZE(handles), handles, FALSE, INFINITE);
+                FAIL_FAST_LAST_ERROR_IF(result == WAIT_FAILED);
+                if (result != WAIT_OBJECT_0 + 2)
+                {
+                    break;
+                }
+            }
+        }
 
         // We just completed what could have been a long wait;
         // eagerly check again to prevent rendering if we don't
@@ -189,7 +359,15 @@ DWORD Renderer::_renderThread() noexcept
         {
             break;
         }
+        if (software && _paintingDisabledEvent.is_signaled())
+        {
+            continue;
+        }
 
+        if (software)
+        {
+            frameStart = RenderPacer::Clock::now();
+        }
         LOG_IF_FAILED(PaintFrame());
     }
 
@@ -517,6 +695,7 @@ DWORD Renderer::_timerToMillis(TimerRepr t) noexcept
             auto unlock = wil::scope_exit([&]() {
                 _pData->UnlockConsole();
             });
+            _flushDeferredRedrawLocked();
             for (const auto pEngine : _engines)
             {
                 LOG_IF_FAILED(pEngine->InvalidateAll());
@@ -551,6 +730,13 @@ try
         auto unlock = wil::scope_exit([&]() {
             _pData->UnlockConsole();
         });
+
+        // Deliver a deferred union before anything below can scroll the engines
+        // (_CheckViewportAndScroll) or consume their dirty state.
+        if (!(_deferMutation & DeferMutationSkipPaintFlush))
+        {
+            _flushDeferredRedrawLocked();
+        }
 
         if (_isSynchronizingOutput)
         {
@@ -717,6 +903,7 @@ void Renderer::SynchronizedOutputChanged() noexcept
         //
         // Note that this causes raw throughput of DECSET 2026 to be comparatively low, but that's fine.
         // Apps that use DECSET 2026 don't produce that sequence continuously, but rather at a fixed rate.
+        FlushDeferredRedraw();
         _pData->UnlockConsole();
         _pData->LockConsole();
     }
@@ -790,6 +977,7 @@ void Renderer::AllowCursorBlinking(InhibitionSource source, bool enable) noexcep
 // - <none>
 void Renderer::TriggerSystemRedraw(const til::rect* const prcDirtyClient)
 {
+    _flushBeforeEngineCall();
     for (const auto pEngine : _engines)
     {
         LOG_IF_FAILED(pEngine->InvalidateSystem(prcDirtyClient));
@@ -833,6 +1021,28 @@ void Renderer::TriggerRedraw(const Viewport& region)
     if (view.TrimToViewport(&srUpdateRegion))
     {
         view.ConvertToOrigin(&srUpdateRegion);
+
+        // Inside the owner's DeferredRedrawScope, accumulate the bounding union instead.
+        // This is exact for opted-in engines, whose Invalidate() only accumulates a union.
+        // Explicit min/max (not til::rect::operator|) keeps zero-width rects' rows.
+        if (_deferOwner.load(std::memory_order_relaxed) == GetCurrentThreadId() &&
+            _deferEnginesOptIn.load(std::memory_order_relaxed))
+        {
+            if (_deferPending)
+            {
+                _deferRect.left = std::min(_deferRect.left, srUpdateRegion.left);
+                _deferRect.top = std::min(_deferRect.top, srUpdateRegion.top);
+                _deferRect.right = std::max(_deferRect.right, srUpdateRegion.right);
+                _deferRect.bottom = std::max(_deferRect.bottom, srUpdateRegion.bottom);
+            }
+            else
+            {
+                _deferRect = srUpdateRegion;
+                _deferPending = true;
+            }
+            return;
+        }
+
         for (const auto pEngine : _engines)
         {
             LOG_IF_FAILED(pEngine->Invalidate(&srUpdateRegion));
@@ -863,6 +1073,7 @@ void Renderer::TriggerRedraw(const til::point* const pcoord)
 // - <none>
 void Renderer::TriggerRedrawAll(const bool backgroundChanged, const bool frameChanged)
 {
+    _flushBeforeEngineCall();
     for (const auto pEngine : _engines)
     {
         LOG_IF_FAILED(pEngine->InvalidateAll());
@@ -890,6 +1101,7 @@ void Renderer::TriggerRedrawAll(const bool backgroundChanged, const bool frameCh
 void Renderer::TriggerSelection()
 try
 {
+    _flushBeforeEngineCall();
     const auto spans = _pData->GetSelectionSpans();
     if (spans.size() != _lastSelectionPaintSize || (!spans.empty() && _lastSelectionPaintSpan != til::point_span{ spans.front().start, spans.back().end }))
     {
@@ -933,6 +1145,7 @@ CATCH_LOG()
 void Renderer::TriggerSearchHighlight(const std::vector<til::point_span>& oldHighlights)
 try
 {
+    _flushBeforeEngineCall();
     // no need to invalidate focused search highlight separately as they are
     // included in (all) search highlights.
     const auto newHighlights = _pData->GetSearchHighlights();
@@ -1033,6 +1246,7 @@ void Renderer::_scheduleRenditionBlink()
 // - <none>
 void Renderer::TriggerScroll()
 {
+    _flushBeforeEngineCall();
     if (_CheckViewportAndScroll())
     {
         NotifyPaintFrame();
@@ -1050,6 +1264,7 @@ void Renderer::TriggerScroll()
 // - <none>
 void Renderer::TriggerScroll(const til::point* const pcoordDelta)
 {
+    _flushBeforeEngineCall();
     for (const auto pEngine : _engines)
     {
         LOG_IF_FAILED(pEngine->InvalidateScroll(pcoordDelta));
@@ -1061,6 +1276,35 @@ void Renderer::TriggerScroll(const til::point* const pcoordDelta)
 }
 
 // Routine Description:
+// - Like TriggerScroll(delta), but for a full-page circular-buffer rotation (main buffer, no
+//   DECSTBM/DECSLRM margins). Inside the owner's DeferredRedrawScope with opted-in engines, an
+//   upward scroll is summed instead of being delivered per line, and the pending rectangle is
+//   shifted into the post-scroll basis. Opted-in engines apply InvalidateScroll additively
+//   (AtlasEngine: scrollOffset += dy, rows.start += dy, rows.end = height, each clamped
+//   monotonically), so emitting the sum before the shifted rectangle yields the same dirty rows
+//   as the per-line sequence. The shifted rectangle never drops a row: a row scrolled past the
+//   top is kept as row 0, which the per-line path would also have dirtied via its clamp.
+void Renderer::TriggerRotationScroll(const til::point* const pcoordDelta)
+{
+    const auto dy = pcoordDelta->y;
+    if (pcoordDelta->x == 0 && dy < 0 &&
+        !(_deferMutation & DeferMutationNoScrollCoalesce) &&
+        _deferOwner.load(std::memory_order_relaxed) == GetCurrentThreadId() &&
+        _deferEnginesOptIn.load(std::memory_order_relaxed))
+    {
+        // Atlas clamps its scroll offset to i16; clamping the sum is equivalent (monotonic).
+        _deferScrollY = std::max<til::CoordType>(_deferScrollY + dy, SHRT_MIN);
+        if (_deferPending)
+        {
+            _deferRect.top = std::max<til::CoordType>(_deferRect.top + dy, 0);
+            _deferRect.bottom = std::max<til::CoordType>(_deferRect.bottom + dy, _deferRect.top + 1);
+        }
+        return;
+    }
+    TriggerScroll(pcoordDelta);
+}
+
+// Routine Description:
 // - Called when the title of the console window has changed. Indicates that we
 //      should update the title on the next frame.
 // Arguments:
@@ -1069,6 +1313,7 @@ void Renderer::TriggerScroll(const til::point* const pcoordDelta)
 // - <none>
 void Renderer::TriggerTitleChange()
 {
+    _flushBeforeEngineCall();
     const auto newTitle = _pData->GetConsoleTitle();
     for (const auto pEngine : _engines)
     {
@@ -1079,6 +1324,15 @@ void Renderer::TriggerTitleChange()
 
 void Renderer::TriggerNewTextNotification(const std::wstring_view newText)
 {
+    // Exempt from the pre-engine barrier only when every engine is allowlisted: Atlas
+    // NotifyNewText is a no-op and UIA's only appends to _newOutput and sets
+    // _textBufferChanged (which its Invalidate also sets). Neither reads nor consumes
+    // dirty-row state, so delivering the union after it is equivalent. Notifications
+    // themselves are neither suppressed nor reordered.
+    if (!_deferEnginesOptIn.load(std::memory_order_relaxed))
+    {
+        _flushBeforeEngineCall();
+    }
     for (const auto pEngine : _engines)
     {
         LOG_IF_FAILED(pEngine->NotifyNewText(newText));
@@ -1107,6 +1361,7 @@ HRESULT Renderer::_PaintTitle(IRenderEngine* const pEngine)
 // - <none>
 void Renderer::TriggerFontChange(const int iDpi, const FontInfoDesired& FontInfoDesired, _Out_ FontInfo& FontInfo)
 {
+    _flushBeforeEngineCall();
     for (const auto pEngine : _engines)
     {
         LOG_IF_FAILED(pEngine->UpdateDpi(iDpi));
@@ -1133,6 +1388,7 @@ void Renderer::UpdateSoftFont(const std::span<const uint16_t> bitPattern, const 
     const auto softFontCharCount = cellSize.height ? bitPattern.size() / cellSize.height : 0;
     _lastSoftFontChar = _firstSoftFontChar + softFontCharCount - 1;
 
+    _flushBeforeEngineCall();
     for (const auto pEngine : _engines)
     {
         LOG_IF_FAILED(pEngine->UpdateSoftFont(bitPattern, cellSize, centeringHint));
@@ -1534,8 +1790,15 @@ void Renderer::_PaintBufferOutputHelper(_In_ IRenderEngine* const pEngine,
 
         // Retrieve the first color.
         auto color = it->TextAttr();
-        // Retrieve the first pattern id
-        auto patternIds = _pData->GetPatternId(target);
+        const auto patternRuns = _pData->GetPatternRuns(target.y);
+        const std::vector<size_t> noPatterns;
+        const auto patternsAt = [&](const til::CoordType column) -> const std::vector<size_t>& {
+            const auto run = std::upper_bound(patternRuns.begin(), patternRuns.end(), column, [](const auto x, const auto& candidate) {
+                return x < candidate.end;
+            });
+            return run == patternRuns.end() ? noPatterns : run->ids;
+        };
+        auto patternIds = &patternsAt(target.x);
         // Determine whether we're using a soft font.
         auto usingSoftFont = s_IsSoftFontChar(_GetForegroundRenderText(it), _firstSoftFontChar, _lastSoftFontChar);
 
@@ -1552,7 +1815,7 @@ void Renderer::_PaintBufferOutputHelper(_In_ IRenderEngine* const pEngine,
             const auto currentRunColor = color;
 
             // Hold onto the current pattern id as well
-            const auto currentPatternId = patternIds;
+            const auto currentRunHasPattern = !patternIds->empty();
 
             // Update the drawing brushes with our color and font usage.
             THROW_IF_FAILED(_UpdateDrawingBrushes(pEngine, currentRunColor, usingSoftFont, false));
@@ -1583,10 +1846,10 @@ void Renderer::_PaintBufferOutputHelper(_In_ IRenderEngine* const pEngine,
             do
             {
                 til::point thisPoint{ screenPoint.x + cols, screenPoint.y };
-                const auto thisPointPatterns = _pData->GetPatternId(thisPoint);
+                const auto& thisPointPatterns = patternsAt(thisPoint.x);
                 const auto renderText = _GetForegroundRenderText(it);
                 const auto thisUsingSoftFont = s_IsSoftFontChar(renderText, _firstSoftFontChar, _lastSoftFontChar);
-                const auto changedPatternOrFont = patternIds != thisPointPatterns || usingSoftFont != thisUsingSoftFont;
+                const auto changedPatternOrFont = *patternIds != thisPointPatterns || usingSoftFont != thisUsingSoftFont;
                 if (color != it->TextAttr() || changedPatternOrFont)
                 {
                     auto newAttr{ it->TextAttr() };
@@ -1595,7 +1858,7 @@ void Renderer::_PaintBufferOutputHelper(_In_ IRenderEngine* const pEngine,
                     if (!_IsAllSpaces(renderText) || !newAttr.HasIdenticalVisualRepresentationForBlankSpace(color, globalInvert) || changedPatternOrFont)
                     {
                         color = newAttr;
-                        patternIds = thisPointPatterns;
+                        patternIds = &thisPointPatterns;
                         usingSoftFont = thisUsingSoftFont;
                         break; // vend this run
                     }
@@ -1656,13 +1919,13 @@ void Renderer::_PaintBufferOutputHelper(_In_ IRenderEngine* const pEngine,
                     for (til::CoordType colsPainted = 0; colsPainted < cols; ++colsPainted, ++lineIt, ++lineTarget.x)
                     {
                         auto lines = lineIt->TextAttr();
-                        _PaintBufferOutputGridLineHelper(pEngine, lines, 1, lineTarget);
+                        _PaintBufferOutputGridLineHelper(pEngine, lines, 1, lineTarget, !patternsAt(lineTarget.x).empty());
                     }
                 }
                 else
                 {
                     // If nothing exciting is going on, draw the lines in bulk.
-                    _PaintBufferOutputGridLineHelper(pEngine, currentRunColor, cols, screenPoint);
+                    _PaintBufferOutputGridLineHelper(pEngine, currentRunColor, cols, screenPoint, currentRunHasPattern);
                 }
             }
         }
@@ -1751,13 +2014,14 @@ GridLineSet Renderer::s_GetGridlines(const TextAttribute& textAttribute) noexcep
 void Renderer::_PaintBufferOutputGridLineHelper(_In_ IRenderEngine* const pEngine,
                                                 const TextAttribute textAttribute,
                                                 const size_t cchLine,
-                                                const til::point coordTarget)
+                                                const til::point coordTarget,
+                                                const bool hasPattern)
 {
     // Convert console grid line representations into rendering engine enum representations.
     auto lines = Renderer::s_GetGridlines(textAttribute);
 
     // For now, we dash underline patterns and switch to regular underline on hover
-    if (_isHoveredHyperlink(textAttribute) || _isInHoveredInterval(coordTarget))
+    if (_isHoveredHyperlink(textAttribute) || _isInHoveredInterval(coordTarget, hasPattern))
     {
         lines.reset(GridLines::HyperlinkUnderline);
         lines.set(GridLines::Underline);
@@ -1779,11 +2043,11 @@ bool Renderer::_isHoveredHyperlink(const TextAttribute& textAttribute) const noe
     return _hyperlinkHoveredId && _hyperlinkHoveredId == textAttribute.GetHyperlinkId();
 }
 
-bool Renderer::_isInHoveredInterval(const til::point coordTarget) const noexcept
+bool Renderer::_isInHoveredInterval(const til::point coordTarget, const bool hasPattern) const noexcept
 {
     return _hoveredInterval &&
            _hoveredInterval->start <= coordTarget && coordTarget <= _hoveredInterval->stop &&
-           _pData->GetPatternId(coordTarget).size() > 0;
+           hasPattern;
 }
 
 // Routine Description:
@@ -2149,17 +2413,21 @@ void Renderer::_ScrollPreviousSelection(const til::point delta)
 void Renderer::AddRenderEngine(_In_ IRenderEngine* const pEngine)
 {
     THROW_HR_IF_NULL(E_INVALIDARG, pEngine);
+    _flushBeforeEngineCall();
     _engines.push_back(pEngine);
     _forceUpdateViewport = true;
+    _deferEnginesOptIn.store(std::ranges::all_of(_engines, [](const auto e) { return e->SupportsDeferredInvalidate(); }), std::memory_order_relaxed);
 }
 
 void Renderer::RemoveRenderEngine(_In_ IRenderEngine* const pEngine)
 {
     THROW_HR_IF_NULL(E_INVALIDARG, pEngine);
+    _flushBeforeEngineCall();
 
     std::erase_if(_engines, [=](IRenderEngine* e) {
         return pEngine == e;
     });
+    _deferEnginesOptIn.store(!_engines.empty() && std::ranges::all_of(_engines, [](const auto e) { return e->SupportsDeferredInvalidate(); }), std::memory_order_relaxed);
 }
 
 // Method Description:
@@ -2198,6 +2466,7 @@ void Renderer::SetRendererEnteredErrorStateCallback(std::function<void()> pfn)
 
 void Renderer::UpdateHyperlinkHoveredId(uint16_t id) noexcept
 {
+    _flushBeforeEngineCall();
     _hyperlinkHoveredId = id;
     for (const auto pEngine : _engines)
     {

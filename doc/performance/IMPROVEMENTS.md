@@ -1,0 +1,142 @@
+# Performance improvement tally (WT3 / in-process ConPTY prototype)
+
+A running record of major product improvements, verified measurements and their caveats.
+The step-by-step admission and reconciliation journal is kept outside the repository.
+
+All numbers come from a single nested Hyper-V VM with WARP (no GPU). Throughput is measured
+from the start of a `vtwriter` write to a synchronised DA1 reply, not to the final pixel.
+CPU per MiB is `GetProcessTimes` with a fixed 5 s tail. Each figure is the median of six
+interleaved repetitions. Results are descriptive; none is a product qualification.
+
+## Standing caveats
+
+- **condrv is private.** In-process ConPTY (`WT_INPROC_CONPTY=1`) talks to the console
+  driver through an undocumented interface. This is a feasibility prototype for
+  [microsoft/terminal#14000](https://github.com/microsoft/terminal/issues/14000), not a
+  shippable design built on public APIs.
+- Direct write (`WT_INPROC_DIRECT_WRITE=1`) is opt-in per launched process.
+- Numbers from one package version do not transfer to another. Remeasure after any change.
+- Comparator CPU counts the terminal plus OpenConsole. In-process ON arms run without
+  OpenConsole, so they count the terminal only.
+- The stock comparator is the retained 1.18-based Windows Terminal cohort, not the latest
+  stock release.
+
+## Product improvements
+
+### 1. In-process ConPTY with direct write (0.0.4.92)
+
+- In-process ConPTY hosts the console server inside the Terminal process.
+- Direct write sends `WriteConsole` VT text straight to Terminal's parser, so conhost no
+  longer parses it a second time and no pipe is crossed.
+- `InprocOutputQueue` (commit `9323bccc`) delivers sink output off the console lock, and
+  only after ControlCore has subscribed. Without it, early output and DA1 replies were lost.
+
+**Measured (pkgperf5, OFF→ON on the same package):**
+
+| Mode | OFF MiB/s | ON MiB/s | Change |
+|---|---:|---:|---:|
+| ascii | 99.7 | 140.1 | +41% |
+| unicode | 57.4 | 90.9 | +59% |
+| sgr | 52.9 | 61.2 | +16% |
+| cursor | 29.4 | 33.3 | +13% |
+| scroll_region | 31.3 | 33.0 | +6% |
+| seq | 23.8 | 24.4 | +3% |
+
+- Total CPU per MiB (Terminal plus OpenConsole) fell 36–41% in every mode.
+- All 36 paired trials improved on both speed and CPU.
+- Terminal's own CPU per MiB did not change; the saving is essentially OpenConsole's
+  whole share.
+- Startup time did not change in any meaningful way.
+
+### 2. Hot-path fixes (0.0.4.93 bundle, then 0.0.4.94)
+
+The bundle is the five-fix portfolio (`a470bb86`). Four further CPU-profile hot-path fixes
+were added at `d247c136`..`f19602ea`:
+
+- Skip `ImageCollection::AdvanceRows` when the buffer has no images.
+- Clip `Renderer::TriggerRedraw` to the visible viewport.
+- Return early from `ParserTracing::TraceCharInput` when tracing is off.
+- Classify ASCII eight UTF-16 units at a time with SSE2 in `ROW::ReplaceText`.
+
+Commit `3c6dcc8d` added tier 0 cursor resynchronisation and a tier 1 input-mode scanner.
+
+**Measured on 0.0.4.93 against a pinned Ghostty port:**
+- Faster in 4 of 6 throughput modes: ascii +79%, sgr +40%, unicode +104% and
+  scroll_region +98%.
+- seq and cursor were within 1%.
+- CPU per MiB was 7.9% worse than Ghostty on seq.
+
+**0.0.4.94 against 0.0.4.93:**
+- ascii +6.6%.
+- unicode −3.8%, with CPU per MiB +6.0%.
+- The other modes were close.
+- .94 is not uniformly faster. The four patches were measured together with tier 0 and
+  tier 1, so their individual effects are not separated.
+
+### 3. Direct-write console readback coherence (product correctness fix, 0.0.4.95)
+
+**Problem:** with direct write ON, `ReadConsoleOutput` returned spaces for VT-written text,
+because conhost's buffer never saw that text.
+
+**Fix:** direct-write text is now replayed into the console buffer on demand.
+- The replay drains before each of 22 readback and state APIs.
+- It is bounded at 256K characters and fails closed on error.
+- Replies, bell, title, clipboard and MIDI side effects are suppressed, so none of them
+  happens twice.
+
+**Tests:** VtIo 23/23, including the four DirectWrite cases. Also ApiRoutines 40/40,
+ScreenBuffer 4771/4771, TextBuffer 71/71, Host 71/71, Parser 229/229 and TerminalCore 37/37.
+
+**Compatibility smoke on 0.0.4.95:**
+- cmd and pwsh, each with direct write OFF and ON: 14/14 cases, 0 functional failures.
+- `ReadConsoleOutput` returns `hello` with direct write ON.
+- This is a smoke test, not full compatibility qualification. Keys are injected with
+  `WriteConsoleInputW`, which bypasses Terminal's key encoding.
+
+**Not product changes:** the smoke-harness fixes for UTF-16LE `mode con` parsing and pager
+continuation corrected the test harness only. They add no product behaviour or speed.
+
+**The fix costs throughput: 0.0.4.95 regressed versus 0.0.4.93.** It is correct, but it no
+longer wins everywhere. The comparison used the same VM, the same harness, and 108 timed
+trials (h2h2).
+
+- Both control arms were stable or slightly faster than in the .93 run: stock +0.2% to +5.1%
+  MiB/s, Ghostty −0.4% to +2.6%.
+- With direct write ON, throughput fell in every mode:
+  - ascii 144.2 → 101.5 MiB/s (−29.6%)
+  - unicode 90.9 → 68.5 (−24.6%)
+  - sgr −15.3%
+  - cursor −15.4%
+  - scroll_region −10.1%
+  - seq −4.1%
+- Combined CPU per MiB rose 48–70% in every mode.
+
+**Likely cause** (inferred from the code, not profiled): the replay runs eagerly. conhost's
+state machine re-parses every direct-written byte in 256 KiB drains. It generates VT output
+and then throws it away. The .94-versus-.93 changes (ascii +6.6%, unicode −3.8%) are small
+by comparison.
+
+| Mode | .95 vs Ghostty, throughput | .95 vs Ghostty, CPU per MiB | .95 vs stock, throughput / CPU |
+|---|---|---|---|
+| ascii | +24.5% (ahead) | +19.3% (behind) | +19.4% / −13.8% |
+| unicode | +54.2% (ahead) | −33.6% (ahead) | +47.2% / −25.3% |
+| scroll_region | +73.7% (ahead) | +5.9% (behind) | +65.4% / −40.6% |
+| sgr | +15.8% (ahead) | −4.1% (close) | +4.3% / −3.9% |
+| seq | −7.1% (behind) | +86.2% (behind) | −9.1% / +10.5% |
+| cursor | −15.6% (behind) | +78.2% (behind) | −17.9% / +20.1% |
+
+For CPU per MiB, lower is better. Direct write engaged in all 37 ON rows (at least 0.495
+UTF-16 units per payload byte). Do not carry the .93 numbers forward.
+
+**Next:** make the readback coherence lazy, so that workloads which only write never pay for
+a conhost parse.
+
+## Known gaps before productization
+
+- Console APIs and behaviours are covered only as far as the smoke and unit tests reach.
+  Full compatibility qualification has not been done.
+- condrv remains a private interface. A shippable design needs the #13000 spec steps 2–3:
+  move the Console API code from Host to Server, then host Server as a library through
+  `IApiRoutines`.
+- There is only one measurement environment (VM with WARP). No physical-GPU or final-pixel
+  latency data exists.

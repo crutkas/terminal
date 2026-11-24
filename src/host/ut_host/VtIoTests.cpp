@@ -4,10 +4,15 @@
 #include "precomp.h"
 
 #include "CommonState.hpp"
+#include "../_stream.h"
 #include "../directio.h"
 #include "../misc.h"
 #include "../../terminal/adapter/InteractDispatch.hpp"
 #include "../../terminal/parser/InputStateMachineEngine.hpp"
+#include "../../terminal/parser/OutputStateMachineEngine.hpp"
+#include "../inproc/InprocSnapshot.h"
+
+#include <functional>
 
 using namespace WEX::Common;
 using namespace WEX::Logging;
@@ -1162,5 +1167,847 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
             "\x1b[?7h"; // DECAWM (Autowrap Mode)
         const auto actual = readOutput();
         VERIFY_ARE_EQUAL(expected, actual);
+    }
+
+    // In-process direct write: captures what the "terminal" got, and restores the globals afterwards.
+    static std::wstring& directSinkText() noexcept
+    {
+        static std::wstring text;
+        return text;
+    }
+
+    static void CALLBACK directSink(void*, const wchar_t* text, size_t length)
+    {
+        directSinkText().append(text, length);
+    }
+
+    auto enableDirectWrite()
+    {
+        auto& g = ServiceLocator::LocateGlobals();
+        const auto initialMode = screenInfo->OutputMode;
+        screenInfo->OutputMode = ENABLE_PROCESSED_OUTPUT | ENABLE_WRAP_AT_EOL_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING | DISABLE_NEWLINE_AUTO_RETURN;
+        resetContents();
+        readOutput();
+        directSinkText().clear();
+        InprocDirectWriteReset();
+        g.inprocSinkUtf16 = &directSink;
+        return wil::scope_exit([this, &g, initialMode] {
+            g.inprocSinkUtf16 = nullptr;
+            g.inprocCoherenceSync = nullptr;
+            g.inprocCoherenceCompact = nullptr;
+            g.inprocCoherenceInvalidate = nullptr;
+            g.inprocSnapshotProvider = nullptr;
+            g.inprocSnapshotContext = nullptr;
+            InprocDirectWriteReset();
+            screenInfo->OutputMode = initialMode;
+            resetContents();
+            readOutput();
+        });
+    }
+
+    TEST_METHOD(DirectWriteReadBack)
+    {
+        const auto cleanup = enableDirectWrite();
+        static constexpr std::wstring_view text{ L"\x1b[2;3H\x1b[31;42mhello\x1b[m" };
+
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, text));
+
+        // The terminal got the text exactly once, conhost forwarded nothing and hasn't parsed it yet.
+        VERIFY_ARE_EQUAL(text, std::wstring_view{ directSinkText() });
+        VERIFY_ARE_EQUAL("", readOutput());
+        VERIFY_ARE_EQUAL(text.size(), InprocDirectWritePendingSize());
+        VERIFY_ARE_EQUAL(til::point{}, screenInfo->GetTextBuffer().GetCursor().GetPosition());
+
+        // Reading the buffer applies the pending text first.
+        std::array<wchar_t, 5> chars{};
+        size_t written = 0;
+        THROW_IF_FAILED(routines.ReadConsoleOutputCharacterWImpl(*screenInfo, { 2, 1 }, chars, written));
+        VERIFY_ARE_EQUAL(size_t{ 5 }, written);
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"hello" }, std::wstring_view(chars.data(), written));
+        VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+
+        std::array<WORD, 5> attrs{};
+        THROW_IF_FAILED(routines.ReadConsoleOutputAttributeImpl(*screenInfo, { 2, 1 }, attrs, written));
+        VERIFY_ARE_EQUAL(size_t{ 5 }, written);
+        for (const auto attr : attrs)
+        {
+            VERIFY_ARE_EQUAL(red, attr);
+        }
+
+        VERIFY_ARE_EQUAL((til::point{ 7, 1 }), screenInfo->GetTextBuffer().GetCursor().GetPosition());
+
+        // The replay itself must not reach the terminal.
+        VERIFY_ARE_EQUAL(text, std::wstring_view{ directSinkText() });
+        VERIFY_ARE_EQUAL("", readOutput());
+    }
+
+    TEST_METHOD(DirectWriteReplayHasNoSideEffects)
+    {
+        const auto cleanup = enableDirectWrite();
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        const std::wstring initialTitle{ gci.GetTitle() };
+        const auto restoreTitle = wil::scope_exit([&] { gci.SetTitle(initialTitle); });
+        gci.SetTitle(L"before");
+        readOutput();
+        // The unit-test globals have no input event, but Flush() and queued replies signal it like the real server does.
+        auto& inputEvent = ServiceLocator::LocateGlobals().hInputEvent;
+        const auto ownsInputEvent = !inputEvent.is_valid();
+        if (ownsInputEvent)
+        {
+            THROW_IF_FAILED(inputEvent.create(wil::EventOptions::ManualReset));
+        }
+        const auto releaseInputEvent = wil::scope_exit([&] {
+            if (ownsInputEvent)
+            {
+                inputEvent.reset();
+            }
+        });
+        gci.pInputBuffer->Flush();
+
+        // DA1, DSR (CPR), BEL, OSC title.
+        static constexpr std::wstring_view text{ L"\x1b[c\x1b[6n\x07\x1b]0;t\x07ok" };
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, text));
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"before" }, gci.GetTitle());
+
+        InprocDirectWriteSync();
+
+        // No echo, no answers, nothing else sent to the terminal; only conhost's own state changed.
+        VERIFY_ARE_EQUAL(text, std::wstring_view{ directSinkText() });
+        VERIFY_ARE_EQUAL("", readOutput());
+        VERIFY_ARE_EQUAL(size_t{ 0 }, gci.pInputBuffer->GetNumberOfReadyEvents());
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"t" }, gci.GetTitle());
+        VERIFY_ARE_EQUAL((til::point{ 2, 0 }), screenInfo->GetTextBuffer().GetCursor().GetPosition());
+
+        // A second sync has nothing left to apply.
+        InprocDirectWriteSync();
+        VERIFY_ARE_EQUAL((til::point{ 2, 0 }), screenInfo->GetTextBuffer().GetCursor().GetPosition());
+        VERIFY_ARE_EQUAL("", readOutput());
+    }
+
+    TEST_METHOD(DirectWriteLogIsBoundedWithoutDroppingText)
+    {
+        const auto cleanup = enableDirectWrite();
+        const std::wstring chunk(64 * 1024, L'x');
+        auto& limits = InprocDirectWriteGetLimits();
+        limits.hardChars = 3 * chunk.size();
+
+        // A pure writer that never reaches an unlocked boundary: only the hard backstop parses, inside the write.
+        for (auto i = 0; i < 10; ++i)
+        {
+            THROW_IF_FAILED(DoWriteConsole(*screenInfo, chunk));
+            VERIFY_IS_LESS_THAN_OR_EQUAL(InprocDirectWritePendingSize(), limits.hardChars);
+        }
+        VERIFY_IS_GREATER_THAN(InprocDirectWriteGetStats().replays, uint64_t{ 0 });
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, L"\x1b[1;1Hend"));
+        VERIFY_ARE_EQUAL(10 * chunk.size() + 9, directSinkText().size());
+        VERIFY_ARE_EQUAL("", readOutput());
+
+        std::array<wchar_t, 8> chars{};
+        size_t written = 0;
+        THROW_IF_FAILED(routines.ReadConsoleOutputCharacterWImpl(*screenInfo, { 0, 0 }, chars, written));
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"endxxxxx" }, std::wstring_view(chars.data(), written));
+        THROW_IF_FAILED(routines.ReadConsoleOutputCharacterWImpl(*screenInfo, { 0, 3 }, chars, written));
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"xxxxxxxx" }, std::wstring_view(chars.data(), written));
+        VERIFY_ARE_EQUAL("", readOutput());
+    }
+
+    TEST_METHOD(DirectWriteIncoherentReadBackFailsClosed)
+    {
+        const auto cleanup = enableDirectWrite();
+        InprocDirectWriteReset(true);
+
+        std::array<wchar_t, 4> chars{};
+        size_t written = 0;
+        VERIFY_ARE_EQUAL(HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED), routines.ReadConsoleOutputCharacterWImpl(*screenInfo, { 0, 0 }, chars, written));
+        std::array<CHAR_INFO, 4> cells{};
+        Viewport read;
+        VERIFY_ARE_EQUAL(HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED), routines.ReadConsoleOutputWImpl(*screenInfo, cells, Viewport::FromDimensions({}, { 4, 1 }), read));
+    }
+
+    // Lazy coherence (v4). The "terminal" is simulated by snapshots of conhost itself after an exact replay of the
+    // same text in the same chunks, i.e. exactly what the v3 behavior (always replay) produces.
+    struct FakeTerminal
+    {
+        const InprocSnapshot::Data* snapshot = nullptr;
+        HRESULT hr = S_OK;
+        std::function<void()> during;
+        // Answers with conhost's own current screen: only meaningful right after a trust replay.
+        bool mirror = false;
+        int calls = 0;
+        int lockedCalls = 0;
+    };
+
+    static FakeTerminal& fakeTerminal() noexcept
+    {
+        static FakeTerminal fake;
+        return fake;
+    }
+
+    static HRESULT CALLBACK fakeProvider(void* context, UINT32, PFN_InprocConptySnapshotSink sink, void* sinkContext)
+    {
+        auto& fake = *static_cast<FakeTerminal*>(context);
+        fake.calls++;
+        if (ServiceLocator::LocateGlobals().getConsoleInformation().IsConsoleLocked())
+        {
+            fake.lockedCalls++;
+        }
+        if (fake.during)
+        {
+            fake.during();
+        }
+        if (FAILED(fake.hr))
+        {
+            return fake.hr;
+        }
+        if (fake.mirror)
+        {
+            auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+            InprocSnapshot::Data d;
+            gci.LockConsole();
+            const auto ok = captureConhostNow(d);
+            gci.UnlockConsole();
+            if (!ok)
+            {
+                return E_FAIL;
+            }
+            const auto view = d.View();
+            sink(sinkContext, &view);
+            return S_OK;
+        }
+        if (fake.snapshot)
+        {
+            const auto view = fake.snapshot->View();
+            sink(sinkContext, &view);
+        }
+        return S_OK;
+    }
+
+    // Same as _stream.cpp's captureConhost, plus the LNM flag.
+    static bool captureConhostNow(InprocSnapshot::Data& d)
+    {
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        auto& active = gci.GetActiveOutputBuffer().GetActiveBuffer();
+        d = {};
+        if (!InprocSnapshot::CaptureScreen(active.GetTextBuffer(), 0, active.GetBufferSize().Height(), d))
+        {
+            return false;
+        }
+        auto& stateMachine = gci.GetActiveOutputBuffer().GetStateMachine();
+        til::inclusive_rect margins;
+        auto lineFeed = false;
+        if (!static_cast<OutputStateMachineEngine&>(stateMachine.Engine()).Dispatch().GetCoherenceState(d.state, margins, lineFeed))
+        {
+            return false;
+        }
+        d.marginTop = margins.top;
+        d.marginBottom = margins.bottom;
+        WI_SetFlagIf(d.flags, InprocSnapshot::AltBuffer, &active != &active.GetMainBuffer());
+        WI_SetFlagIf(d.flags, InprocSnapshot::ParserGround, stateMachine.IsGround());
+        WI_SetFlagIf(d.flags, InprocSnapshot::LineFeedMode, lineFeed);
+        return true;
+    }
+
+    auto enableSnapshots()
+    {
+        auto& g = ServiceLocator::LocateGlobals();
+        g.inprocSnapshotProvider = &fakeProvider;
+        g.inprocSnapshotContext = &fakeTerminal();
+        return wil::scope_exit([&g] {
+            g.inprocSnapshotProvider = nullptr;
+            g.inprocSnapshotContext = nullptr;
+            fakeTerminal() = {};
+        });
+    }
+
+    // Fresh conhost screen, parser, log, stats and fake terminal. trustChars = 1 and replayChars = 0 make every
+    // eligible Compact() use the snapshot path.
+    void restartDirect()
+    {
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        gci.GetActiveOutputBuffer().GetStateMachine().ProcessString(L"\x18\x1b" L"c");
+        InprocDirectWriteReset();
+        readOutput();
+        directSinkText().clear();
+        fakeTerminal() = {};
+        auto& limits = InprocDirectWriteGetLimits();
+        limits.trustChars = 1;
+        limits.replayChars = 0;
+    }
+
+    void writeDirect(const std::wstring_view text)
+    {
+        if (!text.empty())
+        {
+            THROW_IF_FAILED(DoWriteConsole(*screenInfo, text));
+        }
+    }
+
+    InprocSnapshot::Data replayed(const std::wstring_view text)
+    {
+        restartDirect();
+        writeDirect(text);
+        InprocDirectWriteSync();
+        InprocSnapshot::Data d;
+        VERIFY_IS_TRUE(captureConhostNow(d));
+        return d;
+    }
+
+    // Prefix -> snapshot -> suffix, against the exact replay of the same chunks and against the uninterrupted text,
+    // for every split point of S: inside CSI/ESC sequences, inside a surrogate pair, and at safe boundaries.
+    TEST_METHOD(DirectWriteSnapshotMatchesReplayAtEverySplit)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        auto& fake = fakeTerminal();
+
+        // Saves a cursor with a curly, colored underline: ESC 8 in T must restore all of it, which only works if the
+        // full saved state agrees (it isn't transferred by a snapshot).
+        static constexpr std::wstring_view w0{ L"\x1b[2;2H\x1b[4:3;58:2::255:0:0m\x1b" L"7\x1b[m" };
+        // Classifier-eligible only: printables, a surrogate pair, SGR, CUP, DECSTBM and NEL. Ends with a printable.
+        static constexpr std::wstring_view s{ L"ab\x1b[2;3r\x1b[31mcd\x1b[2;3H\xD83D\xDE00\x1b" L"Ee" };
+        // Depends on what a snapshot must carry or keep: REP's character, the saved cursor, the alternate buffer
+        // switch and its saved cursor, and the scroll margins.
+        static constexpr std::wstring_view t{ L"\x1b[3b\x1b" L"8X\x1b[?1049hY\x1b[?1049lZ\x1b[3;1H\nW" };
+        std::wstring all{ w0 };
+        all.append(s).append(t);
+
+        const auto reference = [&](const size_t split, InprocSnapshot::Data* pre, InprocSnapshot::Data* mid, InprocSnapshot::Data& end) {
+            restartDirect();
+            writeDirect(w0);
+            InprocDirectWriteSync();
+            writeDirect(s.substr(0, split));
+            InprocDirectWriteSync();
+            if (pre)
+            {
+                VERIFY_IS_TRUE(captureConhostNow(*pre));
+            }
+            writeDirect(s.substr(split));
+            InprocDirectWriteSync();
+            if (mid)
+            {
+                VERIFY_IS_TRUE(captureConhostNow(*mid));
+            }
+            writeDirect(t);
+            InprocDirectWriteSync();
+            VERIFY_IS_TRUE(captureConhostNow(end));
+        };
+
+        InprocSnapshot::Data uninterrupted;
+        reference(0, nullptr, nullptr, uninterrupted);
+
+        for (size_t i = 0; i <= s.size(); i++)
+        {
+            Log::Comment(NoThrowString().Format(L"split at %zu", i));
+            InprocSnapshot::Data pre, mid, expected, actual;
+            reference(i, &pre, &mid, expected);
+            // A lone high surrogate at the end of a write is a separate (pre-existing) replay behavior.
+            const auto midSurrogate = i > 0 && IS_HIGH_SURROGATE(s[i - 1]);
+            if (!midSurrogate)
+            {
+                VERIFY_IS_TRUE(expected.SameScreen(uninterrupted));
+            }
+
+            restartDirect();
+            writeDirect(w0);
+            InprocDirectWriteSync();
+            writeDirect(s.substr(0, i));
+            fake.snapshot = &pre;
+            InprocDirectWriteCompact(true);
+            VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+            writeDirect(s.substr(i));
+            fake.snapshot = &mid;
+            InprocDirectWriteCompact(true);
+            VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+            writeDirect(t);
+            InprocDirectWriteSync();
+
+            VERIFY_IS_TRUE(captureConhostNow(actual));
+            VERIFY_IS_TRUE(actual.SameScreen(expected));
+            VERIFY_ARE_EQUAL(0, fake.lockedCalls);
+            // The terminal got every byte exactly once, and nothing conhost did reached it.
+            VERIFY_ARE_EQUAL(std::wstring_view{ all }, std::wstring_view{ directSinkText() });
+            VERIFY_ARE_EQUAL("", readOutput());
+
+            // The suffix is applied as a snapshot only when the prefix ended at a safe boundary.
+            const auto boundary = i > 0 && i < s.size() && !midSurrogate && WI_IsFlagSet(pre.flags, InprocSnapshot::ParserGround);
+            VERIFY_ARE_EQUAL(boundary ? uint64_t{ 1 } : uint64_t{ 0 }, InprocDirectWriteGetStats().snapshots);
+        }
+    }
+
+
+    TEST_METHOD(DirectWriteSnapshotRacesFallBackToReplay)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        auto& g = ServiceLocator::LocateGlobals();
+        auto& gci = g.getConsoleInformation();
+        auto& fake = fakeTerminal();
+
+        const auto pre = replayed(L"ab");
+        const auto mid = replayed(L"abcd");
+        const auto end = replayed(L"abcdef");
+
+        // Establishes trust with "ab" (one replay plus comparison).
+        const auto trustAb = [&] {
+            restartDirect();
+            writeDirect(L"ab");
+            fake.snapshot = &pre;
+            InprocDirectWriteCompact(true);
+            VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+        };
+
+        // Unlocked mutations while the terminal is being asked: conhost state changed (cooked echo, PTY signal,
+        // output), or another path replayed the log. A stale snapshot is never applied; trust is kept.
+        const std::function<void()> races[]{
+            [&] {
+                gci.LockConsole();
+                g.inprocGeneration++;
+                gci.UnlockConsole();
+            },
+            [&] { InprocDirectWriteSync(); },
+        };
+        for (const auto& race : races)
+        {
+            trustAb();
+            writeDirect(L"cd");
+            fake.snapshot = &mid;
+            fake.during = race;
+            InprocDirectWriteCompact(true);
+            fake.during = nullptr;
+
+            const auto stats = InprocDirectWriteGetStats();
+            VERIFY_ARE_EQUAL(uint64_t{ 0 }, stats.snapshots);
+            VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.fallbacks);
+            VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+            VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+            InprocSnapshot::Data actual;
+            VERIFY_IS_TRUE(captureConhostNow(actual));
+            VERIFY_IS_TRUE(actual.SameScreen(mid));
+        }
+
+        // A failing terminal (timeout, closed, busy) is only a missed shortcut.
+        trustAb();
+        writeDirect(L"cd");
+        fake.snapshot = &mid;
+        InprocDirectWriteCompact(true);
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, InprocDirectWriteGetStats().snapshots);
+        writeDirect(L"ef");
+        fake.hr = HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+        InprocDirectWriteCompact(true);
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, InprocDirectWriteGetStats().snapshots);
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, InprocDirectWriteGetStats().fallbacks);
+        VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+        VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+        InprocSnapshot::Data actual;
+        VERIFY_IS_TRUE(captureConhostNow(actual));
+        VERIFY_IS_TRUE(actual.SameScreen(end));
+    }
+
+    TEST_METHOD(DirectWriteSnapshotDivergenceUntrusts)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        auto& fake = fakeTerminal();
+
+        const auto pre = replayed(L"ab");
+        const auto mid = replayed(L"abcd");
+
+        // The terminal saw output conhost didn't log, was resized, is mid-sequence, is on another buffer, is in LNM,
+        // or has other adapter state: the screens may differ, so replay and require a fresh comparison.
+        const std::function<void(InprocSnapshot::Data&)> divergences[]{
+            [](auto& d) { d.externalWrites++; },
+            [](auto& d) { d.resizes++; },
+            [](auto& d) { WI_ClearFlag(d.flags, InprocSnapshot::ParserGround); },
+            [](auto& d) { WI_SetFlag(d.flags, InprocSnapshot::AltBuffer); },
+            [](auto& d) { WI_SetFlag(d.flags, InprocSnapshot::LineFeedMode); },
+            [](auto& d) { d.state.push_back(L'!'); },
+        };
+        for (const auto& diverge : divergences)
+        {
+            restartDirect();
+            writeDirect(L"ab");
+            fake.snapshot = &pre;
+            InprocDirectWriteCompact(true);
+            VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+
+            auto bad = mid;
+            diverge(bad);
+            writeDirect(L"cd");
+            fake.snapshot = &bad;
+            InprocDirectWriteCompact(true);
+
+            const auto stats = InprocDirectWriteGetStats();
+            VERIFY_ARE_EQUAL(uint64_t{ 0 }, stats.snapshots);
+            VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.fallbacks);
+            VERIFY_IS_FALSE(InprocDirectWriteIsTrusted());
+            VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+            InprocSnapshot::Data actual;
+            VERIFY_IS_TRUE(captureConhostNow(actual));
+            VERIFY_IS_TRUE(actual.SameScreen(mid));
+        }
+
+        // A trust attempt against a terminal that doesn't match is refused too.
+        restartDirect();
+        auto bad = pre;
+        bad.state.push_back(L'!');
+        writeDirect(L"ab");
+        fake.snapshot = &bad;
+        InprocDirectWriteCompact(true);
+        VERIFY_IS_FALSE(InprocDirectWriteIsTrusted());
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, InprocDirectWriteGetStats().trustAttempts);
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, InprocDirectWriteGetStats().trustEstablished);
+    }
+
+    TEST_METHOD(DirectWriteIneligibleTextIsReplayed)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        auto& fake = fakeTerminal();
+
+        const auto pre = replayed(L"ab");
+        // Mode changes, OSC and private CSI, also when split across writes (and across a replay of the first half).
+        const std::wstring_view cases[][2]{
+            { L"\x1b[?25lcd", L"" },
+            { L"\x1b]0;t\x07" L"cd", L"" },
+            { L"\x1b[", L"?25lcd" },
+            { L"\x1b]0;", L"t\x07" L"cd" },
+            { L"\x1b[4", L"hcd" },
+            { L"\xD83D", L"\xDE00" L"cd" },
+        };
+        for (const auto& c : cases)
+        {
+            std::wstring all{ L"ab" };
+            all.append(c[0]).append(c[1]);
+            const auto expected = replayed(all);
+            const auto chunked = [&] {
+                restartDirect();
+                writeDirect(L"ab");
+                InprocDirectWriteSync();
+                writeDirect(c[0]);
+                InprocDirectWriteSync();
+                writeDirect(c[1]);
+                InprocDirectWriteSync();
+                InprocSnapshot::Data d;
+                VERIFY_IS_TRUE(captureConhostNow(d));
+                return d;
+            }();
+
+            restartDirect();
+            writeDirect(L"ab");
+            fake.snapshot = &pre;
+            InprocDirectWriteCompact(true);
+            VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+            VERIFY_ARE_EQUAL(1, fake.calls);
+
+            // The terminal would happily provide a snapshot; it must not be asked.
+            fake.snapshot = &expected;
+            writeDirect(c[0]);
+            InprocDirectWriteCompact(true);
+            writeDirect(c[1]);
+            InprocDirectWriteCompact(true);
+            VERIFY_ARE_EQUAL(1, fake.calls);
+            VERIFY_ARE_EQUAL(uint64_t{ 0 }, InprocDirectWriteGetStats().snapshots);
+            VERIFY_IS_FALSE(InprocDirectWriteIsTrusted());
+            VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+
+            InprocSnapshot::Data actual;
+            VERIFY_IS_TRUE(captureConhostNow(actual));
+            VERIFY_IS_TRUE(actual.SameScreen(chunked));
+        }
+    }
+
+    TEST_METHOD(DirectWriteCompactIsNoOpUnderLock)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        auto& fake = fakeTerminal();
+
+        const auto pre = replayed(L"ab");
+        const auto mid = replayed(L"abcd");
+        restartDirect();
+        writeDirect(L"ab");
+        fake.snapshot = &pre;
+        InprocDirectWriteCompact(true);
+        VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+
+        // Callers that already hold the lock (PTY signals, nested API paths) can't be given an unlocked window.
+        writeDirect(L"cd");
+        fake.snapshot = &mid;
+        gci.LockConsole();
+        InprocDirectWriteCompact(true);
+        gci.UnlockConsole();
+        VERIFY_ARE_EQUAL(size_t{ 2 }, InprocDirectWritePendingSize());
+        VERIFY_ARE_EQUAL(1, fake.calls);
+
+        InprocDirectWriteCompact(true);
+        VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, InprocDirectWriteGetStats().snapshots);
+        VERIFY_ARE_EQUAL(0, fake.lockedCalls);
+    }
+
+    TEST_METHOD(DirectWriteOnlyOutputIsNotParsed)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        auto& fake = fakeTerminal();
+
+        // Below the thresholds, boundaries without a reader leave the log alone.
+        restartDirect();
+        InprocDirectWriteGetLimits() = {};
+        for (auto i = 0; i < 100; i++)
+        {
+            writeDirect(L"line\r\n");
+            InprocDirectWriteCompact(false);
+        }
+        VERIFY_ARE_EQUAL(size_t{ 600 }, InprocDirectWritePendingSize());
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, InprocDirectWriteGetStats().replays);
+        VERIFY_ARE_EQUAL(0, fake.calls);
+
+        // Above them, memory is bounded by one trust replay and then only snapshots: O(screen), not O(bytes).
+        static constexpr auto chunks = 12;
+        const auto chunk = [](int i) { return std::wstring{ L"\r\nline" } + static_cast<wchar_t>(L'0' + i % 10); };
+        std::vector<InprocSnapshot::Data> terminal;
+        std::wstring text;
+        for (auto i = 0; i < chunks; i++)
+        {
+            text += chunk(i);
+            terminal.emplace_back(replayed(text));
+        }
+
+        restartDirect();
+        auto& limits = InprocDirectWriteGetLimits();
+        limits.trustChars = 7;
+        limits.compactChars = 7;
+        limits.replayChars = 64 * 1024;
+        for (auto i = 0; i < chunks; i++)
+        {
+            writeDirect(chunk(i));
+            fake.snapshot = &terminal[i];
+            InprocDirectWriteCompact(false);
+            VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+        }
+        const auto stats = InprocDirectWriteGetStats();
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.replays);
+        VERIFY_ARE_EQUAL(uint64_t{ 7 }, stats.replayedChars);
+        VERIFY_ARE_EQUAL(uint64_t{ chunks - 1 }, stats.snapshots);
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, stats.fallbacks);
+        InprocSnapshot::Data actual;
+        VERIFY_IS_TRUE(captureConhostNow(actual));
+        VERIFY_IS_TRUE(actual.SameScreen(terminal.back()));
+        VERIFY_ARE_EQUAL("", readOutput());
+    }
+
+    // sgr/cursor-style output ends a write inside a CSI most of the time. Housekeeping boundaries (trust point, cap)
+    // must defer such a log rather than replay it, and a replay that does end mid-sequence (a reader needed
+    // coherence, or the hardChars backstop) must not make the following text ineligible.
+    TEST_METHOD(DirectWriteSequenceSplitsDeferOrContinue)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        auto& fake = fakeTerminal();
+
+        static constexpr std::wstring_view writes[]{
+            L"ab\x1b[3", L"1mcd", // across the trust point
+            L"ef\x1b[", L"7mgh", // across the cap
+            L"\x1b[4", L"mij", // a reader needs coherence mid-sequence
+            L"\x1b[3", L"2mlm", // the hardChars backstop mid-sequence
+            L"\x1b[mk", // the parser state after a continued snapshot
+        };
+        std::vector<InprocSnapshot::Data> terminal;
+        std::wstring text;
+        for (const auto w : writes)
+        {
+            text.append(w);
+            terminal.emplace_back(replayed(text));
+        }
+        restartDirect();
+        auto& limits = InprocDirectWriteGetLimits();
+        const auto verifyScreen = [&](const InprocSnapshot::Data& expected) {
+            InprocSnapshot::Data actual;
+            VERIFY_IS_TRUE(captureConhostNow(actual));
+            VERIFY_IS_TRUE(actual.SameScreen(expected));
+        };
+
+        // Trust point mid-CSI: deferred, not replayed; trust is established at the next boundary instead.
+        limits.trustChars = 4;
+        writeDirect(writes[0]);
+        InprocDirectWriteCompact(false);
+        auto stats = InprocDirectWriteGetStats();
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.deferrals);
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, stats.replays);
+        VERIFY_ARE_EQUAL(size_t{ 5 }, InprocDirectWritePendingSize());
+        VERIFY_ARE_EQUAL(0, fake.calls);
+        writeDirect(writes[1]);
+        fake.snapshot = &terminal[1];
+        InprocDirectWriteCompact(false);
+        stats = InprocDirectWriteGetStats();
+        VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.replays);
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.replaysTrust);
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.trustEstablished);
+
+        // Cap mid-CSI: deferred with trust kept; the next boundary applies a snapshot.
+        limits.compactChars = 4;
+        writeDirect(writes[2]);
+        InprocDirectWriteCompact(false);
+        stats = InprocDirectWriteGetStats();
+        VERIFY_ARE_EQUAL(uint64_t{ 2 }, stats.deferrals);
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.replays);
+        VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+        VERIFY_ARE_EQUAL(1, fake.calls);
+        writeDirect(writes[3]);
+        fake.snapshot = &terminal[3];
+        InprocDirectWriteCompact(false);
+        stats = InprocDirectWriteGetStats();
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.snapshots);
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.replays);
+        VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+        verifyScreen(terminal[3]);
+
+        // needsCoherence mid-CSI still replays exactly (and keeps trust); the rest of the sequence continues the
+        // classification, so the following log is snapshotted although conhost's parser isn't in ground.
+        writeDirect(writes[4]);
+        InprocDirectWriteCompact(true);
+        stats = InprocDirectWriteGetStats();
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.replaysBoundary);
+        VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+        VERIFY_IS_FALSE(gci.GetActiveOutputBuffer().GetStateMachine().IsGround());
+        writeDirect(writes[5]);
+        fake.snapshot = &terminal[5];
+        InprocDirectWriteCompact(true);
+        stats = InprocDirectWriteGetStats();
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.continuations);
+        VERIFY_ARE_EQUAL(uint64_t{ 2 }, stats.snapshots);
+        VERIFY_ARE_EQUAL(uint64_t{ 2 }, stats.replays);
+        VERIFY_IS_TRUE(gci.GetActiveOutputBuffer().GetStateMachine().IsGround());
+        verifyScreen(terminal[5]);
+
+        // The memory backstop inside a write, mid-CSI: same (below the cap, the boundary leaves the log alone).
+        writeDirect(writes[6]);
+        InprocDirectWriteCompact(false);
+        limits.hardChars = 5;
+        writeDirect(writes[7]);
+        stats = InprocDirectWriteGetStats();
+        VERIFY_ARE_EQUAL(uint64_t{ 2 }, stats.deferrals);
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.replaysHard);
+        VERIFY_ARE_EQUAL(uint64_t{ 2 }, stats.continuations);
+        fake.snapshot = &terminal[7];
+        InprocDirectWriteCompact(false);
+        VERIFY_ARE_EQUAL(uint64_t{ 3 }, InprocDirectWriteGetStats().snapshots);
+        VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+        verifyScreen(terminal[7]);
+
+        // Conhost continues exactly like an uninterrupted parse (REP character, rendition, parser state).
+        limits = {};
+        writeDirect(writes[8]);
+        InprocDirectWriteSync();
+        verifyScreen(terminal[8]);
+        VERIFY_ARE_EQUAL(0, fake.lockedCalls);
+        VERIFY_ARE_EQUAL(std::wstring_view{ text }, std::wstring_view{ directSinkText() });
+        VERIFY_ARE_EQUAL("", readOutput());
+    }
+
+    // A fresh session running the benchmark's sgr and cursor payloads (after its ESC[0m ESC[2J ESC[H prelude) in
+    // 4 KiB writes, with the default limits: the prelude is replayed once (ED 2 isn't eligible), the payload stays
+    // eligible, and trust is established with exactly one 64K replay; mid-sequence trust points are deferred.
+    // The fake terminal mirrors conhost, so this proves the classifier and policy side only; terminal-vs-conhost
+    // equality on the real Terminal is what the packaged run's counters show.
+    TEST_METHOD(DirectWriteBenchPayloadsEstablishTrust)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        auto& fake = fakeTerminal();
+
+        uint64_t seed = 0x9E3779B97F4A7C15;
+        const auto rnd = [&] {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            return static_cast<uint32_t>(seed >> 32);
+        };
+        const auto printable = [&](std::wstring& b) { b.push_back(static_cast<wchar_t>(0x21 + rnd() % 94)); };
+        const auto sgr = [&](std::wstring& b) {
+            static constexpr std::wstring_view attrs[]{ L"1", L"3", L"4", L"4:3", L"7", L"9", L"2", L"22;23;24;27;29" };
+            for (auto i = 0; i < 7; i++)
+            {
+                const auto r = rnd() % 8;
+                if (r < 4)
+                {
+                    b += fmt::format(L"\x1b[38;2;{};{};{};48;2;{};{};{}m", rnd() & 255, rnd() & 255, rnd() & 255, rnd() & 255, rnd() & 255, rnd() & 255);
+                }
+                else if (r < 6)
+                {
+                    b += fmt::format(L"\x1b[38;5;{};48;5;{}m", rnd() & 255, rnd() & 255);
+                }
+                else if (r == 6)
+                {
+                    b += fmt::format(L"\x1b[{}m", attrs[rnd() % 8]);
+                }
+                else
+                {
+                    b += fmt::format(L"\x1b[{};{}m", (rnd() % 2 ? 30 : 90) + rnd() % 8, 40 + rnd() % 8);
+                }
+                printable(b);
+            }
+            b += L"\x1b[0m\r\n";
+        };
+        const auto cursor = [&](std::wstring& b) {
+            const auto r = rnd() % 16;
+            if (r == 0)
+            {
+                b += fmt::format(L"\x1b[{};{}H\x1b[K", 1 + rnd() % 4, 1 + rnd() % 3);
+            }
+            else if (r < 3)
+            {
+                b += fmt::format(L"\x1b[{}{}", 1 + rnd() % 4, L"ABCD"[rnd() % 4]);
+            }
+            else
+            {
+                b += fmt::format(L"\x1b[{};{}H", 1 + rnd() % 4, 1 + rnd() % 3);
+            }
+            for (auto n = 1 + rnd() % 4; n; n--)
+            {
+                printable(b);
+            }
+        };
+        static constexpr std::wstring_view prelude{ L"\x1b[0m\x1b[2J\x1b[H" };
+        static constexpr size_t chunk = 4096;
+
+        for (const auto& mode : { std::function<void(std::wstring&)>{ sgr }, std::function<void(std::wstring&)>{ cursor } })
+        {
+            restartDirect();
+            InprocDirectWriteGetLimits() = {};
+            fake.mirror = true;
+            writeDirect(prelude);
+            InprocDirectWriteCompact(false);
+
+            std::wstring payload;
+            size_t written = 0;
+            while (InprocDirectWriteGetStats().trustEstablished == 0 && written < 256 * 1024)
+            {
+                while (payload.size() < chunk)
+                {
+                    mode(payload);
+                }
+                writeDirect(std::wstring_view{ payload }.substr(0, chunk));
+                payload.erase(0, chunk);
+                written += chunk;
+                InprocDirectWriteCompact(false);
+            }
+
+            const auto stats = InprocDirectWriteGetStats();
+            Log::Comment(NoThrowString().Format(L"written %zu, deferrals %llu", written, stats.deferrals));
+            VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.trustEstablished);
+            VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.trustAttempts);
+            VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.replaysBoundary);
+            VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.replaysTrust);
+            VERIFY_ARE_EQUAL(uint64_t{ 2 }, stats.replays);
+            VERIFY_ARE_EQUAL(uint64_t{ prelude.size() + written }, stats.replayedChars);
+            VERIFY_IS_LESS_THAN(written, size_t{ 64 * 1024 + 16 * chunk });
+            VERIFY_ARE_EQUAL(uint64_t{ 0 }, stats.fallbacks);
+            VERIFY_ARE_EQUAL(0, fake.lockedCalls);
+        }
     }
 };

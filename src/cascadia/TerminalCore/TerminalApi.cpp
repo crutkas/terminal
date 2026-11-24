@@ -540,6 +540,40 @@ Microsoft::Console::Utils::ReadSharedMemoryResult Terminal::ReadSharedMemory(con
 
 void Terminal::NotifyBufferRotation(const int delta)
 {
+    // Inside Write(), while nothing consumes per-line rotations, a rotation only clears the
+    // pattern tree (no selection to shift, _scrollOffset == 0 so no scroll event). Sum them and
+    // apply once at the end of the write; otherwise apply pending ones first, then per-line.
+    if (_batchingRotations && !_rotationNeedsPerLine())
+    {
+        _pendingRotation += delta;
+        return;
+    }
+    _FlushPendingRotation();
+    _ApplyBufferRotation(delta);
+}
+
+bool Terminal::_rotationNeedsPerLine() const noexcept
+{
+    return _selection->active ||
+           _scrollOffset != 0 ||
+           !_searchHighlights.empty() ||
+           _marksSeen ||
+           _autoMarkPrompts ||
+           AlwaysNotifyOnBufferRotation();
+}
+
+void Terminal::_FlushPendingRotation() noexcept
+try
+{
+    if (const auto pending = std::exchange(_pendingRotation, 0))
+    {
+        _ApplyBufferRotation(pending);
+    }
+}
+CATCH_LOG()
+
+void Terminal::_ApplyBufferRotation(const int delta)
+{
     // Update our selection, so it doesn't move as the buffer is cycled
     if (_selection->active)
     {
@@ -579,6 +613,7 @@ void Terminal::NotifyBufferRotation(const int delta)
 
 void Terminal::NotifyShellIntegrationMark()
 {
+    _marksSeen = true;
     // Notify the scrollbar that marks have been added so it can refresh the mark indicators
     _NotifyScrollEvent();
 }

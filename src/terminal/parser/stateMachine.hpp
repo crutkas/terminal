@@ -61,6 +61,7 @@ namespace Microsoft::Console::VirtualTerminal
 #ifdef UNIT_TESTING
         friend class OutputEngineTest;
         friend class InputEngineTest;
+        friend class StateMachineTest;
 #endif
 
     public:
@@ -83,6 +84,8 @@ namespace Microsoft::Console::VirtualTerminal
         void ProcessCharacter(const wchar_t wch);
         void ProcessString(const std::wstring_view string);
         bool IsProcessingLastCharacter() const noexcept;
+        // True between sequences (no partial ESC/CSI/OSC/DCS/... is pending).
+        bool IsGround() const noexcept { return _state == VTStates::Ground; }
 
         void InjectSequence(InjectionType type);
         const til::small_vector<Injection, 8>& GetInjections() const noexcept;
@@ -96,6 +99,7 @@ namespace Microsoft::Console::VirtualTerminal
 
     private:
         void _ActionExecute(const wchar_t wch);
+        bool _ActionExecuteCrLf();
         void _ActionExecuteFromEscape(const wchar_t wch);
         void _ActionPrint(const wchar_t wch);
         void _ActionPrintString(const std::wstring_view string);

@@ -37,6 +37,7 @@ class TextBufferTests
     {
         m_state = new CommonState();
 
+        m_state->PrepareGlobalInputBuffer();
         m_state->PrepareGlobalScreenBuffer();
 
         return true;
@@ -45,6 +46,7 @@ class TextBufferTests
     TEST_CLASS_CLEANUP(ClassCleanup)
     {
         m_state->CleanupGlobalScreenBuffer();
+        m_state->CleanupGlobalInputBuffer();
 
         delete m_state;
 
@@ -154,6 +156,8 @@ class TextBufferTests
     TEST_METHOD(NoHyperlinkTrim);
 
     TEST_METHOD(ReflowPromptRegions);
+
+    TEST_METHOD(TestCrLfAndCsiFastPathsMatchSplitProcessing);
 };
 
 void TextBufferTests::TestBufferCreate()
@@ -2942,4 +2946,169 @@ void TextBufferTests::ReflowPromptRegions()
 
     Log::Comment(L"========== Checking the host buffer state (after) ==========");
     verifyBuffer(*newBuffer, si.GetViewport().ToExclusive(), false, true);
+}
+
+void TextBufferTests::TestCrLfAndCsiFastPathsMatchSplitProcessing()
+{
+    // The parser executes a ground-state CR LF pair and a CSI final byte through fast
+    // paths. Feeding one character per write bypasses the CR LF fusion (the pair is split
+    // across writes), though not necessarily the CSI final-byte dispatch, which
+    // StateMachineTest checks against ProcessCharacter. The same output is run twice on
+    // fresh buffers, once whole and once character by character, and every row,
+    // attribute, cursor and viewport state must match.
+    auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+
+    static constexpr std::wstring_view reset = L"\x1b<\x1b[?69h\x1b[s\x1b[?69l\x1b[r\x1b[?6l\x1b[20l\x1b[m\x1b[?7h\x1b[?25h\r\x1b[H";
+
+    {
+        Log::Comment(L"REP after a CR LF has nothing to repeat");
+        auto& si = gci.GetActiveOutputBuffer().GetActiveBuffer();
+        auto& stateMachine = si.GetStateMachine();
+        stateMachine.ProcessString(reset);
+        // Erase the target row first so that REP immediately follows the CR LF pair.
+        stateMachine.ProcessString(L"\x1b[2;1H\x1b[2K\x1b[H\x1b[2Kabc\r\n\x1b[3b");
+        const auto& tbi = si.GetTextBuffer();
+        const auto position = tbi.GetCursor().GetPosition();
+        VERIFY_ARE_EQUAL(0, position.x);
+        VERIFY_ARE_EQUAL(L"abc", tbi.GetRowByOffset(position.y - 1).GetText().substr(0, 3));
+        VERIFY_ARE_EQUAL(L"   ", tbi.GetRowByOffset(position.y).GetText().substr(0, 3));
+    }
+
+    static constexpr std::wstring_view scenarios[] = {
+        L"one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\nseven\r\neight\r\nnine\r\nten\r\n",
+        L"\x1b[Habc\r\n\x1b[3b",
+        L"\x1b[H01234567890123456789012345678901234567890123456789012345678901234567890123456789\r\nX\x1b[79;1H01234567890123456789012345678901234567890123456789012345678901234567890123456789\r\nY",
+        L"\x1b[2;4r\x1b[4;1Ha\r\nb\r\nc\r\n\x1b[r",
+        L"\x1b[2;3r\x1b[5;1Hz\r\nw\r\nv\r\n\x1b[r",
+        L"\x1b[2;4r\x1b[?6h\x1b[Hp\r\nq\r\nr\r\ns\r\n\x1b[?6l\x1b[r",
+        L"\x1b[?69h\x1b[3;10s\x1b[3;3Hx\r\ny\r\nz\x1b[?69l",
+        L"\x1b[20hab\r\ncd\nef\r\n\x1b[20l",
+        L"\x1b[44mbg\r\nbg\r\nbg\r\nbg\r\nbg\r\nbg\r\nbg\r\n\x1b[m",
+        L"\x1b[?2lab\r\ncd\x1bY\"#ef\r\n\x1b<",
+        L"\x1b[5H\x1b[5;10H\x1b[?25l\x1b[?25h\x1b[1:2m\x1b[5 q\x1b[12\x18\x1b[1\r;2H\x1b[m",
+    };
+    static constexpr std::wstring_view tokens[] = {
+        L"a", L"Zq", L"0123456789", L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", L" ", L"\u304b",
+        L"\r", L"\n", L"\r\n", L"\r\n", L"\r\n", L"\r\n", L"\r\r\n", L"\n\r", L"\t", L"\b",
+        L"\x1b[2;4r", L"\x1b[r", L"\x1b[?6h", L"\x1b[?6l", L"\x1b[20h", L"\x1b[20l",
+        L"\x1b[H", L"\x1b[3;7H", L"\x1b[99;1H", L"\x1b[A", L"\x1b[2B", L"\x1b[K", L"\x1b[3b",
+        L"\x1b[31m", L"\x1b[44m", L"\x1b[m", L"\x1b[?69h\x1b[2;8s", L"\x1b[?69l",
+        L"\x1b[?7l", L"\x1b[?7h", L"\x1b" L"D", L"\x1bM", L"\x1b[S", L"\x1b[L",
+    };
+
+    uint32_t seed = 0x2545F491;
+    const auto next = [&](const uint32_t bound) {
+        seed = seed * 1664525u + 1013904223u;
+        return (seed >> 8) % bound;
+    };
+    std::vector<std::wstring> inputs{ std::begin(scenarios), std::end(scenarios) };
+    for (auto n = 0; n < 20; ++n)
+    {
+        auto& input = inputs.emplace_back();
+        for (auto k = 0; k < 120; ++k)
+        {
+            input.append(tokens[next(static_cast<uint32_t>(std::size(tokens)))]);
+        }
+    }
+
+    const auto dump = [&](std::vector<TextAttribute>& attrs) {
+        const auto& si = gci.GetActiveOutputBuffer().GetActiveBuffer();
+        const auto& buffer = si.GetTextBuffer();
+        std::wstring text;
+        const auto height = buffer.GetSize().Height();
+        for (til::CoordType y = 0; y < height; ++y)
+        {
+            const auto& row = buffer.GetRowByOffset(y);
+            text.append(row.GetText());
+            text.append(row.WasWrapForced() ? L"|w" : L"|-");
+            text.append(std::to_wstring(static_cast<int>(row.GetLineRendition())));
+            text.push_back(L'\n');
+            attrs.insert(attrs.end(), row.AttrBegin(), row.AttrEnd());
+        }
+        const auto& cursor = buffer.GetCursor();
+        const auto position = cursor.GetPosition();
+        text.append(L"cursor " + std::to_wstring(position.x) + L',' + std::to_wstring(position.y));
+        if (const auto& delayed = cursor.GetDelayEOLWrap())
+        {
+            text.append(L" delayed " + std::to_wstring(delayed->x) + L',' + std::to_wstring(delayed->y));
+        }
+        text.append(cursor.IsVisible() ? L" visible\n" : L" hidden\n");
+        attrs.push_back(buffer.GetCurrentAttributes());
+        attrs.push_back(si.GetAttributes());
+        const auto viewport = si.GetViewport();
+        const auto virtualViewport = si.GetVirtualViewport();
+        text.append(L"viewport " + std::to_wstring(viewport.Left()) + L',' + std::to_wstring(viewport.Top()) + L' ' +
+                    std::to_wstring(viewport.Width()) + L'x' + std::to_wstring(viewport.Height()));
+        text.append(L" virtual " + std::to_wstring(virtualViewport.Top()) + L'-' + std::to_wstring(virtualViewport.BottomInclusive()));
+        return text;
+    };
+
+    std::vector<std::wstring> expectedText;
+    std::vector<std::vector<TextAttribute>> expectedAttrs;
+    for (const auto charwise : { true, false })
+    {
+        Log::Comment(charwise ? L"One character per write" : L"Whole writes");
+        m_state->CleanupNewTextBufferInfo();
+        m_state->PrepareNewTextBufferInfo();
+        auto& si = gci.GetActiveOutputBuffer().GetActiveBuffer();
+        auto& stateMachine = si.GetStateMachine();
+        const auto viewportHeight = si.GetViewport().Height();
+        const auto bufferHeight = si.GetTextBuffer().GetSize().Height();
+        // Start near the end of the buffer so that scrolling rotates the circular buffer.
+        // The screen buffer (and its virtual bottom, which only moves down) outlives the
+        // text buffer swap, so pin the virtual bottom for each pass to start identically.
+        VERIFY_SUCCEEDED(si.SetViewportOrigin(true, { 0, bufferHeight - viewportHeight - 2 }, true));
+        si.UpdateBottom();
+        stateMachine.ProcessString(reset);
+
+        for (size_t index = 0; index < inputs.size(); ++index)
+        {
+            const std::wstring_view input{ inputs[index] };
+            if (charwise)
+            {
+                for (const auto& ch : input)
+                {
+                    stateMachine.ProcessString({ &ch, 1 });
+                }
+            }
+            else
+            {
+                stateMachine.ProcessString(input);
+            }
+
+            // Then a CR LF with the cursor outside the page, which must fall back.
+            // The page is the virtual viewport, so move its bottom up with the viewport.
+            const auto origin = si.GetViewport().Origin();
+            VERIFY_SUCCEEDED(si.SetViewportOrigin(true, { 0, 0 }, true));
+            si.UpdateBottom();
+            if (charwise)
+            {
+                stateMachine.ProcessString(L"\r");
+                stateMachine.ProcessString(L"\n");
+            }
+            else
+            {
+                stateMachine.ProcessString(L"\r\n");
+            }
+            VERIFY_SUCCEEDED(si.SetViewportOrigin(true, origin, true));
+
+            std::vector<TextAttribute> attrs;
+            auto text = dump(attrs);
+            if (charwise)
+            {
+                expectedText.emplace_back(std::move(text));
+                expectedAttrs.emplace_back(std::move(attrs));
+            }
+            else
+            {
+                if (text != expectedText[index] || attrs != expectedAttrs[index])
+                {
+                    Log::Comment(NoThrowString().Format(L"Diverged after input %zu", index));
+                }
+                VERIFY_ARE_EQUAL(expectedText[index], text);
+                VERIFY_IS_TRUE(expectedAttrs[index] == attrs);
+            }
+        }
+        stateMachine.ProcessString(reset);
+    }
 }

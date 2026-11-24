@@ -101,6 +101,11 @@ CATCH_RETURN()
     return ATLAS_DEBUG_CONTINUOUS_REDRAW || (_b && _b->RequiresContinuousRedraw());
 }
 
+bool AtlasEngine::IsSoftwareRenderer() const noexcept
+{
+    return _p.dxgi.adapter && WI_IsFlagSet(_p.dxgi.adapterFlags, DXGI_ADAPTER_FLAG_SOFTWARE);
+}
+
 bool AtlasEngine::WaitUntilCanRender(HANDLE shutdownEvent) noexcept
 {
     if constexpr (ATLAS_DEBUG_RENDER_DELAY)

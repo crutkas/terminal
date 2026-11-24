@@ -151,6 +151,10 @@ namespace winrt::TerminalApp::implementation
     {
         // Now that we know we can do XAML, build our page.
         _root = winrt::make_self<TerminalPage>(*_WindowProperties, _manager);
+        if (_appArgs)
+        {
+            _root->SetStartupShowWindowCommand(_appArgs->ShowWindowCommand());
+        }
 
         // Pass in information about the initial state of the window.
         // * If we were supposed to start from serialized "content", do that,

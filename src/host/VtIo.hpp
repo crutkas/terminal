@@ -67,6 +67,14 @@ namespace Microsoft::Console::VirtualTerminal
         // In-process ConPTY: drop the output pipe (under the console lock) so nothing writes to it again.
         void DetachOutput() noexcept { _hOutput.reset(); }
 
+        // In-process direct write: discard what conhost queued while replaying text the terminal already has.
+        std::pair<size_t, bool> SavePendingOutput() const noexcept { return { _back.size(), _writerRestoreCursor }; }
+        void RestorePendingOutput(const std::pair<size_t, bool>& saved) noexcept
+        {
+            _back.resize(std::min(_back.size(), saved.first));
+            _writerRestoreCursor = saved.second;
+        }
+
         void SetDeviceAttributes(til::enumset<DeviceAttribute, uint64_t> attributes) noexcept;
         til::enumset<DeviceAttribute, uint64_t> GetDeviceAttributes() const noexcept;
         void SendCloseEvent();

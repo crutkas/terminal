@@ -96,6 +96,8 @@ namespace TerminalAppLocalTests
         TEST_METHOD(TestPreviewSchemeWhilePreviewing);
 
         TEST_METHOD(TestClampSwitchToTab);
+        TEST_METHOD(DeferredStartupFocus);
+        TEST_METHOD(DeferredStartupFocusNonTerminal);
 
         TEST_CLASS_SETUP(ClassSetup)
         {
@@ -300,6 +302,107 @@ namespace TerminalAppLocalTests
             page->_UpdatedSelectedTab(tab);
         });
         VERIFY_SUCCEEDED(result);
+    }
+
+    void TabTests::DeferredStartupFocus()
+    {
+        auto page = _commonSetup();
+        TestOnUIThread([&page]() {
+            const auto tab = page->_GetFocusedTab();
+            const auto impl = page->_GetTabImpl(tab);
+            VERIFY_IS_NOT_NULL(impl);
+
+            impl->Focus(FocusState::Unfocused);
+            page->SetStartupShowWindowCommand(SW_SHOWNOACTIVATE);
+            page->_UpdatedSelectedTab(tab);
+            VERIFY_IS_TRUE(impl->_focusState == FocusState::Unfocused);
+            VERIFY_IS_TRUE(page->_GetFocusedTab() == tab);
+            VERIFY_IS_TRUE(page->_mruTabs.GetAt(0) == tab);
+
+            Button anchor;
+            page->_tabContent.Children().Append(anchor);
+            page->UpdateLayout();
+            VERIFY_IS_TRUE(anchor.Focus(FocusState::Programmatic));
+            page->ProcessStartupActions({});
+            VERIFY_IS_TRUE(anchor.FocusState() != FocusState::Unfocused);
+            VERIFY_IS_TRUE(impl->_focusState == FocusState::Unfocused);
+            page->WindowActivated(false);
+            VERIFY_IS_TRUE(page->_deferStartupFocus);
+
+            page->WindowActivated(true);
+            VERIFY_IS_FALSE(page->_deferStartupFocus);
+            VERIFY_IS_TRUE(impl->_focusState != FocusState::Unfocused);
+            VERIFY_IS_TRUE(anchor.FocusState() == FocusState::Unfocused);
+            page->_tabContent.Children().RemoveAt(page->_tabContent.Children().Size() - 1);
+
+            page->WindowActivated(false);
+            impl->Focus(FocusState::Unfocused);
+            page->_UpdatedSelectedTab(tab);
+            VERIFY_IS_TRUE(impl->_focusState != FocusState::Unfocused);
+
+            impl->Focus(FocusState::Unfocused);
+            page->SetStartupShowWindowCommand(SW_SHOWNORMAL);
+            page->_UpdatedSelectedTab(tab);
+            VERIFY_IS_TRUE(impl->_focusState != FocusState::Unfocused);
+
+            NewTerminalArgs newTerminalArgs{ 1 };
+            page->_OpenNewTab(newTerminalArgs);
+        });
+        TestOnUIThread([&page]() {
+            page->_SelectTab(0);
+        });
+        TestOnUIThread([&page]() {
+            const auto tab = page->_tabs.GetAt(0);
+            const auto impl = page->_GetTabImpl(tab);
+            VERIFY_IS_TRUE(page->_GetFocusedTab() == tab);
+            VERIFY_IS_TRUE(page->_mruTabs.GetAt(0) == tab);
+            VERIFY_IS_TRUE(impl->_focusState != FocusState::Unfocused);
+        });
+    }
+
+    void TabTests::DeferredStartupFocusNonTerminal()
+    {
+        auto page = _commonSetup();
+        TestOnUIThread([&page]() {
+            page->SetStartupShowWindowCommand(SW_SHOWNOACTIVATE);
+            VERIFY_SUCCEEDED(page->_OpenNewTab(BaseContentArgs{ L"scratchpad" }));
+        });
+        TestOnUIThread([&page]() {
+            const auto tab = page->_GetFocusedTab();
+            const auto impl = page->_GetTabImpl(tab);
+            VERIFY_IS_NOT_NULL(impl);
+            VERIFY_IS_NULL(impl->GetActiveTerminalControl());
+            const auto content = impl->GetActiveContent();
+            VERIFY_IS_NOT_NULL(content);
+            const auto scratchpad = content.GetRoot().as<Grid>();
+            const auto textBox = scratchpad.Children().GetAt(0).as<TextBox>();
+
+            Button anchor;
+            page->_tabContent.Children().Append(anchor);
+            page->UpdateLayout();
+            VERIFY_IS_TRUE(anchor.Focus(FocusState::Programmatic));
+            page->ProcessStartupActions({});
+            VERIFY_IS_TRUE(anchor.FocusState() != FocusState::Unfocused);
+            VERIFY_IS_TRUE(page->_mruTabs.GetAt(0) == tab);
+
+            page->WindowActivated(true);
+            VERIFY_IS_TRUE(textBox.FocusState() != FocusState::Unfocused);
+            VERIFY_IS_TRUE(page->_GetFocusedTab() == tab);
+            VERIFY_IS_TRUE(page->_mruTabs.GetAt(0) == tab);
+            page->_tabContent.Children().RemoveAt(page->_tabContent.Children().Size() - 1);
+
+            page->SetStartupShowWindowCommand(SW_SHOWNOACTIVATE);
+            page->OpenCommandPalette();
+            page->UpdateLayout();
+            const auto palette = page->CommandPaletteElement();
+            const auto searchBox = palette.FindName(L"_searchBox").as<TextBox>();
+            VERIFY_IS_TRUE(searchBox.Focus(FocusState::Programmatic));
+            page->WindowActivated(true);
+            VERIFY_IS_TRUE(searchBox.FocusState() != FocusState::Unfocused);
+            VERIFY_IS_TRUE(page->_GetFocusedTab() == tab);
+            VERIFY_IS_TRUE(page->_mruTabs.GetAt(0) == tab);
+            palette.Visibility(Visibility::Collapsed);
+        });
     }
 
     void TabTests::TryInitializePage()

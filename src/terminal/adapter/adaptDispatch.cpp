@@ -3014,6 +3014,52 @@ void AdaptDispatch::CarriageReturn()
 }
 
 // Routine Description:
+// - CR LF - A carriage return immediately followed by LF (DependsOnMode), fused
+//   so the pair costs one page lookup instead of two. It only handles the case
+//   where CarriageReturn() takes its fast path; then CR lands on column 0 of the
+//   current row, which is also the left margin, so the line feed's own optional
+//   return (LNM) can't change the column and the result is identical either way.
+// - Nothing that can throw runs before the CR is applied without being caught,
+//   so on an exception the caller has observed exactly a completed CR followed
+//   by a throwing LF, as with separate dispatches.
+// Return Value:
+// - true if both were performed; false if nothing changed and the caller must
+//   dispatch CarriageReturn() and LineFeed() separately.
+bool AdaptDispatch::CarriageReturnLineFeed()
+{
+    std::optional<Page> page;
+    til::point cursorPosition;
+    try
+    {
+        page.emplace(_pages.ActivePage());
+        cursorPosition = page->Cursor().GetPosition();
+        const auto pageWidth = page->Width();
+        _GetVerticalMargins(*page, true);
+        const auto leftMargin = _GetHorizontalMargins(pageWidth).first;
+        if (leftMargin != 0 || pageWidth <= 1 || cursorPosition.y < page->Top() || cursorPosition.y >= page->Bottom())
+        {
+            return false;
+        }
+    }
+    catch (...)
+    {
+        // The separate CarriageReturn() repeats these calls and reports the failure.
+        return false;
+    }
+
+    page->Cursor().SetPosition({ 0, cursorPosition.y });
+
+    ImageMutationGuard mutation{ *this };
+    if (!mutation)
+    {
+        LOG_HR(E_OUTOFMEMORY);
+        return true;
+    }
+    _DoLineFeed(*page, false, false);
+    return true;
+}
+
+// Routine Description:
 // - Helper method for executing a line feed, possibly preceded by carriage return.
 // Arguments:
 // - page - Target page on which the line feed is executed.
@@ -3096,7 +3142,16 @@ bool AdaptDispatch::_DoLineFeed(const Page& page, const bool withReturn, const b
         _NotifyBufferRotation(1);
 
         // We trigger a scroll rather than a redraw, since that's more efficient.
-        textBuffer.TriggerScroll({ 0, -1 });
+        // Only a full-page rotation of the main buffer may be coalesced by the
+        // renderer; DECSTBM bottom margins and the alt buffer stay per-line.
+        if (bottomMargin == page.Bottom() - 1 && !_usingAltBuffer)
+        {
+            textBuffer.TriggerRotationScroll({ 0, -1 });
+        }
+        else
+        {
+            textBuffer.TriggerScroll({ 0, -1 });
+        }
 
         // And again, if the bottom margin didn't cover the full page, we
         // copy the lower part of the page down so it remains static.
@@ -5582,4 +5637,119 @@ void AdaptDispatch::PlaySounds(const VTParameters parameters)
 void AdaptDispatch::SetOptionalFeatures(const til::enumset<OptionalFeature> features) noexcept
 {
     _optionalFeatures = features;
+}
+
+// In-process direct-write prototype (GH#14000): see ITermDispatch::GetCoherenceState.
+// Everything that decides how an eligible stream mutates the buffer, besides the cells, cursor, current attributes,
+// margins and REP state that the snapshot transfers. All values are viewport/page relative so that a terminal with
+// scrollback and a conhost whose buffer is only the viewport encode identically. Saved cursor states are included
+// because they're not transferred: eligible streams never change them, so they only need to already agree.
+bool AdaptDispatch::GetCoherenceState(std::wstring& state, til::inclusive_rect& margins, bool& lineFeedMode)
+{
+    state.clear();
+    const auto put = [&](const uint64_t value) {
+        for (auto i = 0; i < 4; i++)
+        {
+            state.push_back(static_cast<wchar_t>((value >> (16 * i)) & 0xFFFF));
+        }
+    };
+    const auto putAttributes = [&](const TextAttribute& attributes) {
+        static_assert(sizeof(TextAttribute) <= 24);
+        static_assert(std::is_trivially_copyable_v<TextAttribute>);
+        std::array<uint64_t, 3> raw{};
+        memcpy(raw.data(), &attributes, sizeof(TextAttribute));
+        put(raw[0]);
+        put(raw[1]);
+        put(raw[2]);
+    };
+    const auto putOutput = [&](const TerminalOutput& output) {
+        if (output.UsesDrcs() || output.IsSingleShiftPending(2) || output.IsSingleShiftPending(3))
+        {
+            return false;
+        }
+        for (size_t g = 0; g < 4; g++)
+        {
+            put(output.GetCharsetId(g));
+            put(output.GetCharsetSize(g));
+        }
+        put(output.GetLeftSetNumber());
+        put(output.GetRightSetNumber());
+        put(output.GetUserPreferenceCharsetId());
+        put(output.GetUserPreferenceCharsetSize());
+        put(output.IsGrTranslationEnabled());
+        return true;
+    };
+
+    if (!putOutput(_termOutput))
+    {
+        return false;
+    }
+
+    put(_modes.test(Mode::InsertReplace));
+    put(_modes.test(Mode::Origin));
+    put(_modes.test(Mode::Column));
+    put(_modes.test(Mode::AllowDECCOLM));
+    put(_modes.test(Mode::AllowDECSLRM));
+    put(_modes.test(Mode::SixelDisplay));
+    put(_modes.test(Mode::EraseColor));
+    put(_modes.test(Mode::RectangularChangeExtent));
+    put(_modes.test(Mode::PageCursorCoupling));
+    put(_modes.test(Mode::SaveCursor1048));
+    put(_api.GetSystemMode(ITerminalApi::Mode::AutoWrap));
+    put(_api.GetStateMachine().GetParserMode(StateMachine::Mode::Ansi));
+    put(_api.GetStateMachine().GetParserMode(StateMachine::Mode::AcceptC1));
+
+    const auto page = _pages.ActivePage();
+    put(_usingAltBuffer);
+    put(gsl::narrow_cast<uint64_t>(page.Number()));
+    // Horizontal margins aren't transferred (eligible streams can't set them), so they must already agree.
+    put(gsl::narrow_cast<uint32_t>(_scrollMargins.left));
+    put(gsl::narrow_cast<uint32_t>(_scrollMargins.right));
+
+    // Tab stops, canonicalized: the stored columns up to the last one that differs from what
+    // _InitTabStopsForWidth would lazily produce, then the flag that decides the rest.
+    const auto lazyDefault = [&](const size_t column) {
+        return _initDefaultTabStops && column >= 8 && column % 8 == 0;
+    };
+    size_t significant = 0;
+    for (size_t column = 0; column < _tabStopColumns.size(); column++)
+    {
+        if ((til::at(_tabStopColumns, column) != 0) != lazyDefault(column))
+        {
+            significant = column + 1;
+        }
+    }
+    put(_initDefaultTabStops);
+    put(significant);
+    for (size_t column = 0; column < significant; column++)
+    {
+        state.push_back(til::at(_tabStopColumns, column) ? L'1' : L'0');
+    }
+
+    for (const auto& saved : _savedCursorState)
+    {
+        put(gsl::narrow_cast<uint32_t>(saved.Row));
+        put(gsl::narrow_cast<uint32_t>(saved.Column));
+        put(gsl::narrow_cast<uint32_t>(saved.Page));
+        put(saved.IsDelayedEOLWrap);
+        put(saved.IsOriginModeRelative);
+        putAttributes(saved.Attributes);
+        if (!putOutput(saved.TermOutput))
+        {
+            return false;
+        }
+    }
+
+    margins = _scrollMargins;
+    lineFeedMode = _api.GetSystemMode(ITerminalApi::Mode::LineFeed);
+    return true;
+}
+
+// Sets the vertical scroll margins exactly as a snapshot recorded them (0,0 = none), with none of DECSTBM's
+// validation or cursor homing. Horizontal margins aren't touched; an eligible stream can't change them.
+bool AdaptDispatch::SetCoherenceMargins(const til::inclusive_rect& margins)
+{
+    _scrollMargins.top = margins.top;
+    _scrollMargins.bottom = margins.bottom;
+    return true;
 }
