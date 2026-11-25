@@ -19,7 +19,12 @@ namespace Microsoft::Console::VirtualTerminal
     class Page
     {
     public:
-        Page(TextBuffer& buffer, const til::rect& viewport, const til::CoordType number) noexcept;
+        Page(TextBuffer& buffer, const til::rect& viewport, const til::CoordType number) noexcept :
+            _buffer{ buffer },
+            _viewport{ viewport },
+            _number(number)
+        {
+        }
         TextBuffer& Buffer() const noexcept;
         til::rect Viewport() const noexcept;
         til::CoordType Number() const noexcept;
@@ -49,9 +54,31 @@ namespace Microsoft::Console::VirtualTerminal
     public:
         PageManager(ITerminalApi& api, Renderer* renderer) noexcept;
         void Reset();
-        Page Get(const til::CoordType pageNumber) const;
-        Page ActivePage() const;
-        Page VisiblePage() const;
+        // Get() runs several times per VT action, so the common case (cached buffer
+        // state, and either the alt buffer or the visible page) is kept inline.
+        Page Get(const til::CoordType pageNumber) const
+        {
+            if (_stateGeneration && _cachedBuffer && *_stateGeneration == _cachedGeneration) [[likely]]
+            {
+                if (!_cachedIsMainBuffer)
+                {
+                    return { *_cachedBuffer, _cachedViewport, 1 };
+                }
+                if (pageNumber == _visiblePageNumber)
+                {
+                    return { *_cachedBuffer, _cachedViewport, _visiblePageNumber };
+                }
+            }
+            return _getSlow(pageNumber);
+        }
+        Page ActivePage() const
+        {
+            return Get(_activePageNumber);
+        }
+        Page VisiblePage() const
+        {
+            return Get(_visiblePageNumber);
+        }
         template<typename Callback>
         void ForEachPage(Callback&& callback) const
         {
@@ -79,6 +106,7 @@ namespace Microsoft::Console::VirtualTerminal
         void MakeActivePageVisible();
 
     private:
+        Page _getSlow(const til::CoordType pageNumber) const;
         TextBuffer& _getBuffer(const til::CoordType pageNumber, const til::size pageSize) const;
         ITerminalApi::BufferState _visibleState() const;
 

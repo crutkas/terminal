@@ -8,13 +8,6 @@
 
 using namespace Microsoft::Console::VirtualTerminal;
 
-Page::Page(TextBuffer& buffer, const til::rect& viewport, const til::CoordType number) noexcept :
-    _buffer{ buffer },
-    _viewport{ viewport },
-    _number(number)
-{
-}
-
 TextBuffer& Page::Buffer() const noexcept
 {
     return _buffer;
@@ -130,7 +123,7 @@ void PageManager::Reset()
     _buffers = {};
 }
 
-Page PageManager::Get(const til::CoordType pageNumber) const
+Page PageManager::_getSlow(const til::CoordType pageNumber) const
 {
     const auto requestedPageNumber = std::min(std::max(pageNumber, 1), MAX_PAGES);
     auto [visibleBuffer, visibleViewport, isMainBuffer] = _visibleState();
@@ -157,16 +150,6 @@ Page PageManager::Get(const til::CoordType pageNumber) const
     const auto pageSize = visibleViewport.size();
     auto& pageBuffer = _getBuffer(requestedPageNumber, pageSize);
     return { pageBuffer, til::rect{ pageSize }, requestedPageNumber };
-}
-
-Page PageManager::ActivePage() const
-{
-    return Get(_activePageNumber);
-}
-
-Page PageManager::VisiblePage() const
-{
-    return Get(_visiblePageNumber);
 }
 
 void PageManager::MoveTo(const til::CoordType pageNumber, const bool makeVisible)
