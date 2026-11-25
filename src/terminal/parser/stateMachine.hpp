@@ -224,8 +224,35 @@ namespace Microsoft::Console::VirtualTerminal
             return _currentString.substr(_runOffset, _runSize);
         }
 
+        // Fixed-capacity inline parameter storage. Every push_back site is
+        // bounded by MAX_PARAMETER_COUNT, so no per-sequence allocation or
+        // vector growth checks are needed on the hot CSI path.
+        class ParameterStore
+        {
+        public:
+            constexpr bool empty() const noexcept { return _size == 0; }
+            constexpr size_t size() const noexcept { return _size; }
+            constexpr const VTParameter* data() const noexcept { return _data.data(); }
+            constexpr VTParameter& back() noexcept { return til::at(_data, _size - 1); }
+            constexpr const VTParameter& at(const size_t index) const { return _data.at(index < _size ? index : _data.size()); }
+            constexpr const VTParameter* begin() const noexcept { return _data.data(); }
+            constexpr const VTParameter* end() const noexcept { return _data.data() + _size; }
+            constexpr void clear() noexcept { _size = 0; }
+            constexpr void push_back(const VTParameter param) noexcept
+            {
+                if (_size < _data.size())
+                {
+                    til::at(_data, _size++) = param;
+                }
+            }
+            constexpr operator std::span<const VTParameter>() const noexcept { return { _data.data(), _size }; }
+
+        private:
+            std::array<VTParameter, MAX_PARAMETER_COUNT> _data;
+            size_t _size = 0;
+        };
+
         VTIDBuilder _identifier;
-        std::vector<VTParameter> _parameters;
         bool _parameterLimitOverflowed;
         std::vector<VTParameter> _subParameters;
         std::vector<std::pair<BYTE /*range start*/, BYTE /*range end*/>> _subParameterRanges;
@@ -246,5 +273,9 @@ namespace Microsoft::Console::VirtualTerminal
         bool _processingLastCharacter;
 
         std::function<void()> _onCsiCompleteCallback;
+
+        // Kept last so that the inline storage doesn't push the hot
+        // ground-state members above onto additional cache lines.
+        ParameterStore _parameters;
     };
 }

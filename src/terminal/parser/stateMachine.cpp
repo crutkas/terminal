@@ -16,14 +16,14 @@ StateMachine::StateMachine(std::unique_ptr<IStateMachineEngine> engine, const bo
     _isEngineForInput(isEngineForInput),
     _state(VTStates::Ground),
     _trace(Microsoft::Console::VirtualTerminal::ParserTracing()),
-    _parameters{},
     _subParameters{},
     _subParameterRanges{},
     _parameterLimitOverflowed(false),
     _subParameterLimitOverflowed(false),
     _subParameterCounter(0),
     _oscString{},
-    _cachedSequence{ std::nullopt }
+    _cachedSequence{ std::nullopt },
+    _parameters{}
 {
     // The state machine must always accept C1 controls for the input engine,
     // otherwise it won't work when the ConPTY terminal has S8C1T enabled.
@@ -2323,7 +2323,23 @@ void StateMachine::ProcessString(const std::wstring_view string)
                             _parameters.back() = value;
                             pending = false;
                         }
-                        _ActionParam(wch);
+                        // Inlined _ActionParam() delimiter handling. The loop guarantees
+                        // a non-empty, non-overflowed parameter list and disabled tracing.
+                        if (_parameters.size() >= MAX_PARAMETER_COUNT)
+                        {
+                            _parameterLimitOverflowed = true;
+                        }
+                        else
+                        {
+                            _parameters.push_back({});
+                            _subParameterCounter = 0;
+                            _subParameterLimitOverflowed = false;
+                            if (!_subParameterRanges.empty())
+                            {
+                                const auto rangeStart = gsl::narrow_cast<BYTE>(_subParameters.size());
+                                _subParameterRanges.push_back({ rangeStart, rangeStart });
+                            }
+                        }
                     }
                     else
                     {
