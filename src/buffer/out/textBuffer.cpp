@@ -1416,7 +1416,8 @@ void TextBuffer::NotifyPaintFrame() noexcept
 {
     if (_isActiveBuffer && _renderer)
     {
-        _renderer->NotifyPaintFrame();
+        // Buffer mutations happen under the console lock.
+        _renderer->NotifyPaintFrameLocked();
     }
 }
 

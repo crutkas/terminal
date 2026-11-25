@@ -34,6 +34,15 @@ namespace Microsoft::Console::Render
         void StopTimer(TimerHandle handle);
 
         void NotifyPaintFrame() noexcept;
+        // For callers holding the console lock, which the render thread also holds
+        // while resetting _redraw: a pending redraw can't be missed, so skip the locked RMW.
+        void NotifyPaintFrameLocked() noexcept
+        {
+            if (!_redraw.load(std::memory_order_relaxed))
+            {
+                NotifyPaintFrame();
+            }
+        }
         void SynchronizedOutputChanged() noexcept;
         void AllowCursorVisibility(InhibitionSource source, bool enable) noexcept;
         void AllowCursorBlinking(InhibitionSource source, bool enable) noexcept;

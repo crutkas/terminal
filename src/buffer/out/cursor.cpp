@@ -99,9 +99,12 @@ void Cursor::SetPosition(const til::point cPosition) noexcept
     // so we call ResetDelayEOLWrap() independent of _cPosition != cPosition.
     // You can see the effect of this with "`e[1;9999Ha`e[1;9999Hb", which should print just "b".
     ResetDelayEOLWrap();
-    if (_cPosition != cPosition)
+    // Field-wise: til::point's memcmp-based operator!= compiles to an out-of-line
+    // memcmp call plus a 64-bit reload of two 32-bit stores (store-forwarding stall).
+    if (_cPosition.x != cPosition.x || _cPosition.y != cPosition.y)
     {
-        _cPosition = cPosition;
+        _cPosition.x = cPosition.x;
+        _cPosition.y = cPosition.y;
         _redrawIfVisible();
     }
 }
