@@ -430,6 +430,13 @@ namespace
         bool continued = false;
         InprocDirectWriteStats stats;
         InprocDirectWriteLimits limits;
+        // Idle release (see armIdleRelease): direct writes so far, and the count when the timer was armed.
+        uint64_t writes = 0;
+        uint64_t idleArmedWrites = 0;
+        bool idleArmed = false;
+        std::atomic<PTP_TIMER> idleTimer{ nullptr };
+        // InprocDirectWriteCompact is waiting for a snapshot with the console unlocked. Only one may be in flight.
+        bool snapshotting = false;
     };
 
     DirectWriteLog& directWriteLog() noexcept
@@ -460,6 +467,101 @@ namespace
             InterlockedExchange64(&g.inprocStatsBlock[1 + i], static_cast<LONG64>(values[i]));
         }
         InterlockedExchange64(&g.inprocStatsBlock[0], static_cast<LONG64>(count));
+    }
+
+    void armIdleRelease(DirectWriteLog& log) noexcept;
+
+    // Threadpool timer: once no direct write arrived since the timer was armed, brings conhost up to date with a
+    // non-empty log (the same coherent compaction an unlocked boundary does) and frees the log's buffer.
+    // Streaming keeps the buffer (no re-reserve per compaction); an idle session gives it back, even if the
+    // writer stopped without reaching a boundary that emptied the log.
+    void CALLBACK idleReleaseCallback(PTP_CALLBACK_INSTANCE, void*, PTP_TIMER) noexcept
+    {
+        auto& g = ServiceLocator::LocateGlobals();
+        // Rundown locks the console for good; don't park a threadpool thread on it.
+        if (g.inprocExiting.load())
+        {
+            return;
+        }
+        auto& gci = g.getConsoleInformation();
+        auto& log = directWriteLog();
+        uint64_t armedWrites = 0;
+        {
+            gci.LockConsole();
+            const auto unlock = wil::scope_exit([&] { gci.UnlockConsole(); });
+            log.idleArmed = false;
+            if (g.inprocExiting.load() || log.text.capacity() <= log.limits.trustChars)
+            {
+                return;
+            }
+            if (log.writes != log.idleArmedWrites || log.draining || log.snapshotting)
+            {
+                armIdleRelease(log);
+                return;
+            }
+            if (log.text.empty())
+            {
+                log.text = std::wstring{};
+                log.stats.idleReleases++;
+                publishStats(log);
+                return;
+            }
+            if (log.incoherent)
+            {
+                return;
+            }
+            armedWrites = log.writes;
+            log.stats.idleCompactions++;
+        }
+
+        // Unlocked, like any other boundary: a trusted, eligible log that ends in ground is applied as a snapshot,
+        // anything else is replayed exactly. It may re-arm this timer once it empties the log.
+        if (g.inprocExiting.load())
+        {
+            return;
+        }
+        InprocDirectWriteCompact(true);
+
+        gci.LockConsole();
+        const auto unlock = wil::scope_exit([&] { gci.UnlockConsole(); });
+        if (g.inprocExiting.load() || log.writes != armedWrites || log.text.capacity() <= log.limits.trustChars)
+        {
+            return;
+        }
+        if (!log.text.empty())
+        {
+            // Skipped (another thread held the console lock or awaited a snapshot): try again later.
+            armIdleRelease(log);
+            return;
+        }
+        log.text = std::wstring{};
+        log.stats.idleReleases++;
+        publishStats(log);
+    }
+
+    // Console lock held. Called after a direct write, or when the log was just emptied but kept its buffer.
+    void armIdleRelease(DirectWriteLog& log) noexcept
+    {
+        if (log.idleArmed || log.limits.idleReleaseMs == 0 || log.text.capacity() <= log.limits.trustChars)
+        {
+            return;
+        }
+        auto timer = log.idleTimer.load();
+        if (!timer)
+        {
+            timer = CreateThreadpoolTimer(&idleReleaseCallback, nullptr, nullptr);
+            if (!timer)
+            {
+                return;
+            }
+            log.idleTimer.store(timer);
+        }
+        log.idleArmed = true;
+        log.idleArmedWrites = log.writes;
+        ULARGE_INTEGER due;
+        due.QuadPart = static_cast<ULONGLONG>(-(static_cast<LONGLONG>(log.limits.idleReleaseMs) * 10000));
+        FILETIME ft{ due.LowPart, due.HighPart };
+        SetThreadpoolTimer(timer, &ft, 0, log.limits.idleReleaseMs / 4);
     }
 
     enum class ReplayReason
@@ -557,6 +659,7 @@ namespace
             if (text.capacity() <= log.limits.retainChars && log.text.empty())
             {
                 log.text = std::move(text);
+                armIdleRelease(log);
             }
         }
         catch (...)
@@ -652,6 +755,14 @@ InprocDirectWriteLimits& InprocDirectWriteGetLimits() noexcept
     return directWriteLog().limits;
 }
 
+void InprocDirectWriteCancelIdleRelease() noexcept
+{
+    if (const auto timer = directWriteLog().idleTimer.load())
+    {
+        SetThreadpoolTimer(timer, nullptr, 0, 0);
+    }
+}
+
 InprocDirectWriteStats InprocDirectWriteGetStats() noexcept
 {
     return directWriteLog().stats;
@@ -713,7 +824,9 @@ void InprocDirectWriteCompact(const bool needsCoherence) noexcept
     });
 
     const auto size = log.text.size();
-    if (size == 0 || log.incoherent || log.draining)
+    // Another thread (the idle timer or the IO thread) is waiting for a snapshot. Don't request a second one:
+    // a locked path that needs coherence still replays exactly, and that replay voids the other snapshot.
+    if (size == 0 || log.incoherent || log.draining || log.snapshotting)
     {
         return;
     }
@@ -780,11 +893,13 @@ void InprocDirectWriteCompact(const bool needsCoherence) noexcept
         // Unlocked: the terminal may need to flush output, write responses into the input pipe (which conhost's
         // input thread consumes under the console lock), or resize. Nothing here waits for the console lock.
         auto request = std::make_unique<SnapshotRequest>();
+        log.snapshotting = true;
         locked = false;
         gci.UnlockConsole();
         const auto hr = provider(context, log.limits.providerTimeoutMs, &snapshotSink, request.get());
         gci.LockConsole();
         locked = true;
+        log.snapshotting = false;
 
         // Anything else that touched conhost's buffer or produced terminal output in the meantime bumped the
         // generation (exact replays, PTY signals, cooked-read echo, any VtIo output). Then the snapshot may predate
@@ -848,6 +963,7 @@ void InprocDirectWriteCompact(const bool needsCoherence) noexcept
         {
             log.text = std::wstring{};
         }
+        armIdleRelease(log);
         log.classifier.Reset(true);
         log.continuable = false;
         log.continued = false;
@@ -860,6 +976,7 @@ void InprocDirectWriteCompact(const bool needsCoherence) noexcept
             gci.LockConsole();
             locked = true;
         }
+        log.snapshotting = false;
         log.trusted = false;
         replayLocked(gci, log, ReplayReason::Fallback);
         if (log.text.empty())
@@ -880,6 +997,12 @@ void InprocDirectWriteReset(const bool incoherent) noexcept
     log.text = std::wstring{};
     log.incoherent = incoherent;
     log.draining = false;
+    log.snapshotting = false;
+    log.idleArmed = false;
+    if (const auto timer = log.idleTimer.load())
+    {
+        SetThreadpoolTimer(timer, nullptr, 0, 0);
+    }
     log.classifier.Reset(true);
     log.continuable = false;
     log.continued = false;
@@ -1054,15 +1177,20 @@ static void WriteCharsDirect(SCREEN_INFORMATION& screenInfo, const std::wstring_
                     log.classifier.Reset(ground);
                 }
             }
-            // Once past small batches, reserve one compaction cycle instead of repeatedly growing it.
+            // Once past small batches, reserve one compaction cycle instead of repeatedly growing it. The headroom
+            // lets the write that crosses compactChars fit, instead of growing the buffer 1.5x (and retaining that).
+            constexpr size_t reserveHeadroomChars = 128 * 1024;
             const auto reserveChars = std::min(log.limits.compactChars, log.limits.retainChars);
             if (log.text.capacity() < reserveChars &&
                 str.size() <= reserveChars - log.text.size() &&
                 log.text.size() + str.size() > log.limits.trustChars)
             {
-                log.text.reserve(reserveChars);
+                log.text.reserve(reserveChars + reserveHeadroomChars);
             }
             log.text.append(str);
+            log.writes++;
+            // One timer per idle period: a streaming writer only bumps the count; the callback re-arms.
+            armIdleRelease(log);
             const auto before = log.classifier.state;
             classifiedNoEsc = log.classifier.Feed(str);
             classifiedQuiet = classifiedNoEsc || DirectWriteClassifier::ScanQuiet(before, log.classifier);

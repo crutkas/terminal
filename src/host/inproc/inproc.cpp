@@ -9,6 +9,7 @@
 
 #include "../ConsoleArguments.hpp"
 #include "../srvinit.h"
+#include "../_stream.h"
 #include "../../server/Entrypoints.h"
 #include "../../server/DeviceHandle.h"
 #include "../../interactivity/inc/ServiceLocator.hpp"
@@ -49,6 +50,9 @@ namespace
 
         auto& g = ServiceLocator::LocateGlobals();
         auto& gci = g.getConsoleInformation();
+
+        // A pending idle release would take the console lock below and park forever.
+        InprocDirectWriteCancelIdleRelease();
 
         // Lock the console and never unlock it: every other conhost thread of this session parks
         // on the lock and never touches the server, pipes, or buffers again.
@@ -151,6 +155,8 @@ namespace
         auto& g = ServiceLocator::LocateGlobals();
         g.hInstance = g_module;
         g.inprocRundown = &InprocRundown;
+        // Give an idle session's direct-write log buffer back (it's sized for a whole compaction cycle).
+        InprocDirectWriteGetLimits().idleReleaseMs = 1000;
 
         g_serverCancel = serverCancel.get();
         g_vtInCancel = vtInCancel.get();

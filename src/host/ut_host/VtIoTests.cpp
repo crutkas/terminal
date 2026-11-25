@@ -1311,6 +1311,40 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         VERIFY_ARE_EQUAL("", readOutput());
     }
 
+    TEST_METHOD(DirectWriteIdleCompactsAndReleasesLog)
+    {
+        const auto cleanup = enableDirectWrite();
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        auto& limits = InprocDirectWriteGetLimits();
+        limits.idleReleaseMs = 200;
+
+        // A writer that stops without reaching a boundary that empties the log: the idle timer catches conhost up
+        // (exact replay, since there's no snapshot provider) and gives the buffer back.
+        const std::wstring chunk(2 * limits.trustChars, L'x');
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, chunk));
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, L"\x1b[1;1Hend"));
+
+        InprocDirectWriteStats stats{};
+        for (auto i = 0; i < 500 && stats.idleReleases == 0; ++i)
+        {
+            Sleep(10);
+            gci.LockConsole();
+            stats = InprocDirectWriteGetStats();
+            gci.UnlockConsole();
+        }
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.idleCompactions);
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.idleReleases);
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.replaysBoundary);
+        VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+        VERIFY_ARE_EQUAL(chunk.size() + 9, directSinkText().size());
+        VERIFY_ARE_EQUAL("", readOutput());
+
+        std::array<wchar_t, 8> chars{};
+        size_t written = 0;
+        THROW_IF_FAILED(routines.ReadConsoleOutputCharacterWImpl(*screenInfo, { 0, 0 }, chars, written));
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"endxxxxx" }, std::wstring_view(chars.data(), written));
+    }
+
     TEST_METHOD(DirectWriteIncoherentReadBackFailsClosed)
     {
         const auto cleanup = enableDirectWrite();

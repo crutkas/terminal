@@ -27,9 +27,10 @@ class InprocOutputQueue
 public:
     using Deliver = std::function<void(std::wstring_view)>;
 
-    explicit InprocOutputQueue(size_t highWater = 512 * 1024, std::chrono::milliseconds maxProducerWait = std::chrono::milliseconds{ 50 }) :
+    explicit InprocOutputQueue(size_t highWater = 512 * 1024, std::chrono::milliseconds maxProducerWait = std::chrono::milliseconds{ 50 }, std::chrono::milliseconds idleRelease = std::chrono::milliseconds{ 1000 }) :
         _highWater{ highWater },
-        _maxProducerWait{ maxProducerWait }
+        _maxProducerWait{ maxProducerWait },
+        _idleRelease{ idleRelease }
     {
     }
 
@@ -94,6 +95,13 @@ public:
         return !_stopped && !_faulted && !_delivering && _pushed == pushes && _delivered == pushes;
     }
 
+    // How often idle delivery released swap buffers grown past the high-water mark.
+    uint64_t IdleReleases()
+    {
+        std::lock_guard guard{ _lock };
+        return _idleReleases;
+    }
+
     // Starts delivering (including anything buffered so far) on a dedicated thread.
     void Start(Deliver deliver)
     {
@@ -137,7 +145,22 @@ private:
             uint64_t covered = 0;
             {
                 std::unique_lock guard{ _lock };
-                _ready.wait(guard, [&] { return _stopped || !_pending.empty(); });
+                const auto wake = [&] { return _stopped || !_pending.empty(); };
+                // Swap buffers that grew past the high-water mark during a burst are given back once idle.
+                if ((chunk.capacity() > _highWater || _pending.capacity() > _highWater) &&
+                    !_ready.wait_for(guard, _idleRelease, wake))
+                {
+                    if (chunk.capacity() > _highWater)
+                    {
+                        chunk = std::wstring{};
+                    }
+                    if (_pending.capacity() > _highWater)
+                    {
+                        _pending = std::wstring{};
+                    }
+                    _idleReleases++;
+                }
+                _ready.wait(guard, wake);
                 if (_stopped)
                 {
                     return;
@@ -175,10 +198,13 @@ private:
     uint64_t _pushed = 0;
     uint64_t _delivered = 0;
     bool _delivering = false;
-    bool _faulted = false;    std::wstring _pending;
+    bool _faulted = false;
+    uint64_t _idleReleases = 0;
+    std::wstring _pending;
     std::thread _thread;
     size_t _highWater;
     std::chrono::milliseconds _maxProducerWait;
+    std::chrono::milliseconds _idleRelease;
     bool _running = false;
     bool _stopped = false;
 };

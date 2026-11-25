@@ -68,6 +68,10 @@ struct InprocDirectWriteStats
     uint64_t deferrals = 0;
     // A log that started mid-sequence after a replay, but stayed classifiable (see DirectWriteClassifier).
     uint64_t continuations = 0;
+    // The log's buffer was released after idleReleaseMs without writes.
+    uint64_t idleReleases = 0;
+    // The idle timer found a non-empty log and compacted it (snapshot or exact replay) before releasing.
+    uint64_t idleCompactions = 0;
 };
 struct InprocDirectWriteLimits
 {
@@ -82,9 +86,14 @@ struct InprocDirectWriteLimits
     // Keep cleared log buffers up to this capacity; release larger allocations at compaction/replay.
     size_t retainChars = 8 * 1024 * 1024;
     uint32_t providerTimeoutMs = 2000;
+    // Once no write arrived for this long, compact a non-empty log and release its buffer (above trustChars).
+    // 0 disables it. Off by default; the in-proc host enables it (a threadpool timer takes the console lock).
+    uint32_t idleReleaseMs = 0;
 };
 InprocDirectWriteStats InprocDirectWriteGetStats() noexcept;
 InprocDirectWriteLimits& InprocDirectWriteGetLimits() noexcept;
+// Cancels a pending idle release. Called at rundown before the console lock is taken for good.
+void InprocDirectWriteCancelIdleRelease() noexcept;
 // NOTE: console lock must be held when calling this routine
 // String has been translated to unicode at this point.
 // `utf8` is the same as for WriteCharsVT.

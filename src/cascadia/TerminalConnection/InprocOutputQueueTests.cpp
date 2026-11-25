@@ -305,6 +305,31 @@ static void WaitIdleFailsClosed()
     }
 }
 
+// Buffers that grew past the high-water mark are released only after an idle period, not while output streams,
+// and output after a release is still delivered.
+static void IdleReleasesLargeBuffers()
+{
+    InprocOutputQueue queue{ 64, 50ms, 100ms };
+    FakeTerminal terminal;
+    queue.Start([&](std::wstring_view t) { terminal.Output(t); });
+    const std::wstring big(256, L'x');
+    for (int i = 0; i < 10; ++i)
+    {
+        queue.Push(big);
+        std::this_thread::sleep_for(10ms);
+    }
+    CHECK(queue.WaitIdle(5s).has_value());
+    CHECK(queue.IdleReleases() == 0);
+    std::this_thread::sleep_for(500ms);
+    CHECK(queue.IdleReleases() == 1);
+    // Small buffers aren't released, so a quiet session doesn't keep waking up.
+    queue.Push(L"small<END>");
+    CHECK(terminal.WaitFor(L"small<END>", 5s));
+    std::this_thread::sleep_for(300ms);
+    CHECK(queue.IdleReleases() == 1);
+    queue.Stop();
+}
+
 int main()
 {
     OutputBeforeStartIsDelivered();
@@ -314,6 +339,7 @@ int main()
     StopIsFinal();
     WaitIdleBindsToPushes();
     WaitIdleFailsClosed();
+    IdleReleasesLargeBuffers();
     std::printf("InprocOutputQueueTests: %s (%d failures)\n", g_failures ? "FAILED" : "all passed", g_failures);
     return g_failures ? 1 : 0;
 }
