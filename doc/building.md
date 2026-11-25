@@ -109,10 +109,12 @@ The Terminal is bundled as an `.msix`, which is produced by the `CascadiaPackage
 The default WinUI 3 build uses the out-of-process console and excludes
 `OpenConsoleInproc.dll`, even if the prototype environment variables are inherited.
 To reproduce the experimental in-process preview, add
-`/p:EnableExperimentalInprocConpty=true` to the build command; at runtime set
-`WT_INPROC_CONPTY=1` and, for direct write, also `WT_INPROC_DIRECT_WRITE=1`.
+`/p:EnableExperimentalInprocConpty=true` to the build command. Such a build hosts
+the console in-process with direct write by default; at runtime set
+`WT_INPROC_CONPTY=0` to use the classic out-of-process console, or
+`WT_INPROC_DIRECT_WRITE=0` to disable only direct write.
 Use a clean rebuild when switching modes so that the package and
-`TerminalConnection.dll` are built with the same option. This opt-in prototype
+`TerminalConnection.dll` are built with the same option. This prototype
 uses an undocumented console driver interface.
 
 Check the emitted package's console file membership with

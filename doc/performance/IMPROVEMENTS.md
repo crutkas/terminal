@@ -10,11 +10,11 @@ interleaved repetitions. Results are descriptive; none is a product qualificatio
 
 ## Standing caveats
 
-- **condrv is private.** In-process ConPTY (`WT_INPROC_CONPTY=1`) talks to the console
+- **condrv is private.** In-process ConPTY (on by default in in-process builds; `WT_INPROC_CONPTY=0` opts out) talks to the console
   driver through an undocumented interface. This is a feasibility prototype for
   [microsoft/terminal#14000](https://github.com/microsoft/terminal/issues/14000), not a
   shippable design built on public APIs.
-- Direct write (`WT_INPROC_DIRECT_WRITE=1`) is opt-in per launched process.
+- Direct write is on by default on top of in-process ConPTY; `WT_INPROC_DIRECT_WRITE=0` opts out per launched process.
 - Numbers from one package version do not transfer to another. Remeasure after any change.
 - Comparator CPU counts the terminal plus OpenConsole. In-process ON arms run without
   OpenConsole, so they count the terminal only.

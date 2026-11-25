@@ -1087,17 +1087,53 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         ::ConptyClosePseudoConsole(hPC);
     }
 
-    // In-process ConPTY (GH#14000 prototype, opt-in via WT_INPROC_CONPTY=1).
+    // In-process ConPTY (GH#14000 prototype, on by default; opt out via WT_INPROC_CONPTY=0).
     // Runs conhost's real host/server (OpenConsoleInproc.dll) on our own threads instead of spawning
     // OpenConsole.exe. It speaks the ConPTY protocol over the same pipe, so everything else here is unchanged.
-    // Returns false (=> use the out-of-process ConPTY) if it's not enabled or anything fails.
+    // Returns false (=> use the out-of-process ConPTY) if it's disabled or anything fails.
     // NOTE: the DLL talks to the console driver (condrv) directly, which is not a documented public API.
 #if defined(ENABLE_EXPERIMENTAL_INPROC_CONPTY)
+    // Only the exact value "0" opts out; unset or any other value leaves the feature on.
+    static bool _InprocFeatureOptedOut(const wchar_t* name) noexcept
+    {
+        wchar_t flag[8]{};
+        return GetEnvironmentVariableW(name, flag, ARRAYSIZE(flag)) == 1 && flag[0] == L'0';
+    }
+
+    // Path oracle for packaged checks: Local\WtInprocStatus-<pid> = LONG64[8] { version = 1, in-proc sessions started,
+    // ...of those with direct write, ...of those without direct write, reserved... }. Counted from the path actually taken
+    // after start() succeeded. Best-effort: a missing mapping is inconclusive, never "off".
+    static void _CountInprocSession(bool directWrite) noexcept
+    {
+        static constexpr size_t slots = 8;
+        static LONG64* const status = []() noexcept -> LONG64* {
+            wchar_t name[64]{};
+            swprintf_s(name, L"Local\\WtInprocStatus-%lu", GetCurrentProcessId());
+            wil::unique_handle mapping{ CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, slots * sizeof(LONG64), &name[0]) };
+            if (!mapping)
+            {
+                return nullptr;
+            }
+            const auto view = static_cast<LONG64*>(MapViewOfFile(mapping.get(), FILE_MAP_WRITE, 0, 0, slots * sizeof(LONG64)));
+            if (view)
+            {
+                InterlockedExchange64(&view[0], 1);
+                // The name only resolves while a handle is open, so keep it for the process lifetime.
+                (void)mapping.release();
+            }
+            return view;
+        }();
+        if (status)
+        {
+            InterlockedIncrement64(&status[1]);
+            InterlockedIncrement64(&status[directWrite ? 2 : 3]);
+        }
+    }
+
     bool ConptyConnection::_StartInprocPseudoConsole(til::size dimensions, HANDLE clientPipe) noexcept
     try
     {
-        wchar_t flag[8]{};
-        if (GetEnvironmentVariableW(L"WT_INPROC_CONPTY", flag, ARRAYSIZE(flag)) != 1 || flag[0] != L'1')
+        if (_InprocFeatureOptedOut(L"WT_INPROC_CONPTY"))
         {
             return false;
         }
@@ -1132,8 +1168,9 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         const auto start = reinterpret_cast<PFN_InprocConptyStart>(GetProcAddress(module, INPROC_CONPTY_START_EXPORT));
         THROW_LAST_ERROR_IF_NULL(start);
 
-        // Direct-write prototype: opt-in on top of WT_INPROC_CONPTY.
-        if (GetEnvironmentVariableW(L"WT_INPROC_DIRECT_WRITE", flag, ARRAYSIZE(flag)) == 1 && flag[0] == L'1')
+        // Direct-write prototype: on by default on top of in-process ConPTY; opt out via WT_INPROC_DIRECT_WRITE=0.
+        bool directWrite = false;
+        if (!_InprocFeatureOptedOut(L"WT_INPROC_DIRECT_WRITE"))
         {
             const auto setSink = reinterpret_cast<PFN_InprocConptySetOutputSink>(GetProcAddress(module, INPROC_CONPTY_SET_OUTPUT_SINK_EXPORT));
             THROW_LAST_ERROR_IF_NULL(setSink);
@@ -1162,6 +1199,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             const std::lock_guard guard{ _startMutex };
             sink->handler = _closeRequested ? nullptr : _inprocSnapshotHandler;
             _inprocSink = sink.release();
+            directWrite = true;
         }
 
         HANDLE reference{}, signal{}, exited{};
@@ -1180,6 +1218,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         ownedSignal.release();
         _inprocExited = std::move(exitedWait);
         _inprocExitWait = std::move(wait);
+        _CountInprocSession(directWrite);
         return true;
     }
     catch (...)

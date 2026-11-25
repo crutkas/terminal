@@ -93,13 +93,13 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         // Start() may run off the UI thread; serializes it against the methods that touch _hPC.
         std::recursive_mutex _startMutex;
 
-        // In-process ConPTY (GH#14000 prototype, opt-in via WT_INPROC_CONPTY=1).
+        // In-process ConPTY (GH#14000 prototype, on by default; opt out via WT_INPROC_CONPTY=0).
         bool _StartInprocPseudoConsole(til::size dimensions, HANDLE clientPipe) noexcept;
         static void CALLBACK _InprocExited(PTP_CALLBACK_INSTANCE, PVOID context, PTP_WAIT, TP_WAIT_RESULT) noexcept;
         wil::unique_event_nothrow _inprocExited;
         wil::unique_threadpool_wait _inprocExitWait;
 
-        // Direct-write prototype (WT_INPROC_DIRECT_WRITE=1): conhost hands output to us through
+        // Direct-write prototype (on by default; opt out via WT_INPROC_DIRECT_WRITE=0): conhost hands output to us through
         // callbacks instead of the pipe. Intentionally leaked: the DLL's threads may outlive us.
         struct InprocSink
         {
