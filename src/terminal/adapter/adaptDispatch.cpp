@@ -173,17 +173,15 @@ void AdaptDispatch::_DiscardImageMutationNotifications() noexcept
     _speculativeViewportOrigin.reset();
 }
 
-class AdaptDispatch::ImageMutationGuard final : public TextBuffer::MutationJournal
+class AdaptDispatch::ImageMutationGuard final
 {
 public:
     // Every print and erase creates a guard, and almost every one is in a session without relative
-    // virtual placements, where it must stay an inlined depth counter. The snapshot work lives in
-    // the cold _activate()/_complete() helpers because functions with try/catch aren't inlined.
-    explicit ImageMutationGuard(AdaptDispatch& dispatch) :
-        _dispatch{ dispatch },
-        _root{ dispatch._imageMutationDepth++ == 0 }
+    // virtual placements, where it must stay an inlined depth counter plus a null pointer.
+    explicit ImageMutationGuard(AdaptDispatch& dispatch) noexcept :
+        _dispatch{ dispatch }
     {
-        if (_root && dispatch._kittyParser && dispatch._kittyParser->HasRelativeVirtualDescendants()) [[unlikely]]
+        if (dispatch._imageMutationDepth++ == 0 && dispatch._kittyParser && dispatch._kittyParser->HasRelativeVirtualDescendants()) [[unlikely]]
         {
             _activate();
         }
@@ -198,7 +196,39 @@ public:
         }
     }
 
+    ImageMutationGuard(const ImageMutationGuard&) = delete;
+    ImageMutationGuard& operator=(const ImageMutationGuard&) = delete;
+
     explicit operator bool() const noexcept
+    {
+        return _ready;
+    }
+
+    void Fail() noexcept;
+
+private:
+    class ActiveState;
+
+    __declspec(noinline) void _activate() noexcept;
+    __declspec(noinline) void _complete() noexcept;
+
+    AdaptDispatch& _dispatch;
+    ActiveState* _active = nullptr;
+    bool _ready = true;
+};
+
+// The snapshot/journal state of an active ImageMutationGuard. It's heap-allocated only when a
+// session has relative virtual placements, so inactive guards carry no vtable, vectors or
+// shared_ptr to construct and destroy.
+class AdaptDispatch::ImageMutationGuard::ActiveState final : public TextBuffer::MutationJournal
+{
+public:
+    explicit ActiveState(AdaptDispatch& dispatch) noexcept :
+        _dispatch{ dispatch }
+    {
+    }
+
+    bool ready() const noexcept
     {
         return _ready;
     }
@@ -224,11 +254,9 @@ public:
         }
     }
 
-private:
-    __declspec(noinline) void _activate()
+    void Activate() noexcept
     {
         // std::uncaught_exceptions() costs an FLS lookup per call, so only active guards query it.
-        _active = true;
         _uncaughtExceptions = std::uncaught_exceptions();
         try
         {
@@ -266,7 +294,7 @@ private:
         }
     }
 
-    __declspec(noinline) void _complete() noexcept
+    void Complete() noexcept
     {
         _detach();
         const auto failed = _failed || std::uncaught_exceptions() > _uncaughtExceptions;
@@ -333,14 +361,38 @@ private:
     }
 
     AdaptDispatch& _dispatch;
-    bool _root = false;
-    bool _active = false;
     bool _ready = true;
     bool _failed = false;
     int _uncaughtExceptions = 0;
     std::vector<std::unique_ptr<BufferSnapshot>> _buffers;
     std::shared_ptr<KittyParser::MutationSnapshot> _kittySnapshot;
 };
+
+void AdaptDispatch::ImageMutationGuard::Fail() noexcept
+{
+    if (_active)
+    {
+        _active->Fail();
+    }
+}
+
+void AdaptDispatch::ImageMutationGuard::_activate() noexcept
+{
+    _active = new (std::nothrow) ActiveState{ _dispatch };
+    if (!_active)
+    {
+        _ready = false;
+        return;
+    }
+    _active->Activate();
+    _ready = _active->ready();
+}
+
+void AdaptDispatch::ImageMutationGuard::_complete() noexcept
+{
+    _active->Complete();
+    delete _active;
+}
 
 void AdaptDispatch::UnknownSequence() noexcept
 {
