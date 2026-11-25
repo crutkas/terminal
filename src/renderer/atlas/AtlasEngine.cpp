@@ -58,6 +58,14 @@ AtlasEngine::AtlasEngine()
 [[nodiscard]] HRESULT AtlasEngine::StartPaint() noexcept
 try
 {
+    // A previous frame may have failed between StartPaint() and FinishPaintUnlocked().
+    // Its rows get redrawn in full by the renderer's retry, so drop anything left over.
+    _api.stagingActive = false;
+    _api.stagingHr = S_OK;
+    _api.stagedLines.clear();
+    _api.stagedText.clear();
+    _api.stagedColumns.clear();
+
     if (const auto hwnd = _api.s->target->hwnd)
     {
         RECT rect;
@@ -258,6 +266,7 @@ try
         }
     }
 
+    _api.stagingActive = true;
     return S_OK;
 }
 CATCH_RETURN()
@@ -283,6 +292,61 @@ try
     return S_OK;
 }
 CATCH_RETURN()
+
+// Runs on the render thread after the console lock was released. Text shaping (font fallback,
+// script analysis and glyph lookup) only reads the staged lines and engine-owned state
+// (_p.s, _p.rows, the color bitmaps and the font-dependent _api fields), all of which
+// are written exclusively by this thread inside StartPaint() / Paint*().
+[[nodiscard]] HRESULT AtlasEngine::FinishPaintUnlocked() noexcept
+{
+    if (FAILED(_api.stagingHr))
+    {
+        const auto hr = _api.stagingHr;
+        _api.stagingHr = S_OK;
+        _api.stagingActive = false;
+        _api.stagedLines.clear();
+        _api.stagedText.clear();
+        _api.stagedColumns.clear();
+        return hr;
+    }
+
+    if (!_api.stagingActive)
+    {
+        return S_OK;
+    }
+
+    _api.stagingActive = false;
+
+    const auto savedAttributes = _api.attributes;
+    const auto savedCoord = _api.lastPaintBufferLineCoord;
+    const auto cleanup = wil::scope_exit([&]() noexcept {
+        _api.attributes = savedAttributes;
+        _api.lastPaintBufferLineCoord = savedCoord;
+        _api.bufferLine.clear();
+        _api.bufferLineColumn.clear();
+        _api.stagedLines.clear();
+        _api.stagedText.clear();
+        _api.stagedColumns.clear();
+    });
+
+    // The first failure fails the whole frame. The renderer then skips Present()
+    // and retries with everything invalidated, like any other failed paint.
+    try
+    {
+        for (const auto& line : _api.stagedLines)
+        {
+            const auto text = _api.stagedText.begin() + line.textOffset;
+            const auto columns = _api.stagedColumns.begin() + line.columnOffset;
+            _api.bufferLine.assign(text, text + line.textLength);
+            _api.bufferLineColumn.assign(columns, columns + line.textLength + 1);
+            _api.attributes = line.attributes;
+            _api.lastPaintBufferLineCoord = line.coord;
+            _shapeBufferLine();
+        }
+    }
+    CATCH_RETURN();
+    return S_OK;
+}
 
 [[nodiscard]] HRESULT AtlasEngine::ScrollFrame() noexcept
 {
@@ -810,6 +874,56 @@ void AtlasEngine::_recreateCellCountDependentResources()
 }
 
 void AtlasEngine::_flushBufferLine()
+{
+    if (_api.bufferLine.empty())
+    {
+        return;
+    }
+
+    if (_api.stagingActive)
+    {
+        const auto cleanup = wil::scope_exit([this]() noexcept {
+            _api.bufferLine.clear();
+            _api.bufferLineColumn.clear();
+        });
+
+        Expects(_api.bufferLineColumn.size() == _api.bufferLine.size() + 1);
+
+        ApiState::StagedLine line;
+        line.textOffset = gsl::narrow<u32>(_api.stagedText.size());
+        line.textLength = gsl::narrow<u32>(_api.bufferLine.size());
+        line.columnOffset = gsl::narrow<u32>(_api.stagedColumns.size());
+        line.coord = _api.lastPaintBufferLineCoord;
+        line.attributes = _api.attributes;
+
+        // Publish the descriptor only once both arenas hold its data. On failure, roll the
+        // arenas back so no partial line remains; the exception then fails the frame.
+        auto rollback = wil::scope_exit([&]() noexcept {
+            _api.stagedText.resize(line.textOffset);
+            _api.stagedColumns.resize(line.columnOffset);
+        });
+        try
+        {
+            _api.stagedText.insert(_api.stagedText.end(), _api.bufferLine.begin(), _api.bufferLine.end());
+            _api.stagedColumns.insert(_api.stagedColumns.end(), _api.bufferLineColumn.begin(), _api.bufferLineColumn.end());
+            _api.stagedLines.push_back(line);
+        }
+        catch (...)
+        {
+            if (SUCCEEDED(_api.stagingHr))
+            {
+                _api.stagingHr = wil::ResultFromCaughtException();
+            }
+            throw;
+        }
+        rollback.release();
+        return;
+    }
+
+    _shapeBufferLine();
+}
+
+void AtlasEngine::_shapeBufferLine()
 {
     if (_api.bufferLine.empty())
     {

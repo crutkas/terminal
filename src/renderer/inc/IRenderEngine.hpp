@@ -131,6 +131,9 @@ namespace Microsoft::Console::Render
         // Renderer may coalesce several Invalidate() calls into one with the union rect.
         [[nodiscard]] virtual bool SupportsDeferredInvalidate() const noexcept { return false; }
         [[nodiscard]] virtual bool WaitUntilCanRender(HANDLE shutdownEvent) noexcept = 0; // Returns false, if shutdownEvent is signaled
+        // Called after EndPaint() once the console lock has been released and before Present().
+        // Engines may finish work here that only touches engine-owned state captured during painting.
+        [[nodiscard]] virtual HRESULT FinishPaintUnlocked() noexcept { return S_OK; }
         [[nodiscard]] virtual HRESULT Present(HANDLE shutdownEvent) noexcept = 0;
         [[nodiscard]] virtual HRESULT ScrollFrame() noexcept = 0;
         [[nodiscard]] virtual HRESULT Invalidate(const til::rect* psrRegion) noexcept = 0;

@@ -789,6 +789,8 @@ try
 
     for (const auto pEngine : enginesToPresent)
     {
+        // A shaping failure must not be presented: fail the frame so PaintFrame() re-invalidates and retries.
+        RETURN_IF_FAILED(pEngine->FinishPaintUnlocked());
         RETURN_IF_FAILED(pEngine->Present(_shutdownEvent.get()));
     }
 

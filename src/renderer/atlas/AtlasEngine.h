@@ -29,6 +29,7 @@ namespace Microsoft::Console::Render::Atlas
         // Invalidate() only widens invalidatedRows by min/max, so a union of rects is equivalent.
         [[nodiscard]] bool SupportsDeferredInvalidate() const noexcept override { return true; }
         [[nodiscard]] bool WaitUntilCanRender(HANDLE shutdownEvent) noexcept override;
+        [[nodiscard]] HRESULT FinishPaintUnlocked() noexcept override;
         [[nodiscard]] HRESULT Present(HANDLE shutdownEvent) noexcept override;
         [[nodiscard]] HRESULT ScrollFrame() noexcept override;
         [[nodiscard]] HRESULT Invalidate(const til::rect* psrRegion) noexcept override;
@@ -89,6 +90,7 @@ namespace Microsoft::Console::Render::Atlas
         void _recreateFontDependentResources();
         void _recreateCellCountDependentResources();
         void _flushBufferLine();
+        void _shapeBufferLine();
         void _mapRegularText(size_t offBeg, size_t offEnd);
         void _mapBuiltinGlyphs(size_t offBeg, size_t offEnd);
         void _mapCharacters(const wchar_t* text, u32 textLength, u32* mappedLength, IDWriteFontFace2** mappedFontFace) const;
@@ -146,6 +148,24 @@ namespace Microsoft::Console::Render::Atlas
 
             std::vector<wchar_t> bufferLine;
             std::vector<u16> bufferLineColumn;
+
+            // Lines captured under the console lock between StartPaint() and EndPaint(),
+            // shaped by FinishPaintUnlocked() after the lock has been released.
+            struct StagedLine
+            {
+                u32 textOffset = 0;
+                u32 textLength = 0;
+                u32 columnOffset = 0;
+                u16x2 coord{};
+                FontRelevantAttributes attributes = FontRelevantAttributes::None;
+            };
+            std::vector<StagedLine> stagedLines;
+            std::vector<wchar_t> stagedText;
+            std::vector<u16> stagedColumns;
+            bool stagingActive = false;
+            // First staging failure of the current frame. Some callers (e.g. EndPaint) only
+            // log their HRESULT, so FinishPaintUnlocked() returns it to fail the frame.
+            HRESULT stagingHr = S_OK;
 
             std::array<Buffer<DWRITE_FONT_AXIS_VALUE>, 4> textFormatAxes;
             std::vector<TextAnalysisSinkResult> analysisResults;
