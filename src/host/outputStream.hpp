@@ -36,6 +36,7 @@ public:
     bool IsConPTY() const noexcept override;
     Microsoft::Console::VirtualTerminal::StateMachine& GetStateMachine() override;
     BufferState GetBufferAndViewport() override;
+    const uint64_t* GetBufferStateGeneration() const noexcept override;
     void SetViewportPosition(const til::point position) override;
     void SetViewportPositionInternal(const til::point position) override;
     void RestoreViewportPositionInternal(const til::point position) override;

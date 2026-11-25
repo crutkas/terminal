@@ -180,6 +180,12 @@ public:
     short WheelDelta = 0;
     short HWheelDelta = 0;
     SCREEN_INFORMATION* Next = nullptr;
+    // Incremented after every change to the screen buffer list, the active buffer, or any
+    // buffer's _textBuffer, _viewport or _virtualBottom, i.e. to anything that
+    // ConhostInternalGetSet::GetBufferAndViewport() returns, so that the VT PageManager
+    // can cache that result. Over-counting is harmless; missing a change is not.
+    static inline uint64_t s_bufferStateGeneration = 1;
+    static void s_BufferStateChanged() noexcept { ++s_bufferStateGeneration; }
     BYTE WriteConsoleDbcsLeadByte[2] = { 0, 0 };
     BYTE FillOutDbcsLeadChar = 0;
     UINT ScrollScale = 1;

@@ -91,6 +91,7 @@ public:
                                                            TextAttribute{ FOREGROUND_BLUE | FOREGROUND_INTENSITY | BACKGROUND_RED },
                                                            uiCursorSize,
                                                            &gci.pCurrentScreenBuffer));
+        SCREEN_INFORMATION::s_BufferStateChanged();
 
         // If we have a renderer, we need to call EnablePainting to initialize
         // the viewport. If not, we mark the text buffer as inactive so that it
@@ -109,6 +110,7 @@ public:
     {
         const CONSOLE_INFORMATION& gci = Microsoft::Console::Interactivity::ServiceLocator::LocateGlobals().getConsoleInformation();
         delete gci.pCurrentScreenBuffer;
+        SCREEN_INFORMATION::s_BufferStateChanged();
     }
 
     void PrepareGlobalInputBuffer()
@@ -161,6 +163,7 @@ public:
                                                         TextAttribute{ FOREGROUND_BLUE | FOREGROUND_GREEN | BACKGROUND_RED | BACKGROUND_INTENSITY };
 
         m_backupTextBufferInfo.swap(gci.pCurrentScreenBuffer->_textBuffer);
+        SCREEN_INFORMATION::s_BufferStateChanged();
         try
         {
             std::unique_ptr<TextBuffer> textBuffer = std::make_unique<TextBuffer>(coordScreenBufferSize,
@@ -177,6 +180,7 @@ public:
                 m_hrTextBufferInfo = S_OK;
             }
             gci.pCurrentScreenBuffer->_textBuffer.swap(textBuffer);
+            SCREEN_INFORMATION::s_BufferStateChanged();
 
             // If we have a renderer, we need to call EnablePainting to initialize
             // the viewport. If not, we mark the text buffer as inactive so that it
@@ -202,6 +206,7 @@ public:
         VERIFY_IS_TRUE(gci.HasActiveOutputBuffer());
 
         gci.pCurrentScreenBuffer->_textBuffer.swap(m_backupTextBufferInfo);
+        SCREEN_INFORMATION::s_BufferStateChanged();
     }
 
     void FillTextBuffer()

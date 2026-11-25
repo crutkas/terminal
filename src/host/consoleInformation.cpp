@@ -112,6 +112,7 @@ ULONG CONSOLE_INFORMATION::GetCSRecursionCount() const noexcept
 
     delete gci.ScreenBuffers;
     gci.ScreenBuffers = nullptr;
+    SCREEN_INFORMATION::s_BufferStateChanged();
 
 ErrorExit2:
     delete gci.pInputBuffer;
@@ -229,6 +230,7 @@ void CONSOLE_INFORMATION::SetActiveOutputBuffer(SCREEN_INFORMATION& screenBuffer
         pCurrentScreenBuffer->GetTextBuffer().SetAsActiveBuffer(false);
     }
     pCurrentScreenBuffer = &screenBuffer;
+    SCREEN_INFORMATION::s_BufferStateChanged();
     pCurrentScreenBuffer->GetTextBuffer().SetAsActiveBuffer(true);
 }
 

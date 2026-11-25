@@ -97,6 +97,11 @@ ITerminalApi::BufferState ConhostInternalGetSet::GetBufferAndViewport()
     return { info.GetTextBuffer(), info.GetVirtualViewport().ToExclusive(), info.Next == nullptr };
 }
 
+const uint64_t* ConhostInternalGetSet::GetBufferStateGeneration() const noexcept
+{
+    return &SCREEN_INFORMATION::s_bufferStateGeneration;
+}
+
 // Routine Description:
 // - Sets the position of the window viewport.
 // Arguments:

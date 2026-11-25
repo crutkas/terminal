@@ -6120,6 +6120,7 @@ void ScreenBufferTests::RestoreDownAltBufferWithTerminalScrolling()
     auto& siMain = gci.GetActiveOutputBuffer();
     auto coordFontSize = siMain.GetScreenFontSize();
     siMain._virtualBottom = siMain._viewport.BottomInclusive();
+    SCREEN_INFORMATION::s_BufferStateChanged();
 
     auto originalView = siMain._viewport;
 
@@ -6188,6 +6189,7 @@ void ScreenBufferTests::SnapCursorWithTerminalScrolling()
     auto& cursor = si.GetTextBuffer().GetCursor();
     const auto originalView = si._viewport;
     si._virtualBottom = originalView.BottomInclusive();
+    SCREEN_INFORMATION::s_BufferStateChanged();
 
     Log::Comment(NoThrowString().Format(
         L"cursor=%s", VerifyOutputTraits<til::point>::ToString(cursor.GetPosition()).GetBuffer()));

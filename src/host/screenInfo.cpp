@@ -164,6 +164,7 @@ void SCREEN_INFORMATION::s_InsertScreenBuffer(_In_ SCREEN_INFORMATION* const pSc
 
     pScreenInfo->Next = gci.ScreenBuffers;
     gci.ScreenBuffers = pScreenInfo;
+    s_BufferStateChanged();
 }
 
 // Routine Description:
@@ -182,6 +183,7 @@ void SCREEN_INFORMATION::s_RemoveScreenBuffer(_In_ SCREEN_INFORMATION* const pSc
     if (pScreenInfo == gci.ScreenBuffers)
     {
         gci.ScreenBuffers = pScreenInfo->Next;
+        s_BufferStateChanged();
     }
     else
     {
@@ -200,6 +202,7 @@ void SCREEN_INFORMATION::s_RemoveScreenBuffer(_In_ SCREEN_INFORMATION* const pSc
 
         FAIL_FAST_IF_NULL(Cur);
         Prev->Next = Cur->Next;
+        s_BufferStateChanged();
     }
 
     if (pScreenInfo == gci.pCurrentScreenBuffer &&
@@ -212,6 +215,7 @@ void SCREEN_INFORMATION::s_RemoveScreenBuffer(_In_ SCREEN_INFORMATION* const pSc
         else
         {
             gci.pCurrentScreenBuffer = nullptr;
+            s_BufferStateChanged();
         }
     }
 
@@ -767,9 +771,11 @@ void SCREEN_INFORMATION::SetViewportOriginInternal(til::point position) noexcept
     position.x = std::clamp(position.x, 0, bufferSize.width - viewSize.width);
     position.y = std::clamp(position.y, 0, bufferSize.height - viewSize.height);
     _viewport = Viewport::FromDimensions(position, viewSize);
+    s_BufferStateChanged();
     if (_virtualBottom < _viewport.BottomInclusive())
     {
         _virtualBottom = _viewport.BottomInclusive();
+        s_BufferStateChanged();
     }
 }
 
@@ -784,6 +790,7 @@ void SCREEN_INFORMATION::RestoreViewportOriginInternal() noexcept
     {
         _viewport = _speculativeViewportState->viewport;
         _virtualBottom = _speculativeViewportState->virtualBottom;
+        s_BufferStateChanged();
         _speculativeViewportState.reset();
     }
 }
@@ -1177,6 +1184,7 @@ void SCREEN_INFORMATION::_InternalSetViewportSize(const til::size* const pcoordS
         _virtualBottom < newViewport.Height() - 1)
     {
         _virtualBottom = srNewViewport.bottom;
+        s_BufferStateChanged();
     }
 
     _CommitViewport(newViewport);
@@ -1237,6 +1245,7 @@ void SCREEN_INFORMATION::_CommitViewport(const Viewport& viewport)
     }
 
     _viewport = viewport;
+    s_BufferStateChanged();
     Tracing::s_TraceWindowViewport(_viewport);
 }
 
@@ -1377,6 +1386,7 @@ try
 
     // We can't let it extend past the bottom of the buffer either.
     _virtualBottom = std::min(_virtualBottom, newTextBuffer->GetSize().BottomInclusive());
+    s_BufferStateChanged();
 
     // Adjust the viewport so the cursor doesn't wildly fly off up or down.
     const auto sCursorHeightInViewportAfter = cursorRow - _viewport.Top();
@@ -1396,6 +1406,7 @@ try
     auto previousTextBuffer = std::move(_textBuffer);
     _textBuffer = std::move(newTextBuffer);
     _viewport = speculativeViewport;
+    s_BufferStateChanged();
     if (_stateMachine)
     {
         auto& engine = reinterpret_cast<OutputStateMachineEngine&>(_stateMachine->Engine());
@@ -1404,11 +1415,14 @@ try
             newTextBuffer = std::move(_textBuffer);
             _textBuffer = std::move(previousTextBuffer);
             _viewport = previousViewport;
+            s_BufferStateChanged();
             _virtualBottom = previousVirtualBottom;
+            s_BufferStateChanged();
             return STATUS_UNSUCCESSFUL;
         }
     }
     _viewport = previousViewport;
+    s_BufferStateChanged();
     LOG_IF_FAILED(SetViewportOrigin(true, speculativeOrigin, false));
     return STATUS_SUCCESS;
 }
@@ -1751,6 +1765,7 @@ void SCREEN_INFORMATION::SetCursorDBMode(const bool DoubleCursor)
     if (Position.y > _virtualBottom)
     {
         _virtualBottom = Position.y;
+        s_BufferStateChanged();
     }
 
     return STATUS_SUCCESS;
@@ -2005,6 +2020,7 @@ void SCREEN_INFORMATION::_handleDeferredResize(SCREEN_INFORMATION& siMain)
 
         psiNewAltBuffer->_psiMainBuffer = &siMain;
         siMain._psiAlternateBuffer = psiNewAltBuffer;
+        s_BufferStateChanged();
 
         if (psiOldAltBuffer != nullptr)
         {
@@ -2038,6 +2054,7 @@ void SCREEN_INFORMATION::UseMainScreenBuffer()
 
         auto psiAlt = psiMain->_psiAlternateBuffer;
         psiMain->_psiAlternateBuffer = nullptr;
+        s_BufferStateChanged();
 
         // Copy the alt buffer's cursor style and visibility back to the main buffer.
         const auto& altCursor = psiAlt->GetTextBuffer().GetCursor();
@@ -2470,6 +2487,7 @@ TextBufferCellIterator SCREEN_INFORMATION::GetCellDataAt(const til::point at, co
 void SCREEN_INFORMATION::UpdateBottom()
 {
     _virtualBottom = _viewport.BottomInclusive();
+    s_BufferStateChanged();
 }
 
 // Returns the section of the text buffer that would be visible on the screen
