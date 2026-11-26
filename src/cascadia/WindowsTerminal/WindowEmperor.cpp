@@ -121,6 +121,8 @@ struct Handoff
 
 // Serializes all relevant parameters to a byte blob for a WM_COPYDATA message.
 // This allows us to hand off an invocation to an existing instance of the Terminal.
+// NOTE: the wt/wtd launcher shim (src/cascadia/wt/shim.cpp) builds the same payload and
+// window class name for its hand-off fast path; keep the two in sync.
 static std::vector<uint8_t> serializeHandoffPayload(int nCmdShow)
 {
     const auto args = GetCommandLineW();

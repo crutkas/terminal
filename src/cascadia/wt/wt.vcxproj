@@ -31,7 +31,8 @@
   <ItemDefinitionGroup>
     <Link>
       <!-- Remove all non-onecore dependencies -->
-      <AdditionalDependencies>onecore.lib</AdditionalDependencies>
+      <!-- user32/advapi32: the hand-off fast path (FindWindow, WM_COPYDATA, token membership). -->
+      <AdditionalDependencies>onecore.lib;user32.lib;advapi32.lib</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
 </Project>
