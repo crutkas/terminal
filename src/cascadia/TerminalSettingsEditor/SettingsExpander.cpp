@@ -6,6 +6,7 @@
 #include "SettingsExpander.g.cpp"
 #include "SettingsExpanderItemStyleSelector.g.cpp"
 #include "SettingsControlsHelpers.h"
+#include <winrt/Microsoft.UI.Xaml.Media.Animation.h>
 
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
@@ -170,6 +171,64 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             // Push our initial ItemsSource through to the host and stamp item-container styles.
             _UpdateItemsSource();
+        }
+
+        // The expand slide and chevron rotation live in the visual-state storyboards (not in
+        // VisualTransitions), so the Expander's initial GoToState(useTransitions=false) still plays
+        // them. An expander that starts expanded would visibly animate open on every page navigation.
+        // Once the template is realized (before the first frame renders), jump those storyboards to
+        // their final values. Later user toggles go through GoToState again and still animate.
+        _expanderLoadedRevoker.revoke();
+        if (const auto expander{ GetTemplateChild(hstring{ L"PART_Expander" }).try_as<Controls::Control>() })
+        {
+            _expanderLoadedRevoker = expander.Loaded(winrt::auto_revoke, [](const IInspectable& sender, const RoutedEventArgs&) {
+                if (const auto control{ sender.try_as<Controls::Control>() })
+                {
+                    _SkipInitialStateAnimations(control);
+                    // The header toggle button holds the chevron rotation.
+                    if (const auto root{ Media::VisualTreeHelper::GetChildrenCount(control) > 0 ? Media::VisualTreeHelper::GetChild(control, 0) : nullptr })
+                    {
+                        const auto count = Media::VisualTreeHelper::GetChildrenCount(root);
+                        for (int32_t i = 0; i < count; ++i)
+                        {
+                            if (const auto header{ Media::VisualTreeHelper::GetChild(root, i).try_as<Controls::Primitives::ToggleButton>() })
+                            {
+                                _SkipInitialStateAnimations(header);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    void SettingsExpander::_SkipInitialStateAnimations(const Controls::Control& control)
+    {
+        if (Media::VisualTreeHelper::GetChildrenCount(control) == 0)
+        {
+            return;
+        }
+        const auto root{ Media::VisualTreeHelper::GetChild(control, 0).try_as<FrameworkElement>() };
+        if (!root)
+        {
+            return;
+        }
+        for (const auto& group : VisualStateManager::GetVisualStateGroups(root))
+        {
+            if (const auto state{ group.CurrentState() })
+            {
+                if (const auto storyboard{ state.Storyboard() })
+                {
+                    try
+                    {
+                        if (storyboard.GetCurrentState() != Media::Animation::ClockState::Stopped)
+                        {
+                            storyboard.SkipToFill();
+                        }
+                    }
+                    CATCH_LOG();
+                }
+            }
         }
     }
 

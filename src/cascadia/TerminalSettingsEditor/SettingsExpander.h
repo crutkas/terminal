@@ -58,8 +58,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void _UpdateItemsSource();
         void _SubscribeToItemsVectorChanged();
         void _ApplyItemContainerStyles();
+        static void _SkipInitialStateAnimations(const Microsoft::UI::Xaml::Controls::Control& control);
 
         Microsoft::UI::Xaml::Controls::ItemsControl _itemsHost{ nullptr };
+        Microsoft::UI::Xaml::FrameworkElement::Loaded_revoker _expanderLoadedRevoker;
         winrt::Windows::Foundation::Collections::IObservableVector<winrt::Windows::Foundation::IInspectable>::VectorChanged_revoker _itemsVectorChangedRevoker;
     };
 
