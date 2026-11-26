@@ -387,15 +387,6 @@ void IslandWindow::Initialize()
     _rootGrid = winrt::Microsoft::UI::Xaml::Controls::Grid();
     _source.Content(_rootGrid);
 
-    // initialize the taskbar object
-    if (auto taskbar = wil::CoCreateInstanceNoThrow<ITaskbarList3>(CLSID_TaskbarList))
-    {
-        if (SUCCEEDED(taskbar->HrInit()))
-        {
-            _taskbar = std::move(taskbar);
-        }
-    }
-
     _systemMenuNextItemId = IDM_SYSTEM_MENU_BEGIN;
 
     // WinUI 3 islands have no emergency backstop, so the system-XAML
@@ -941,6 +932,24 @@ void IslandWindow::FlashTaskbar()
 // - progress: indicates the progress value
 void IslandWindow::SetTaskbarProgress(const size_t state, const size_t progress)
 {
+    // The taskbar object (and explorerframe.dll behind it) is created on first use
+    // instead of at window creation, so startup doesn't pay for it.
+    if (!_taskbar)
+    {
+        if (state == 0 || _taskbarInitFailed)
+        {
+            return;
+        }
+        if (auto taskbar = wil::CoCreateInstanceNoThrow<ITaskbarList3>(CLSID_TaskbarList); taskbar && SUCCEEDED(taskbar->HrInit()))
+        {
+            _taskbar = std::move(taskbar);
+        }
+        else
+        {
+            _taskbarInitFailed = true;
+            return;
+        }
+    }
     if (_taskbar)
     {
         switch (state)

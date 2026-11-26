@@ -99,6 +99,7 @@ protected:
     winrt::Microsoft::UI::Xaml::Hosting::DesktopWindowXamlSource _source; // nulled in ctor
     winrt::Microsoft::UI::Xaml::Controls::Grid _rootGrid; // nulled in ctor
     wil::com_ptr<ITaskbarList3> _taskbar;
+    bool _taskbarInitFailed{ false };
 
     std::function<void(const HWND, const til::rect&)> _pfnCreateCallback;
     std::function<float(bool, float)> _pfnSnapDimensionCallback;
