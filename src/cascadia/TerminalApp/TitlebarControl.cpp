@@ -9,6 +9,11 @@
 #include "TitlebarControl.h"
 #include "../../types/inc/ColorFix.hpp"
 
+#include <wincodec.h>
+#include <robuffer.h>
+#include <winrt/Windows.Storage.Streams.h>
+#include <wil/win32_helpers.h>
+
 #include "TitlebarControl.g.cpp"
 
 using namespace winrt::Microsoft::UI::Xaml;
@@ -19,6 +24,7 @@ namespace winrt::TerminalApp::implementation
         _window{ reinterpret_cast<HWND>(handle) }
     {
         InitializeComponent();
+        _LoadAppIcon();
 
         // Register our event handlers on the MMC buttons.
         MinMaxCloseControl().MinimizeClick({ this, &TitlebarControl::Minimize_Click });
@@ -44,6 +50,58 @@ namespace winrt::TerminalApp::implementation
             }
         });
     }
+
+    // The app icon's XAML BitmapImage is decoded asynchronously, so the icon used
+    // to pop in a frame after the window appeared. Decode the (tiny) packaged PNG
+    // here instead, into a WriteableBitmap that is in the window's first frame.
+    // High contrast keeps the XAML source, whose resource lookup picks the
+    // contrast-specific asset; any failure also leaves it in place.
+    void TitlebarControl::_LoadAppIcon() noexcept
+    try
+    {
+        HIGHCONTRASTW hc{ sizeof(hc) };
+        if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && WI_IsFlagSet(hc.dwFlags, HCF_HIGHCONTRASTON))
+        {
+            return;
+        }
+
+        // The icon is 16x16 DIPs; use the packaged target-size asset for its pixel size.
+        const auto dpi = _window ? GetDpiForWindow(_window) : USER_DEFAULT_SCREEN_DPI;
+        const auto pixels = MulDiv(16, dpi ? dpi : USER_DEFAULT_SCREEN_DPI, USER_DEFAULT_SCREEN_DPI);
+        static constexpr int targetSizes[]{ 16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256 };
+        auto size = 256;
+        for (const auto s : targetSizes)
+        {
+            if (s >= pixels)
+            {
+                size = s;
+                break;
+            }
+        }
+        auto path = wil::GetModuleFileNameW<std::wstring>(nullptr);
+        path.resize(path.find_last_of(L'\\') + 1);
+        path += fmt::format(FMT_COMPILE(L"Images\\Square44x44Logo.targetsize-{}.png"), size);
+
+        const auto factory = wil::CoCreateInstance<IWICImagingFactory>(CLSID_WICImagingFactory);
+        wil::com_ptr<IWICBitmapDecoder> decoder;
+        THROW_IF_FAILED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, decoder.addressof()));
+        wil::com_ptr<IWICBitmapFrameDecode> frame;
+        THROW_IF_FAILED(decoder->GetFrame(0, frame.addressof()));
+        wil::com_ptr<IWICFormatConverter> converter;
+        THROW_IF_FAILED(factory->CreateFormatConverter(converter.addressof()));
+        THROW_IF_FAILED(converter->Initialize(frame.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom));
+        UINT width = 0, height = 0;
+        THROW_IF_FAILED(converter->GetSize(&width, &height));
+
+        Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap{ gsl::narrow<int32_t>(width), gsl::narrow<int32_t>(height) };
+        const auto buffer = bitmap.PixelBuffer();
+        uint8_t* data = nullptr;
+        THROW_IF_FAILED(buffer.as<::Windows::Storage::Streams::IBufferByteAccess>()->Buffer(&data));
+        THROW_IF_FAILED(converter->CopyPixels(nullptr, width * 4, width * height * 4, data));
+        bitmap.Invalidate();
+        AppIcon().Source(bitmap);
+    }
+    CATCH_LOG()
 
     float TitlebarControl::CaptionButtonWidth()
     {

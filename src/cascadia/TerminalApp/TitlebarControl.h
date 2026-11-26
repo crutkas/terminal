@@ -37,6 +37,7 @@ namespace winrt::TerminalApp::implementation
         HWND _window{ nullptr }; // non-owning handle; should not be freed in the dtor.
 
         void _backgroundChanged(winrt::Microsoft::UI::Xaml::Media::Brush brush);
+        void _LoadAppIcon() noexcept;
     };
 }
 
