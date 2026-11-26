@@ -137,7 +137,9 @@
                                 <TextBlock FontSize="{ThemeResource BodyTextBlockFontSize}"
                                            Foreground="{ThemeResource TextFillColorPrimary}"
                                            Text="{x:Bind Label}"
-                                           TextTrimming="CharacterEllipsis" />
+                                           MaxLines="2"
+                                           TextTrimming="CharacterEllipsis"
+                                           TextWrapping="WrapWholeWords" />
                             </StackPanel>
 
                             <ToolTipService.ToolTip>
