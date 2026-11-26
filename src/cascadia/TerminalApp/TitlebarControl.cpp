@@ -211,6 +211,14 @@ namespace winrt::TerminalApp::implementation
             return;
         }
 
+        // A transparent titlebar (Mica/default themes) shows the window's own
+        // theme through it, so follow that instead of judging transparent black.
+        if (c.a != 0xff)
+        {
+            MinMaxCloseControl().RequestedTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Default);
+            return;
+        }
+
         constexpr auto lightnessThreshold = 0.6f;
         const auto isBrightColor = ColorFix::GetLightness(c) >= lightnessThreshold;
         MinMaxCloseControl().RequestedTheme(isBrightColor ? winrt::Microsoft::UI::Xaml::ElementTheme::Light :
