@@ -92,8 +92,10 @@ struct InprocDirectWriteLimits
 };
 InprocDirectWriteStats InprocDirectWriteGetStats() noexcept;
 InprocDirectWriteLimits& InprocDirectWriteGetLimits() noexcept;
-// Cancels a pending idle release. Called at rundown before the console lock is taken for good.
-void InprocDirectWriteCancelIdleRelease() noexcept;
+// Called at rundown before the console lock is taken for good, without holding it: stops the idle timer for good,
+// drops a pending callback and waits for a running one, then closes the timer. Returns false if it couldn't wait
+// (the caller holds the console lock or is the callback); the timer then only stays disarmed.
+bool InprocDirectWriteStopIdleRelease() noexcept;
 // NOTE: console lock must be held when calling this routine
 // String has been translated to unicode at this point.
 // `utf8` is the same as for WriteCharsVT.

@@ -51,8 +51,9 @@ namespace
         auto& g = ServiceLocator::LocateGlobals();
         auto& gci = g.getConsoleInformation();
 
-        // A pending idle release would take the console lock below and park forever.
-        InprocDirectWriteCancelIdleRelease();
+        // A pending or running idle release would take the console lock below and park forever. RundownAndExit
+        // has released every console lock this thread held, so this waits for a running callback to finish.
+        InprocDirectWriteStopIdleRelease();
 
         // Lock the console and never unlock it: every other conhost thread of this session parks
         // on the lock and never touches the server, pipes, or buffers again.

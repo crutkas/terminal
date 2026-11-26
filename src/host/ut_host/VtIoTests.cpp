@@ -13,6 +13,7 @@
 #include "../inproc/InprocSnapshot.h"
 
 #include <functional>
+#include <thread>
 
 using namespace WEX::Common;
 using namespace WEX::Logging;
@@ -1343,6 +1344,113 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         size_t written = 0;
         THROW_IF_FAILED(routines.ReadConsoleOutputCharacterWImpl(*screenInfo, { 0, 0 }, chars, written));
         VERIFY_ARE_EQUAL(std::wstring_view{ L"endxxxxx" }, std::wstring_view(chars.data(), written));
+    }
+
+    static InprocDirectWriteStats lockedStats()
+    {
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        gci.LockConsole();
+        const auto stats = InprocDirectWriteGetStats();
+        gci.UnlockConsole();
+        return stats;
+    }
+
+    // Rundown: a pending idle release is dropped, and nothing re-arms the timer afterwards.
+    TEST_METHOD(DirectWriteIdleStopDropsPendingCallback)
+    {
+        const auto cleanup = enableDirectWrite();
+        auto& limits = InprocDirectWriteGetLimits();
+        limits.idleReleaseMs = 200;
+        const std::wstring chunk(2 * limits.trustChars, L'x');
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, chunk));
+
+        VERIFY_IS_TRUE(InprocDirectWriteStopIdleRelease());
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, L"y"));
+        Sleep(600);
+
+        const auto stats = lockedStats();
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, stats.idleCompactions);
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, stats.idleReleases);
+        VERIFY_ARE_EQUAL(chunk.size() + 1, InprocDirectWritePendingSize());
+    }
+
+    // A caller that holds the console lock can't wait for a callback that may need it: it only disarms.
+    TEST_METHOD(DirectWriteIdleStopUnderConsoleLockOnlyDisarms)
+    {
+        const auto cleanup = enableDirectWrite();
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        auto& limits = InprocDirectWriteGetLimits();
+        limits.idleReleaseMs = 200;
+        const std::wstring chunk(2 * limits.trustChars, L'x');
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, chunk));
+
+        gci.LockConsole();
+        const auto waited = InprocDirectWriteStopIdleRelease();
+        gci.UnlockConsole();
+        VERIFY_IS_FALSE(waited);
+        Sleep(600);
+
+        const auto stats = lockedStats();
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, stats.idleCompactions);
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, stats.idleReleases);
+        VERIFY_ARE_EQUAL(chunk.size(), InprocDirectWritePendingSize());
+    }
+
+    // Rundown while the idle callback is inside the (unlocked) snapshot provider: the stop waits for it without
+    // holding the console lock, and once the provider returns and the lock is reacquired, nothing is applied,
+    // released or re-armed.
+    TEST_METHOD(DirectWriteIdleStopWaitsForRunningCallback)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        restartDirect();
+        auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+        auto& fake = fakeTerminal();
+        auto& limits = InprocDirectWriteGetLimits();
+        limits.idleReleaseMs = 50;
+
+        wil::unique_event entered{ wil::EventOptions::ManualReset };
+        wil::unique_event release{ wil::EventOptions::ManualReset };
+        const auto unblock = wil::scope_exit([&] { release.SetEvent(); });
+        fake.mirror = true;
+        fake.during = [&] {
+            entered.SetEvent();
+            release.wait(5000);
+        };
+        writeDirect(L"hello");
+        VERIFY_IS_TRUE(entered.wait(5000));
+
+        std::atomic<int> result{ -1 };
+        std::thread stopper{ [&] { result.store(InprocDirectWriteStopIdleRelease() ? 1 : 0); } };
+        const auto join = wil::scope_exit([&] {
+            release.SetEvent();
+            stopper.join();
+        });
+        Sleep(200);
+        VERIFY_ARE_EQUAL(-1, result.load());
+        // The waiting stopper doesn't hold the console lock.
+        gci.LockConsole();
+        gci.UnlockConsole();
+
+        release.SetEvent();
+        for (auto i = 0; i < 500 && result.load() < 0; ++i)
+        {
+            Sleep(10);
+        }
+        VERIFY_ARE_EQUAL(1, result.load());
+
+        auto stats = lockedStats();
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.idleCompactions);
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, stats.idleReleases);
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, stats.trustEstablished);
+        VERIFY_ARE_EQUAL(1, fake.calls);
+        VERIFY_ARE_EQUAL(0, fake.lockedCalls);
+
+        writeDirect(L"world");
+        Sleep(300);
+        stats = lockedStats();
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, stats.idleCompactions);
+        VERIFY_ARE_EQUAL(1, fake.calls);
     }
 
     TEST_METHOD(DirectWriteIncoherentReadBackFailsClosed)

@@ -435,6 +435,11 @@ namespace
         uint64_t idleArmedWrites = 0;
         bool idleArmed = false;
         std::atomic<PTP_TIMER> idleTimer{ nullptr };
+        // Set at rundown, before the console lock is taken for good: the idle timer never re-arms, and a callback
+        // that is pending or already running takes the console lock no further than rundown's wait allows.
+        std::atomic<bool> idleStopping{ false };
+        // The threadpool thread currently inside idleReleaseCallback, if any.
+        std::atomic<DWORD> idleCallbackThread{ 0 };
         // InprocDirectWriteCompact is waiting for a snapshot with the console unlocked. Only one may be in flight.
         bool snapshotting = false;
     };
@@ -471,6 +476,11 @@ namespace
 
     void armIdleRelease(DirectWriteLog& log) noexcept;
 
+    bool idleStopped(const Globals& g, const DirectWriteLog& log) noexcept
+    {
+        return log.idleStopping.load() || g.inprocExiting.load();
+    }
+
     // Threadpool timer: once no direct write arrived since the timer was armed, brings conhost up to date with a
     // non-empty log (the same coherent compaction an unlocked boundary does) and frees the log's buffer.
     // Streaming keeps the buffer (no re-reserve per compaction); an idle session gives it back, even if the
@@ -478,19 +488,22 @@ namespace
     void CALLBACK idleReleaseCallback(PTP_CALLBACK_INSTANCE, void*, PTP_TIMER) noexcept
     {
         auto& g = ServiceLocator::LocateGlobals();
-        // Rundown locks the console for good; don't park a threadpool thread on it.
-        if (g.inprocExiting.load())
+        auto& log = directWriteLog();
+        // Rundown locks the console for good; don't park a threadpool thread on it. Rundown waits for this
+        // callback before it takes the lock, so every check below that passes is followed by a lock that's free.
+        if (idleStopped(g, log))
         {
             return;
         }
+        log.idleCallbackThread.store(GetCurrentThreadId());
+        const auto leave = wil::scope_exit([&] { log.idleCallbackThread.store(0); });
         auto& gci = g.getConsoleInformation();
-        auto& log = directWriteLog();
         uint64_t armedWrites = 0;
         {
             gci.LockConsole();
             const auto unlock = wil::scope_exit([&] { gci.UnlockConsole(); });
             log.idleArmed = false;
-            if (g.inprocExiting.load() || log.text.capacity() <= log.limits.trustChars)
+            if (idleStopped(g, log) || log.text.capacity() <= log.limits.trustChars)
             {
                 return;
             }
@@ -516,15 +529,20 @@ namespace
 
         // Unlocked, like any other boundary: a trusted, eligible log that ends in ground is applied as a snapshot,
         // anything else is replayed exactly. It may re-arm this timer once it empties the log.
-        if (g.inprocExiting.load())
+        if (idleStopped(g, log))
         {
             return;
         }
         InprocDirectWriteCompact(true);
 
+        // The snapshot provider may have run for a while: rundown may have started meanwhile.
+        if (idleStopped(g, log))
+        {
+            return;
+        }
         gci.LockConsole();
         const auto unlock = wil::scope_exit([&] { gci.UnlockConsole(); });
-        if (g.inprocExiting.load() || log.writes != armedWrites || log.text.capacity() <= log.limits.trustChars)
+        if (idleStopped(g, log) || log.writes != armedWrites || log.text.capacity() <= log.limits.trustChars)
         {
             return;
         }
@@ -542,7 +560,7 @@ namespace
     // Console lock held. Called after a direct write, or when the log was just emptied but kept its buffer.
     void armIdleRelease(DirectWriteLog& log) noexcept
     {
-        if (log.idleArmed || log.limits.idleReleaseMs == 0 || log.text.capacity() <= log.limits.trustChars)
+        if (log.idleArmed || log.idleStopping.load() || log.limits.idleReleaseMs == 0 || log.text.capacity() <= log.limits.trustChars)
         {
             return;
         }
@@ -755,12 +773,29 @@ InprocDirectWriteLimits& InprocDirectWriteGetLimits() noexcept
     return directWriteLog().limits;
 }
 
-void InprocDirectWriteCancelIdleRelease() noexcept
+bool InprocDirectWriteStopIdleRelease() noexcept
 {
-    if (const auto timer = directWriteLog().idleTimer.load())
+    auto& log = directWriteLog();
+    log.idleStopping.store(true);
+    const auto timer = log.idleTimer.load();
+    if (!timer)
     {
-        SetThreadpoolTimer(timer, nullptr, 0, 0);
+        return true;
     }
+    SetThreadpoolTimer(timer, nullptr, 0, 0);
+    // A running callback may need the console lock (or be the caller): waiting then would never end. The stop flag
+    // alone keeps it from re-arming; it may still park on the lock rundown takes next.
+    auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+    if (gci.IsConsoleLocked() || log.idleCallbackThread.load() == GetCurrentThreadId())
+    {
+        return false;
+    }
+    // Drops a callback that hasn't started yet and waits for one that's running, which re-checks the flag
+    // before and after each console lock it takes (including after the snapshot provider returns).
+    WaitForThreadpoolTimerCallbacks(timer, TRUE);
+    log.idleTimer.store(nullptr);
+    CloseThreadpoolTimer(timer);
+    return true;
 }
 
 InprocDirectWriteStats InprocDirectWriteGetStats() noexcept
@@ -900,6 +935,11 @@ void InprocDirectWriteCompact(const bool needsCoherence) noexcept
         gci.LockConsole();
         locked = true;
         log.snapshotting = false;
+        // Running down: leave the log as it is (it's never read again) rather than parse it now.
+        if (log.idleStopping.load())
+        {
+            return;
+        }
 
         // Anything else that touched conhost's buffer or produced terminal output in the meantime bumped the
         // generation (exact replays, PTY signals, cooked-read echo, any VtIo output). Then the snapshot may predate
@@ -1003,6 +1043,7 @@ void InprocDirectWriteReset(const bool incoherent) noexcept
     {
         SetThreadpoolTimer(timer, nullptr, 0, 0);
     }
+    log.idleStopping.store(false);
     log.classifier.Reset(true);
     log.continuable = false;
     log.continued = false;
