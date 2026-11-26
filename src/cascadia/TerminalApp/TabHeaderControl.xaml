@@ -25,7 +25,9 @@
                    Text="{x:Bind Title, Mode=OneWay}"
                    TextTrimming="CharacterEllipsis"
                    Visibility="Visible" />
+        <!--  Created on first rename (BeginRename); most tabs are never renamed.  -->
         <TextBox x:Name="HeaderRenamerTextBox"
+                 x:Load="False"
                  Height="24"
                  MinHeight="0"
                  MaxWidth="{x:Bind RenamerMaxWidth, Mode=OneWay}"
@@ -41,7 +43,9 @@
         </TextBox>
         <StackPanel Grid.Column="1"
                     Orientation="Horizontal">
+            <!--  The ring and the status icons only exist while their state is on.  -->
         <mux:ProgressRing x:Name="HeaderProgressRing"
+                          x:Load="{x:Bind TabStatus.IsProgressRingActive, Mode=OneWay, FallbackValue=False}"
                           Width="15"
                           Height="15"
                           MinWidth="0"
@@ -52,30 +56,35 @@
                           Visibility="{x:Bind TabStatus.IsProgressRingActive, Mode=OneWay}"
                           Value="{x:Bind TabStatus.ProgressValue, Mode=OneWay}" />
         <FontIcon x:Name="HeaderBellIndicator"
+                  x:Load="{x:Bind TabStatus.BellIndicator, Mode=OneWay, FallbackValue=False}"
                   Margin="8,0,0,0"
                   FontFamily="{ThemeResource SymbolThemeFontFamily}"
                   FontSize="12"
                   Glyph="&#xEA8F;"
                   Visibility="{x:Bind TabStatus.BellIndicator, Mode=OneWay}" />
         <FontIcon x:Name="HeaderZoomIcon"
+                  x:Load="{x:Bind TabStatus.IsPaneZoomed, Mode=OneWay, FallbackValue=False}"
                   Margin="8,0,0,0"
                   FontFamily="{ThemeResource SymbolThemeFontFamily}"
                   FontSize="12"
                   Glyph="&#xE8A3;"
                   Visibility="{x:Bind TabStatus.IsPaneZoomed, Mode=OneWay}" />
         <FontIcon x:Name="HeaderLockIcon"
+                  x:Load="{x:Bind TabStatus.IsReadOnlyActive, Mode=OneWay, FallbackValue=False}"
                   Margin="8,0,0,0"
                   FontFamily="{ThemeResource SymbolThemeFontFamily}"
                   FontSize="12"
                   Glyph="&#xE72E;"
                   Visibility="{x:Bind TabStatus.IsReadOnlyActive, Mode=OneWay}" />
         <FontIcon x:Name="HeaderClosedIcon"
+                  x:Load="{x:Bind TabStatus.IsConnectionClosed, Mode=OneWay, FallbackValue=False}"
                   Margin="8,0,0,0"
                   FontFamily="{ThemeResource SymbolThemeFontFamily}"
                   FontSize="12"
                   Glyph="&#xEA39;"
                   Visibility="{x:Bind TabStatus.IsConnectionClosed, Mode=OneWay}" />
         <FontIcon x:Name="HeaderBroadcastIcon"
+                  x:Load="{x:Bind TabStatus.IsInputBroadcastActive, Mode=OneWay, FallbackValue=False}"
                   Margin="8,0,0,0"
                   FontFamily="{ThemeResource SymbolThemeFontFamily}"
                   FontSize="12"

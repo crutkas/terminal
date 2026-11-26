@@ -14,11 +14,23 @@ namespace winrt::TerminalApp::implementation
     TabHeaderControl::TabHeaderControl()
     {
         InitializeComponent();
+    }
+
+    // The rename box is x:Load="False": it (and the text-editing stack a TextBox
+    // brings in) is only created the first time a tab is renamed.
+    Microsoft::UI::Xaml::Controls::TextBox TabHeaderControl::_EnsureRenamer()
+    {
+        if (const auto existing = HeaderRenamerTextBox())
+        {
+            return existing;
+        }
+        FindName(L"HeaderRenamerTextBox");
+        const auto box = HeaderRenamerTextBox();
 
         // We'll only process the KeyUp event if we received an initial KeyDown event first.
         // Avoids issue immediately closing the tab rename when we see the enter KeyUp event that was
         // sent to the command palette to trigger the openTabRenamer action in the first place.
-        HeaderRenamerTextBox().KeyDown([&](auto&&, auto&& e) {
+        box.KeyDown([&](auto&&, auto&& e) {
             _receivedKeyDown = true;
 
             // GH#9632 - mark navigation buttons as handled.
@@ -36,7 +48,7 @@ namespace winrt::TerminalApp::implementation
         // remove the TextBox from the UI tree, then the following KeyUp
         // will bubble to the NewTabButton, which we don't want to have
         // happen.
-        HeaderRenamerTextBox().KeyUp([&](auto&&, const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e) {
+        box.KeyUp([&](auto&&, const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e) {
             if (_receivedKeyDown)
             {
                 if (e.OriginalKey() == winrt::Windows::System::VirtualKey::Enter)
@@ -53,6 +65,7 @@ namespace winrt::TerminalApp::implementation
                 }
             }
         });
+        return box;
     }
 
     // Method Description:
@@ -64,7 +77,8 @@ namespace winrt::TerminalApp::implementation
     // - true if the renamer is open.
     bool TabHeaderControl::InRename()
     {
-        return Microsoft::UI::Xaml::Visibility::Visible == HeaderRenamerTextBox().Visibility();
+        const auto box = HeaderRenamerTextBox();
+        return box && Microsoft::UI::Xaml::Visibility::Visible == box.Visibility();
     }
 
     // A custom tab color is shown as a slim bar under the title rather than
@@ -90,12 +104,13 @@ namespace winrt::TerminalApp::implementation
         _receivedKeyDown = false;
         _renameCancelled = false;
 
+        const auto box = _EnsureRenamer();
         HeaderTextBlock().Visibility(Microsoft::UI::Xaml::Visibility::Collapsed);
-        HeaderRenamerTextBox().Visibility(Microsoft::UI::Xaml::Visibility::Visible);
+        box.Visibility(Microsoft::UI::Xaml::Visibility::Visible);
 
-        HeaderRenamerTextBox().Text(Title());
-        HeaderRenamerTextBox().SelectAll();
-        HeaderRenamerTextBox().Focus(Microsoft::UI::Xaml::FocusState::Programmatic);
+        box.Text(Title());
+        box.SelectAll();
+        box.Focus(Microsoft::UI::Xaml::FocusState::Programmatic);
 
         TraceLoggingWrite(
             g_hTerminalAppProvider, // handle to TerminalApp tracelogging provider
@@ -143,9 +158,9 @@ namespace winrt::TerminalApp::implementation
     // - Hides the rename box and displays the title text block
     void TabHeaderControl::_CloseRenameBox()
     {
-        if (HeaderRenamerTextBox().Visibility() == Microsoft::UI::Xaml::Visibility::Visible)
+        if (const auto box = HeaderRenamerTextBox(); box && box.Visibility() == Microsoft::UI::Xaml::Visibility::Visible)
         {
-            HeaderRenamerTextBox().Visibility(Microsoft::UI::Xaml::Visibility::Collapsed);
+            box.Visibility(Microsoft::UI::Xaml::Visibility::Collapsed);
             HeaderTextBlock().Visibility(Microsoft::UI::Xaml::Visibility::Visible);
             RenameEnded.raise(*this, nullptr);
         }

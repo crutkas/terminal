@@ -33,6 +33,7 @@ namespace winrt::TerminalApp::implementation
         bool _renameCancelled{ false };
 
         void _CloseRenameBox();
+        Microsoft::UI::Xaml::Controls::TextBox _EnsureRenamer();
     };
 }
 
