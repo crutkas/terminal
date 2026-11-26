@@ -63,17 +63,22 @@
                               SelectionMode="Single">
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="local:EnumEntry">
-                                <StackPanel Width="200"
+                                <Border Width="200"
                                             MinHeight="96"
-                                            Padding="12"
-                                            Spacing="8">
-                                    <FontIcon HorizontalAlignment="Left"
-                                              FontSize="24"
-                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                              Glyph="{x:Bind local:LaunchViewModel.FirstWindowGlyph(IntValue)}" />
-                                    <TextBlock Text="{x:Bind EnumName}"
-                                               TextWrapping="WrapWholeWords" />
-                                </StackPanel>
+                                        Padding="12"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="{ThemeResource ControlCornerRadius}">
+                                    <StackPanel Spacing="8">
+                                        <FontIcon HorizontalAlignment="Left"
+                                                  FontSize="24"
+                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                  Glyph="{x:Bind local:LaunchViewModel.FirstWindowGlyph(IntValue)}" />
+                                        <TextBlock Text="{x:Bind EnumName}"
+                                                   TextWrapping="WrapWholeWords" />
+                                    </StackPanel>
+                                </Border>
                             </DataTemplate>
                         </GridView.ItemTemplate>
                     </GridView>
@@ -153,17 +158,22 @@
                               SelectionMode="Single">
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="local:EnumEntry">
-                                <StackPanel Width="132"
+                                <Border Width="132"
                                             Height="88"
-                                            Padding="12"
-                                            Spacing="8">
-                                    <FontIcon HorizontalAlignment="Left"
-                                              FontSize="24"
-                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                              Glyph="{x:Bind local:LaunchViewModel.LaunchModeGlyph(IntValue)}" />
-                                    <TextBlock Text="{x:Bind EnumName}"
-                                               TextWrapping="Wrap" />
-                                </StackPanel>
+                                        Padding="12"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="{ThemeResource ControlCornerRadius}">
+                                    <StackPanel Spacing="8">
+                                        <FontIcon HorizontalAlignment="Left"
+                                                  FontSize="24"
+                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                  Glyph="{x:Bind local:LaunchViewModel.LaunchModeGlyph(IntValue)}" />
+                                        <TextBlock Text="{x:Bind EnumName}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
                             </DataTemplate>
                         </GridView.ItemTemplate>
                     </GridView>
