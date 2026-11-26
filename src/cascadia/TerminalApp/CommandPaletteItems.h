@@ -15,7 +15,7 @@ namespace winrt::TerminalApp::implementation
         BasePaletteItem<ActionPaletteItem, winrt::TerminalApp::PaletteItemType::Action>
     {
         ActionPaletteItem(const Microsoft::Terminal::Settings::Model::Command& command, const winrt::hstring keyChordText) :
-            _Command{ command }, _name{ command.Name() }, _keyChordText{ keyChordText }
+            _Command{ command }, _name{ command.Name() }, _keyChordText{ _displayKeyChord(keyChordText) }
         {
             static bool shouldShowSubtitles = [] {
                 try
@@ -67,6 +67,22 @@ namespace winrt::TerminalApp::implementation
         WINRT_PROPERTY(Microsoft::Terminal::Settings::Model::Command, Command, nullptr);
 
     private:
+        // "ctrl+shift+p" -> "Ctrl+Shift+P", matching the menu accelerator text.
+        static winrt::hstring _displayKeyChord(const winrt::hstring& chord)
+        {
+            std::wstring s{ chord };
+            auto start = true;
+            for (auto& ch : s)
+            {
+                if (start && ch >= L'a' && ch <= L'z')
+                {
+                    ch = static_cast<wchar_t>(ch - L'a' + L'A');
+                }
+                start = ch == L'+';
+            }
+            return winrt::hstring{ s };
+        }
+
         Microsoft::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _commandChangedRevoker;
         winrt::hstring _name;
         winrt::hstring _subtitle;
