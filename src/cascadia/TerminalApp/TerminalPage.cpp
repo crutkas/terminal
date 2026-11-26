@@ -35,6 +35,8 @@
 #include "TerminalPage.g.cpp"
 
 #include <winrt/Microsoft.UI.Content.h>
+#include <shlwapi.h>
+#pragma comment(lib, "shlwapi.lib")
 using namespace winrt;
 using namespace winrt::Microsoft::Management::Deployment;
 using namespace winrt::Microsoft::Terminal::Control;
@@ -3998,7 +4000,13 @@ namespace winrt::TerminalApp::implementation
             co_await winrt::resume_background();
 
             auto openFile = [](const auto& filePath) {
-                HINSTANCE res = ShellExecute(nullptr, nullptr, filePath.c_str(), nullptr, nullptr, SW_SHOW);
+                // With no handler for .json, ShellExecute shows the "How do you
+                // want to open this file?" picker instead of failing, so check
+                // for an association first and go straight to notepad if none.
+                const auto ext = std::filesystem::path{ std::wstring_view{ filePath } }.extension().wstring();
+                DWORD cch = 0;
+                const auto hasHandler = SUCCEEDED(AssocQueryStringW(ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_COMMAND, ext.c_str(), L"open", nullptr, &cch));
+                HINSTANCE res = hasHandler ? ShellExecute(nullptr, nullptr, filePath.c_str(), nullptr, nullptr, SW_SHOW) : nullptr;
                 if (static_cast<int>(reinterpret_cast<uintptr_t>(res)) <= 32)
                 {
                     ShellExecute(nullptr, nullptr, L"notepad", filePath.c_str(), nullptr, SW_SHOW);
