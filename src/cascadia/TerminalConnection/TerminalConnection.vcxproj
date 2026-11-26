@@ -94,7 +94,9 @@
       <AdditionalIncludeDirectories>$(IntDir)..\OpenConsoleProxy;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>$(OpenConsoleCommonOutDir)\conptylib.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(OpenConsoleCommonOutDir)\conptylib.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- WinHTTP is only used by the Azure Cloud Shell connection. -->
+      <DelayLoadDLLs>winhttp.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(EnableExperimentalInprocConpty)' == 'true'">
