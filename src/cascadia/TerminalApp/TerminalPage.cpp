@@ -4720,8 +4720,17 @@ namespace winrt::TerminalApp::implementation
         const auto pressedColorAdjustment = isLightAccentColor ? -0.1f : 0.1f;
 
         const auto foregroundColor = isBrightColor ? StaticColors::Black : StaticColors::White;
-        const auto hoverColor = til::color{ ColorFix::AdjustLightness(accentColor, hoverColorAdjustment) };
-        const auto pressedColor = til::color{ ColorFix::AdjustLightness(accentColor, pressedColorAdjustment) };
+        auto hoverColor = til::color{ ColorFix::AdjustLightness(accentColor, hoverColorAdjustment) };
+        auto pressedColor = til::color{ ColorFix::AdjustLightness(accentColor, pressedColorAdjustment) };
+        if (accentColor.a != 0xff)
+        {
+            // Over a translucent (Mica) row, adjusting the lightness of the
+            // row color yields opaque near-black boxes. Use the stock
+            // subtle-fill overlays instead.
+            const til::color overlay{ foregroundColor };
+            hoverColor = overlay.with_alpha(isBrightColor ? 0x09 : 0x0F);
+            pressedColor = overlay.with_alpha(isBrightColor ? 0x06 : 0x0A);
+        }
 
         Media::SolidColorBrush backgroundBrush{ accentColor };
         Media::SolidColorBrush backgroundHoverBrush{ hoverColor };
@@ -5513,6 +5522,11 @@ namespace winrt::TerminalApp::implementation
             }
         }
 
+        // The built-in themes use a transparent tab row so Mica shows through.
+        // Contrast decisions must be made against what is actually visible,
+        // not transparent black, or Light mode gets white text on a light row.
+        const til::color visibleRowColor = bgColor.layer_over(til::color{ backgroundSolidBrush.Color() });
+
         // Second: Update the colors of our individual TabViewItems. This
         // applies tab.background to the tabs via Tab::ThemeColor.
         //
@@ -5524,13 +5538,13 @@ namespace winrt::TerminalApp::implementation
             {
                 winrt::com_ptr<Tab> tabImpl;
                 tabImpl.copy_from(winrt::get_self<Tab>(tab));
-                tabImpl->ThemeColor(tabBackground, tabUnfocusedBackground, bgColor);
+                tabImpl->ThemeColor(tabBackground, tabUnfocusedBackground, visibleRowColor);
             }
         }
         // Update the new tab button to have better contrast with the new color.
         // In theory, it would be convenient to also change these for the
         // inactive tabs as well, but we're leaving that as a follow up.
-        _SetNewTabButtonColor(bgColor, bgColor);
+        _SetNewTabButtonColor(visibleRowColor, bgColor);
 
         // Third: the window frame. This is basically the same logic as the tab row background.
         // We'll set our `FrameBrush` property, for the window to later use.
