@@ -105,6 +105,15 @@ static bool tryHandoff(const std::wstring& cmdline, const int showCmd)
     const auto sid = reinterpret_cast<const TOKEN_USER*>(userBuffer.data())->User.Sid;
     appendHash(className, til::hash(sid, GetLengthSid(sid)));
 
+    // The running instance owns a mutex of the same name. Checking it first keeps the common
+    // no-instance path off user32 (delay-loaded): as a GUI process the shim would pass its
+    // foreground activation rights on to the WindowsTerminal.exe it starts, which it never did.
+    const wil::unique_mutex_nothrow running{ OpenMutexW(SYNCHRONIZE, FALSE, className.c_str()) };
+    if (!running)
+    {
+        return false;
+    }
+
     const auto hwnd = FindWindowW(className.c_str(), nullptr);
     if (!hwnd)
     {
