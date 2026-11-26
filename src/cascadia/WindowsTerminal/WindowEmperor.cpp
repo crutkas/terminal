@@ -596,7 +596,28 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
     {
         windowClassName.append(L" Admin");
     }
-    if (!IsPackaged())
+    if (IsPackaged())
+    {
+        // Side-by-side packages with the same branding (e.g. several Dev builds) must not share the
+        // single-instance mutex and window class, or launching one hands its command line to another
+        // package's process, which then opens the window. Scope both to the package family.
+        UINT32 length = 0;
+        if (GetCurrentPackageFamilyName(&length, nullptr) == ERROR_INSUFFICIENT_BUFFER && length > 1)
+        {
+            std::wstring family(length, L'\0');
+            if (GetCurrentPackageFamilyName(&length, family.data()) == ERROR_SUCCESS)
+            {
+                family.resize(length - 1);
+                const auto hash = til::hash(family);
+#ifdef _WIN64
+                fmt::format_to(std::back_inserter(windowClassName), FMT_COMPILE(L" {:016x}"), hash);
+#else
+                fmt::format_to(std::back_inserter(windowClassName), FMT_COMPILE(L" {:08x}"), hash);
+#endif
+            }
+        }
+    }
+    else
     {
         const auto path = wil::QueryFullProcessImageNameW<std::wstring>();
         const auto hash = til::hash(path);
