@@ -247,7 +247,7 @@
                 <FontIcon Glyph="&#xE756;" />
             </local:SettingsCard.HeaderIcon>
             <ComboBox x:Name="DefaultTerminal"
-                      ItemsSource="{x:Bind ViewModel.DefaultTerminals}"
+                      ItemsSource="{x:Bind ViewModel.DefaultTerminals, Mode=OneWay}"
                       SelectedItem="{x:Bind ViewModel.CurrentDefaultTerminal, Mode=TwoWay}"
                       Style="{StaticResource ComboBoxSettingStyle}">
                 <ComboBox.ItemTemplate>

@@ -30,15 +30,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             });
         }
 
-        // BODGY
-        // Xaml code generator for x:Bind to this will fail to find UnloadObject() on Launch class.
-        // To work around, check it ourselves on construction and FindName to force load.
-        // It's specified as x:Load=false in the XAML. So it only loads if this passes.
-        if (CascadiaSettings::IsDefaultTerminalAvailable())
-        {
-            FindName(L"DefaultTerminalDropdown");
-        }
-
         Automation::AutomationProperties::SetHelpText(PosXBox(), RS_(L"Globals_InitialPosXBox/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
         Automation::AutomationProperties::SetHelpText(PosYBox(), RS_(L"Globals_InitialPosYBox/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
         Automation::AutomationProperties::SetHelpText(UseDefaultLaunchPositionCheckbox(), RS_(L"Globals_DefaultLaunchPositionCheckbox/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
@@ -52,6 +43,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         BringIntoViewWhenLoaded(args.ElementToFocus());
         auto innerViewModel{ winrt::get_self<Editor::implementation::LaunchViewModel>(_ViewModel) };
         /* coroutine dispatch */ innerViewModel->PrepareStartOnUserLoginSettings();
+        /* coroutine dispatch */ _LoadDefaultTerminalCard();
 
         TraceLoggingWrite(
             g_hTerminalSettingsEditorProvider,
@@ -60,5 +52,34 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             TraceLoggingValue("startup", "PageId", "The identifier of the page that was navigated to"),
             TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
             TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
+    }
+
+    // BODGY
+    // Xaml code generator for x:Bind to this will fail to find UnloadObject() on Launch class.
+    // To work around, check it ourselves and FindName to force load.
+    // It's specified as x:Load=false in the XAML. So it only loads if this passes.
+    //
+    // Enumerating the installed terminals queries the package catalog, which can block for
+    // hundreds of milliseconds. Do it off the UI thread so it doesn't delay the first frame
+    // of the Settings UI, then realize the card once the list is cached.
+    safe_void_coroutine Launch::_LoadDefaultTerminalCard()
+    {
+        if (!CascadiaSettings::IsDefaultTerminalAvailable() || !_ViewModel)
+        {
+            co_return;
+        }
+
+        auto weakThis{ get_weak() };
+        auto innerViewModel{ winrt::get_self<Editor::implementation::LaunchViewModel>(_ViewModel)->get_strong() };
+
+        co_await innerViewModel->LoadDefaultTerminalsAsync();
+
+        if (const auto strongThis{ weakThis.get() })
+        {
+            strongThis->FindName(L"DefaultTerminalDropdown");
+            // x:Bind evaluated the (then empty) values for this x:Load=false card during the
+            // page's initial binding update; refresh them now that the card is realized.
+            innerViewModel->NotifyDefaultTerminalsChanged();
+        }
     }
 }

@@ -389,20 +389,60 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return winrt::single_threaded_observable_vector(std::move(profiles));
     }
 
+    // The settings model enumerates installed terminals synchronously on first access, which
+    // queries the package catalog and can block the calling thread for hundreds of milliseconds.
+    // The getters below therefore only return cached values; LoadDefaultTerminalsAsync fills
+    // the cache off the UI thread and NotifyDefaultTerminalsChanged refreshes the bindings.
     winrt::Windows::Foundation::IInspectable LaunchViewModel::CurrentDefaultTerminal()
     {
+        if (!_defaultTerminalsLoaded)
+        {
+            return nullptr;
+        }
         return winrt::box_value(_Settings.CurrentDefaultTerminal());
     }
 
     void LaunchViewModel::CurrentDefaultTerminal(const IInspectable& value)
     {
+        if (!_defaultTerminalsLoaded || !value)
+        {
+            return;
+        }
         const auto defaultTerminal{ winrt::unbox_value<Model::DefaultTerminal>(value) };
         _Settings.CurrentDefaultTerminal(defaultTerminal);
     }
 
     winrt::Windows::Foundation::Collections::IObservableVector<Model::DefaultTerminal> LaunchViewModel::DefaultTerminals() const
     {
+        if (!_defaultTerminalsLoaded)
+        {
+            return winrt::single_threaded_observable_vector<Model::DefaultTerminal>();
+        }
         return _Settings.DefaultTerminals();
+    }
+
+    winrt::Windows::Foundation::IAsyncAction LaunchViewModel::LoadDefaultTerminalsAsync()
+    {
+        if (_defaultTerminalsLoaded)
+        {
+            co_return;
+        }
+
+        auto strongThis{ get_strong() };
+        const auto settings{ _Settings };
+        const auto dispatcher{ winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread() };
+
+        co_await winrt::resume_background();
+        // Populates the model's cache; subsequent calls on the UI thread return immediately.
+        std::ignore = settings.DefaultTerminals();
+        co_await wil::resume_foreground(dispatcher);
+
+        _defaultTerminalsLoaded = true;
+    }
+
+    void LaunchViewModel::NotifyDefaultTerminalsChanged()
+    {
+        _NotifyChanges(L"DefaultTerminals", L"CurrentDefaultTerminal");
     }
 
     bool LaunchViewModel::StartOnUserLoginAvailable()

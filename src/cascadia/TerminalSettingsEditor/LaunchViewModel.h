@@ -44,6 +44,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         IInspectable CurrentDefaultTerminal();
         void CurrentDefaultTerminal(const IInspectable& value);
         winrt::Windows::Foundation::Collections::IObservableVector<Model::DefaultTerminal> DefaultTerminals() const;
+        winrt::Windows::Foundation::IAsyncAction LoadDefaultTerminalsAsync();
+        void NotifyDefaultTerminalsChanged();
 
         // We cannot use the macro for LaunchMode because we want to insert an event into the setter
         winrt::Windows::Foundation::IInspectable CurrentLaunchMode();
@@ -70,6 +72,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::Windows::Foundation::Collections::IObservableVector<winrt::hstring> _languageList;
         winrt::Windows::Foundation::IInspectable _currentLanguage;
         bool _useDefaultLaunchPosition;
+        bool _defaultTerminalsLoaded{ false };
 
         winrt::Windows::Foundation::Collections::IObservableVector<winrt::Microsoft::Terminal::Settings::Editor::EnumEntry> _LaunchModeList;
         winrt::Windows::Foundation::Collections::IMap<Model::LaunchMode, winrt::Microsoft::Terminal::Settings::Editor::EnumEntry> _LaunchModeMap;
