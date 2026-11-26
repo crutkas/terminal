@@ -1526,6 +1526,23 @@ safe_void_coroutine AppHost::_WindowInitializedHandler(const winrt::Windows::Fou
     // In AppHost::_WindowMoved, we'll make sure we're at least initialized
     // before dismissing open dialogs.
     _isWindowInitialized = WindowInitializedState::Initialized;
+
+    _prefetchVirtualDesktopId();
+}
+
+// Looks up our virtual desktop a little after the window is shown, at low priority, so that the
+// first `wt -w 0` hand-off finds it cached instead of creating the desktop manager on this thread
+// and waiting for the cross-process lookup. As before, the cached id is dropped on activation.
+safe_void_coroutine AppHost::_prefetchVirtualDesktopId()
+{
+    const auto weakThis{ weak_from_this() };
+    const auto dispatcher = _windowLogic.GetRoot().DispatcherQueue();
+    co_await winrt::resume_after(std::chrono::seconds{ 2 });
+    co_await wil::resume_foreground(dispatcher, winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low);
+    if (const auto self = weakThis.lock(); self && self->_window)
+    {
+        std::ignore = self->GetVirtualDesktopId();
+    }
 }
 
 winrt::TerminalApp::TerminalWindow AppHost::Logic()

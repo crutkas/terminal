@@ -77,6 +77,7 @@ private:
                              const winrt::Windows::Foundation::IInspectable& arg);
     safe_void_coroutine _WindowInitializedHandler(const winrt::Windows::Foundation::IInspectable& sender,
                                                   const winrt::Windows::Foundation::IInspectable& arg);
+    safe_void_coroutine _prefetchVirtualDesktopId();
 
     void _RaiseVisualBell(const winrt::Windows::Foundation::IInspectable& sender,
                           const winrt::Windows::Foundation::IInspectable& arg);
