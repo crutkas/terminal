@@ -435,11 +435,9 @@ namespace
         uint64_t idleArmedWrites = 0;
         bool idleArmed = false;
         std::atomic<PTP_TIMER> idleTimer{ nullptr };
-        // Set at rundown, before the console lock is taken for good: the idle timer never re-arms, and a callback
-        // that is pending or already running takes the console lock no further than rundown's wait allows.
+        // Set at rundown under the console lock, together with detaching idleTimer. armIdleRelease checks it, and
+        // creates/arms the timer, under the same lock: once it's set, no writer can reach the detached handle.
         std::atomic<bool> idleStopping{ false };
-        // The threadpool thread currently inside idleReleaseCallback, if any.
-        std::atomic<DWORD> idleCallbackThread{ 0 };
         // InprocDirectWriteCompact is waiting for a snapshot with the console unlocked. Only one may be in flight.
         bool snapshotting = false;
     };
@@ -476,6 +474,10 @@ namespace
 
     void armIdleRelease(DirectWriteLog& log) noexcept;
 
+    // True on a threadpool thread while it runs idleReleaseCallback (several may overlap: the timer is re-armed
+    // while one is still in the unlocked provider). Per thread, so it can't be overwritten by another callback.
+    thread_local bool t_inIdleCallback = false;
+
     bool idleStopped(const Globals& g, const DirectWriteLog& log) noexcept
     {
         return log.idleStopping.load() || g.inprocExiting.load();
@@ -495,8 +497,8 @@ namespace
         {
             return;
         }
-        log.idleCallbackThread.store(GetCurrentThreadId());
-        const auto leave = wil::scope_exit([&] { log.idleCallbackThread.store(0); });
+        t_inIdleCallback = true;
+        const auto leave = wil::scope_exit([] { t_inIdleCallback = false; });
         auto& gci = g.getConsoleInformation();
         uint64_t armedWrites = 0;
         {
@@ -773,29 +775,36 @@ InprocDirectWriteLimits& InprocDirectWriteGetLimits() noexcept
     return directWriteLog().limits;
 }
 
-bool InprocDirectWriteStopIdleRelease() noexcept
+void InprocDirectWriteStopIdleRelease() noexcept
 {
+    auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
+    // Waiting below needs the console lock to be free (a callback may need it) and must not wait for the calling
+    // callback itself. Neither holds at rundown (RundownAndExit drops every lock this thread holds, and no idle
+    // callback path reaches RundownAndExit); if it ever did, quiescence couldn't be guaranteed: fail loudly.
+    FAIL_FAST_IF(gci.IsConsoleLocked() || t_inIdleCallback);
+
     auto& log = directWriteLog();
-    log.idleStopping.store(true);
-    const auto timer = log.idleTimer.load();
+    PTP_TIMER timer;
+    {
+        // Same lock as armIdleRelease's check, create and arm: after this, no writer can touch the handle.
+        gci.LockConsole();
+        const auto unlock = wil::scope_exit([&] { gci.UnlockConsole(); });
+        log.idleStopping.store(true);
+        log.idleArmed = false;
+        timer = log.idleTimer.exchange(nullptr);
+        if (timer)
+        {
+            SetThreadpoolTimer(timer, nullptr, 0, 0);
+        }
+    }
     if (!timer)
     {
-        return true;
+        return;
     }
-    SetThreadpoolTimer(timer, nullptr, 0, 0);
-    // A running callback may need the console lock (or be the caller): waiting then would never end. The stop flag
-    // alone keeps it from re-arming; it may still park on the lock rundown takes next.
-    auto& gci = ServiceLocator::LocateGlobals().getConsoleInformation();
-    if (gci.IsConsoleLocked() || log.idleCallbackThread.load() == GetCurrentThreadId())
-    {
-        return false;
-    }
-    // Drops a callback that hasn't started yet and waits for one that's running, which re-checks the flag
-    // before and after each console lock it takes (including after the snapshot provider returns).
+    // Unlocked: drops a callback that hasn't started and waits for running ones, which re-check the flag before
+    // and after each console lock they take (including after the snapshot provider returns) and can't re-arm.
     WaitForThreadpoolTimerCallbacks(timer, TRUE);
-    log.idleTimer.store(nullptr);
     CloseThreadpoolTimer(timer);
-    return true;
 }
 
 InprocDirectWriteStats InprocDirectWriteGetStats() noexcept

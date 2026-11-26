@@ -52,7 +52,7 @@ namespace
         auto& gci = g.getConsoleInformation();
 
         // A pending or running idle release would take the console lock below and park forever. RundownAndExit
-        // has released every console lock this thread held, so this waits for a running callback to finish.
+        // has released every console lock this thread held, so this quiesces the idle timer (or fails fast).
         InprocDirectWriteStopIdleRelease();
 
         // Lock the console and never unlock it: every other conhost thread of this session parks
