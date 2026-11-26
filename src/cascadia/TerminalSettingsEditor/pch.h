@@ -78,3 +78,4 @@ TRACELOGGING_DECLARE_PROVIDER(g_hTerminalSettingsEditorProvider);
 #include <wil/cppwinrt_helpers.h> // must go after the DispatcherQueue types are defined
 
 #include <LibraryResources.h>
+#include <StartupTrace.h>

@@ -107,7 +107,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _windowSettingsClone{ _settingsClone.WindowSettingsDefaults() },
         _profilesPageVM{ winrt::make<ProfilesPageViewModel>() }
     {
+        WT_STARTUP_MARK("sui.ctor.begin");
         InitializeComponent();
+        WT_STARTUP_MARK("sui.ctor.initComponent");
         _UpdateBackgroundForMica();
 
         // The save bar only appears when there is something to save.
@@ -170,11 +172,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
         });
 
+        WT_STARTUP_MARK("sui.ctor.pageVMs");
         _SetupProfilesPageEventHandling();
 
         // Make sure to initialize the profiles _after_ we have initialized the color schemes page VM, because we pass
         // that VM into the appearance VMs within the profiles. The Profiles VM owns the per-profile list itself.
         _InitializeProfilesList();
+        WT_STARTUP_MARK("sui.ctor.profiles");
 
         // Apply icons and tooltips (GH#19688, long names may be truncated) to static nav items
         for (const auto& item : SettingsNav().MenuItems())
@@ -206,6 +210,22 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         _breadcrumbs = single_threaded_observable_vector<IInspectable>();
         _UpdateSearchIndex();
+        if (::Microsoft::Console::Utils::StartupTrace::File() != INVALID_HANDLE_VALUE)
+        {
+            LayoutUpdated([fired = false](auto&&, auto&&) mutable {
+                if (!std::exchange(fired, true))
+                {
+                    WT_STARTUP_MARK("sui.main.firstLayout");
+                }
+            });
+            SizeChanged([fired = false](auto&&, auto&&) mutable {
+                if (!std::exchange(fired, true))
+                {
+                    WT_STARTUP_MARK("sui.main.sizeChanged");
+                }
+            });
+        }
+        WT_STARTUP_MARK("sui.ctor.end");
     }
 
     // Method Description:
@@ -381,6 +401,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void MainPage::SettingsNav_Loaded(const IInspectable&, const RoutedEventArgs&)
     {
+        WT_STARTUP_MARK("sui.nav.loaded");
         if (SettingsNav().SelectedItem() == nullptr)
         {
             auto initialItem = SettingsNav().MenuItems().GetAt(0);

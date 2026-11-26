@@ -4960,6 +4960,7 @@ namespace winrt::TerminalApp::implementation
                 appPrivate->PrepareForSettingsUI();
             }
         }
+        WT_STARTUP_MARK("sui.open.metadataProvider");
 
         // Create the SUI pane content
         auto settingsContent{ winrt::make_self<SettingsPaneContent>(_settings, _currentWindowSettings()) };
@@ -4999,12 +5000,26 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     void TerminalPage::OpenSettingsUI()
     {
+        WT_STARTUP_MARK("sui.open.begin");
         // If we're holding the settings tab's switch command, don't create a new one, switch to the existing one.
         if (!_settingsTab)
         {
             // Create the tab
             auto resultPane = std::make_shared<Pane>(_makeSettingsContent());
             _settingsTab = _CreateNewTabFromPane(resultPane);
+            WT_STARTUP_MARK("sui.open.tabCreated");
+            if (::Microsoft::Console::Utils::StartupTrace::File() != INVALID_HANDLE_VALUE)
+            {
+                auto dq = DispatcherQueue();
+                dq.TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::High, [] { WT_STARTUP_MARK("sui.ui.free.high"); });
+                dq.TryEnqueue([] { WT_STARTUP_MARK("sui.ui.free.normal"); });
+                dq.TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [] { WT_STARTUP_MARK("sui.ui.free.low"); });
+                auto token = std::make_shared<winrt::event_token>();
+                *token = winrt::Microsoft::UI::Xaml::Media::CompositionTarget::Rendering([token](auto&&, auto&&) {
+                    WT_STARTUP_MARK("sui.render.first");
+                    winrt::Microsoft::UI::Xaml::Media::CompositionTarget::Rendering(*token);
+                });
+            }
         }
         else
         {

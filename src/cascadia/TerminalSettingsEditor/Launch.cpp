@@ -16,7 +16,19 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
     Launch::Launch()
     {
+        WT_STARTUP_MARK("sui.launch.ctor.begin");
         InitializeComponent();
+        WT_STARTUP_MARK("sui.launch.ctor.initComponent");
+        if (::Microsoft::Console::Utils::StartupTrace::File() != INVALID_HANDLE_VALUE)
+        {
+            Loaded([](auto&&, auto&&) { WT_STARTUP_MARK("sui.launch.loaded"); });
+            LayoutUpdated([fired = false](auto&&, auto&&) mutable {
+                if (!std::exchange(fired, true))
+                {
+                    WT_STARTUP_MARK("sui.launch.firstLayout");
+                }
+            });
+        }
 
         // BODGY
         // Xaml code generator for x:Bind to this will fail to find UnloadObject() on Launch class.
@@ -34,6 +46,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void Launch::OnNavigatedTo(const NavigationEventArgs& e)
     {
+        WT_STARTUP_MARK("sui.launch.navigatedTo");
         const auto args = e.Parameter().as<Editor::NavigateToPageArgs>();
         _ViewModel = args.ViewModel().as<Editor::LaunchViewModel>();
         BringIntoViewWhenLoaded(args.ElementToFocus());
