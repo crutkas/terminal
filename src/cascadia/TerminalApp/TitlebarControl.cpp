@@ -77,10 +77,21 @@ namespace winrt::TerminalApp::implementation
                                            const Microsoft::UI::Xaml::SizeChangedEventArgs& /*e*/)
     {
         const auto windowWidth = ActualWidth();
+
+        // Below ~1200 DIPs, the full-width command search starves the tabs
+        // (titles clip to "Setting"). Drop the shortcut chip and narrow it.
+        const auto compactSearch = windowWidth < 1200;
+        const auto searchWidth = compactSearch ? 168.0 : 248.0;
+        if (CommandSearchButton().Width() != searchWidth)
+        {
+            CommandSearchButton().Width(searchWidth);
+            CommandSearchShortcut().Visibility(compactSearch ? Visibility::Collapsed : Visibility::Visible);
+        }
+
         const auto minMaxCloseWidth = MinMaxCloseControl().ActualWidth();
         const auto dragBarMinWidth = DragBar().MinWidth();
         const auto chromeWidth = AppIcon().ActualWidth() + AppIcon().Margin().Left + AppIcon().Margin().Right +
-                                 CommandSearchButton().ActualWidth() + CommandSearchButton().Margin().Right;
+                                 (CommandSearchButton().Visibility() == Visibility::Visible ? searchWidth + CommandSearchButton().Margin().Right : 0.0);
         const auto maxWidth = windowWidth - minMaxCloseWidth - dragBarMinWidth - chromeWidth;
         // Only set our MaxWidth if it's greater than 0. Setting it to a
         // negative value will cause a crash.

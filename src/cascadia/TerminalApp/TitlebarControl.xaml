@@ -115,7 +115,8 @@
                        FontSize="12"
                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                        Text="Search commands" />
-            <Border Grid.Column="2"
+            <Border x:Name="CommandSearchShortcut"
+                    Grid.Column="2"
                     Padding="5,1,5,2"
                     VerticalAlignment="Center"
                     BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
