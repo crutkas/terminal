@@ -161,6 +161,17 @@ namespace winrt::TerminalApp::implementation
         winrt::Microsoft::Terminal::Settings::Model::ThemeColor _unfocusedThemeColor{ nullptr };
         til::color _tabRowColor;
 
+        // What _RecalculateAndApplyTabColor last applied to the TabViewItem.
+        struct AppliedTabColor
+        {
+            std::optional<til::color> color; // nullopt: cleared
+            std::optional<til::color> deselectedColor;
+            til::color tabRowColor;
+            winrt::Microsoft::UI::Xaml::ElementTheme theme{};
+            bool operator==(const AppliedTabColor&) const = default;
+        };
+        std::optional<AppliedTabColor> _appliedTabColor;
+
         Microsoft::Terminal::Settings::Model::TabCloseButtonVisibility _closeButtonVisibility{ Microsoft::Terminal::Settings::Model::TabCloseButtonVisibility::Always };
 
         std::shared_ptr<Pane> _rootPane{ nullptr };
@@ -248,7 +259,7 @@ namespace winrt::TerminalApp::implementation
         void _UpdateToolTip();
 
         void _RecalculateAndApplyTabColor();
-        void _ApplyTabColorOnUIThread(const winrt::Windows::UI::Color& color);
+        void _ApplyTabColorOnUIThread(const winrt::Windows::UI::Color& color, const std::optional<til::color>& deselectedColor);
         void _ClearTabBackgroundColor();
         void _RefreshVisualState();
 

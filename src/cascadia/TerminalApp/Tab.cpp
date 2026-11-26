@@ -2325,6 +2325,7 @@ namespace winrt::TerminalApp::implementation
 
         // Explicit tab colors render as a slim bar (see TabHeaderControl);
         // the tab itself keeps the quiet, theme-driven look.
+        AppliedTabColor want{ .tabRowColor = _tabRowColor, .theme = TabViewItem().ActualTheme() };
         if (_themeColor != nullptr)
         {
             // Safely get the active control's brush.
@@ -2336,12 +2337,38 @@ namespace winrt::TerminalApp::implementation
                 // TermControl could have an acrylic BG, for example). Take
                 // that brush, and get the color out of it. We don't really
                 // want to have the tab items themselves be acrylic.
-                _ApplyTabColorOnUIThread(til::color{ ThemeColor::ColorFromBrush(themeBrush) });
+                want.color = til::color{ ThemeColor::ColorFromBrush(themeBrush) };
+
+                // If we DON'T have a color set from the color picker, or the profile's
+                // tabColor, but if we have an unfocused color in the theme, use the
+                // unfocused theme color for deselected tabs.
+                if (!currentColor.has_value() && _unfocusedThemeColor != nullptr)
+                {
+                    if (const auto unfocusedBrush{ _unfocusedThemeColor.Evaluate(Application::Current().Resources(), terminalBrush, false) })
+                    {
+                        // If it was "accent" or "terminalBackground", then we're gonna set
+                        // the alpha to .3 manually here (ThemeColor::UnfocusedTabOpacity
+                        // does this for us). If the user sets both unfocused and focused
+                        // tab.background to terminalBackground, this will allow for some
+                        // differentiation (and is generally just sensible).
+                        want.deselectedColor = til::color{ ThemeColor::ColorFromBrush(unfocusedBrush) }.with_alpha(_unfocusedThemeColor.UnfocusedTabOpacity());
+                    }
+                }
             }
-            else
-            {
-                _ClearTabBackgroundColor();
-            }
+        }
+
+        // Applying (or clearing) rebuilds the item's theme dictionaries and re-themes the
+        // whole item twice (_RefreshVisualState). This runs on every pane focus change and
+        // several times per new pane, almost always with an identical result, so skip it then.
+        if (_appliedTabColor == want)
+        {
+            return;
+        }
+        _appliedTabColor = want;
+
+        if (want.color)
+        {
+            _ApplyTabColorOnUIThread(*want.color, want.deselectedColor);
         }
         else
         {
@@ -2358,7 +2385,7 @@ namespace winrt::TerminalApp::implementation
     // - uiColor: the color the user picked for their tab
     // Return Value:
     // - <none>
-    void Tab::_ApplyTabColorOnUIThread(const winrt::Windows::UI::Color& uiColor)
+    void Tab::_ApplyTabColorOnUIThread(const winrt::Windows::UI::Color& uiColor, const std::optional<til::color>& deselectedColor)
     {
         constexpr auto lightnessThreshold = 0.6f;
         const til::color color{ uiColor };
@@ -2414,31 +2441,9 @@ namespace winrt::TerminalApp::implementation
 
         selectedTabBrush.Color(color);
 
-        // Start with the current tab color, set to Opacity=.3
-        auto deselectedTabColor = color.with_alpha(77); // 255 * .3 = 77
-
-        // If we DON'T have a color set from the color picker, or the profile's
-        // tabColor, but if we have an unfocused color in the theme, use the
-        // unfocused theme color here instead.
-        if (!GetTabColor().has_value() &&
-            _unfocusedThemeColor != nullptr)
-        {
-            // Safely get the active control's brush.
-            const Media::Brush terminalBrush{ _BackgroundBrush() };
-
-            // Get the color of the brush.
-            if (const auto themeBrush{ _unfocusedThemeColor.Evaluate(Application::Current().Resources(), terminalBrush, false) })
-            {
-                // We did figure out the brush. Get the color out of it. If it
-                // was "accent" or "terminalBackground", then we're gonna set
-                // the alpha to .3 manually here.
-                // (ThemeColor::UnfocusedTabOpacity will do this for us). If the
-                // user sets both unfocused and focused tab.background to
-                // terminalBackground, this will allow for some differentiation
-                // (and is generally just sensible).
-                deselectedTabColor = til::color{ ThemeColor::ColorFromBrush(themeBrush) }.with_alpha(_unfocusedThemeColor.UnfocusedTabOpacity());
-            }
-        }
+        // Start with the current tab color, set to Opacity=.3, unless the theme
+        // has an unfocused color for it (see _RecalculateAndApplyTabColor).
+        const auto deselectedTabColor = deselectedColor.value_or(color.with_alpha(77)); // 255 * .3 = 77
 
         // currently if a tab has a custom color, a deselected state is
         // signified by using the same color with a bit of transparency
