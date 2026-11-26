@@ -1039,6 +1039,21 @@ void WindowEmperor::_dispatchCommandlineCommon(winrt::array_view<const winrt::hs
 // This is an implementation-detail of _dispatchCommandline().
 safe_void_coroutine WindowEmperor::_dispatchCommandlineCurrentDesktop(winrt::TerminalApp::CommandlineArgs args)
 {
+    // The foreground window is on the current desktop by definition, and it's the most recently
+    // activated one, so if it's ours it's the window the search below would pick. Checking it first
+    // skips the cross-process virtual desktop lookups for `wt -w 0 ...` run from inside a Terminal.
+    if (const auto foreground = GetForegroundWindow())
+    {
+        for (const auto& w : _windows)
+        {
+            if (const auto window = w->GetWindow(); window && window->GetHandle() == foreground)
+            {
+                w->DispatchCommandline(std::move(args));
+                co_return;
+            }
+        }
+    }
+
     std::shared_ptr<AppHost> mostRecent;
     AppHost* window = nullptr;
 
