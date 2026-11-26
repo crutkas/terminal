@@ -5764,7 +5764,7 @@ namespace winrt::TerminalApp::implementation
         // falls back to a solid fill.
         if (_tabRow)
         {
-            _tabRow.Opacity(activated ? 1.0 : 0.6);
+            _tabRow.Opacity(activated ? 1.0 : 0.8);
         }
 
         _adjustProcessPriorityThrottled->Run();
