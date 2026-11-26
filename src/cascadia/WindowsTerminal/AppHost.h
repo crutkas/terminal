@@ -129,7 +129,21 @@ private:
     void _WindowSizeChanged(const winrt::Windows::Foundation::IInspectable& sender,
                             const winrt::Microsoft::Terminal::Control::WindowSizeChangedEventArgs& args);
 
+    // Everything _updateTheme() applies to the window (DWM attributes, root theme, frame color).
+    struct WindowThemeState
+    {
+        winrt::Microsoft::UI::Xaml::ElementTheme requestedTheme{};
+        bool useMica{ false };
+        double titlebarOpacity{ 0 };
+        bool dark{ false };
+        bool rainbowFrame{ false };
+        std::optional<COLORREF> frameColor;
+        bool operator==(const WindowThemeState&) const = default;
+    };
+    WindowThemeState _windowThemeState() const;
     void _updateTheme();
+    void _updateThemeIfChanged();
+    std::optional<WindowThemeState> _appliedWindowTheme;
 
     void _PropertyChangedHandler(const winrt::Windows::Foundation::IInspectable& sender,
                                  const winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args);

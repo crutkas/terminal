@@ -1042,26 +1042,21 @@ void _frameColorHelper(const HWND h, const COLORREF color)
     }
 }
 
-void AppHost::_updateTheme()
+AppHost::WindowThemeState AppHost::_windowThemeState() const
 {
-    auto theme = _windowLogic.Theme();
-
-    _window->OnApplicationThemeChanged(theme.RequestedTheme());
-
+    const auto theme = _windowLogic.Theme();
     const auto windowTheme{ theme.Window() };
+
+    WindowThemeState state;
+    state.requestedTheme = theme.RequestedTheme();
 
     const auto b = _windowLogic.TitlebarBrush();
     const auto color = ThemeColor::ColorFromBrush(b);
     const auto colorOpacity = b ? color.A / 255.0 : 0.0;
     const auto brushOpacity = _opacityFromBrush(b);
-    const auto opacity = std::min(colorOpacity, brushOpacity);
-    _window->UseMica(windowTheme ? windowTheme.UseMica() : false, opacity);
-
-    // This is a hack to make the window borders dark instead of light.
-    // It must be done before WM_NCPAINT so that the borders are rendered with
-    // the correct theme.
-    // For more information, see GH#6620.
-    _window->UseDarkTheme(_isActuallyDarkTheme(theme.RequestedTheme()));
+    state.titlebarOpacity = std::min(colorOpacity, brushOpacity);
+    state.useMica = windowTheme ? windowTheme.UseMica() : false;
+    state.dark = _isActuallyDarkTheme(state.requestedTheme);
 
     // Update the window frame. If `rainbowFrame:true` is enabled, then that
     // will be used. Otherwise, we'll try to use the `FrameBrush` set in the
@@ -1072,21 +1067,56 @@ void AppHost::_updateTheme()
     {
         if (windowTheme.RainbowFrame())
         {
-            _startFrameTimer();
+            state.rainbowFrame = true;
         }
-        else if (const auto b{ _windowLogic.FrameBrush() })
+        else if (const auto frameBrush{ _windowLogic.FrameBrush() })
         {
-            _stopFrameTimer();
-            const auto color = ThemeColor::ColorFromBrush(b);
-            COLORREF ref{ til::color{ color } };
-            _frameColorHelper(_window->GetHandle(), ref);
+            state.frameColor = COLORREF{ til::color{ ThemeColor::ColorFromBrush(frameBrush) } };
         }
         else
         {
-            _stopFrameTimer();
             // DWMWA_COLOR_DEFAULT is the magic "reset to the default" value
-            _frameColorHelper(_window->GetHandle(), DWMWA_COLOR_DEFAULT);
+            state.frameColor = DWMWA_COLOR_DEFAULT;
         }
+    }
+    return state;
+}
+
+void AppHost::_updateTheme()
+{
+    const auto state = _windowThemeState();
+    _appliedWindowTheme = state;
+
+    _window->OnApplicationThemeChanged(state.requestedTheme);
+
+    _window->UseMica(state.useMica, state.titlebarOpacity);
+
+    // This is a hack to make the window borders dark instead of light.
+    // It must be done before WM_NCPAINT so that the borders are rendered with
+    // the correct theme.
+    // For more information, see GH#6620.
+    _window->UseDarkTheme(state.dark);
+
+    if (state.rainbowFrame)
+    {
+        _startFrameTimer();
+    }
+    else if (state.frameColor)
+    {
+        _stopFrameTimer();
+        _frameColorHelper(_window->GetHandle(), *state.frameColor);
+    }
+}
+
+// TerminalPage sets new title bar and frame brushes whenever it recomputes its theme colors
+// (every pane focus change, several times per new pane), almost always with the same colors.
+// Re-applying the window theme makes several DWM calls and invalidates the whole window,
+// so only do it when something it depends on changed.
+void AppHost::_updateThemeIfChanged()
+{
+    if (_windowThemeState() != _appliedWindowTheme)
+    {
+        _updateTheme();
     }
 }
 
@@ -1327,12 +1357,12 @@ void AppHost::_PropertyChangedHandler(const winrt::Windows::Foundation::IInspect
         {
             auto nonClientWindow{ static_cast<NonClientIslandWindow*>(_window.get()) };
             nonClientWindow->SetTitlebarBackground(_windowLogic.TitlebarBrush());
-            _updateTheme();
+            _updateThemeIfChanged();
         }
     }
     else if (e.PropertyName() == L"FrameBrush")
     {
-        _updateTheme();
+        _updateThemeIfChanged();
     }
 }
 
