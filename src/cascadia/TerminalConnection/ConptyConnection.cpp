@@ -1130,6 +1130,50 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         }
     }
 
+    // A ready copy of the in-proc conhost DLL for the next session, already loaded:
+    // loading a never-seen copy costs ~70 ms (mostly the new image file's first map),
+    // which a new tab or pane would otherwise wait for on the UI thread.
+    static std::mutex s_spareInprocMutex;
+    static HMODULE s_spareInprocModule = nullptr;
+    static bool s_spareInprocPending = false;
+
+    static HMODULE s_TakeSpareInprocModule()
+    {
+        const std::lock_guard lock{ s_spareInprocMutex };
+        return std::exchange(s_spareInprocModule, nullptr);
+    }
+
+    // Copies and loads the DLL for the next session on a background thread. The first
+    // spare is made a little later so that it doesn't compete with the first window's startup.
+    static void s_PrepareSpareInprocModule(const std::wstring& dir, const std::wstring& source)
+    {
+        {
+            const std::lock_guard lock{ s_spareInprocMutex };
+            if (s_spareInprocModule || s_spareInprocPending)
+            {
+                return;
+            }
+            s_spareInprocPending = true;
+        }
+        static std::atomic<bool> first{ true };
+        const DWORD delay = first.exchange(false) ? 2000 : 0;
+        std::thread([dir, source, delay]() {
+            if (delay)
+            {
+                Sleep(delay);
+            }
+            HMODULE module = nullptr;
+            const auto path = dir + Utils::GuidToPlainString(Utils::CreateGuid()) + L".dll";
+            if (CopyFileW(source.c_str(), path.c_str(), FALSE))
+            {
+                module = LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+            }
+            const std::lock_guard lock{ s_spareInprocMutex };
+            s_spareInprocPending = false;
+            s_spareInprocModule = module;
+        }).detach();
+    }
+
     bool ConptyConnection::_StartInprocPseudoConsole(til::size dimensions, HANDLE clientPipe) noexcept
     try
     {
@@ -1161,10 +1205,28 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
         const auto self = wil::GetModuleFileNameW<std::wstring>(wil::GetModuleInstanceHandle());
         const auto source = self.substr(0, self.find_last_of(L'\\') + 1) + INPROC_CONPTY_DLL_NAME;
-        const auto copy = dir + Utils::GuidToPlainString(_sessionId) + L".dll";
-        THROW_IF_WIN32_BOOL_FALSE(CopyFileW(source.c_str(), copy.c_str(), FALSE));
-        const auto module = LoadLibraryExW(copy.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+
+        // The first session in the process runs the packaged DLL itself; only later
+        // sessions need a private copy, which is prepared (and loaded) in the background.
+        static std::atomic<bool> packagedTaken{ false };
+        HMODULE module = nullptr;
+        if (!packagedTaken.exchange(true))
+        {
+            module = LoadLibraryExW(source.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        }
+        else
+        {
+            module = s_TakeSpareInprocModule();
+            if (!module)
+            {
+                const auto copy = dir + Utils::GuidToPlainString(_sessionId) + L".dll";
+                THROW_IF_WIN32_BOOL_FALSE(CopyFileW(source.c_str(), copy.c_str(), FALSE));
+                module = LoadLibraryExW(copy.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+            }
+        }
         THROW_LAST_ERROR_IF_NULL(module);
+        WT_STARTUP_MARK("inprocLoaded");
+        s_PrepareSpareInprocModule(dir, source);
         const auto start = reinterpret_cast<PFN_InprocConptyStart>(GetProcAddress(module, INPROC_CONPTY_START_EXPORT));
         THROW_LAST_ERROR_IF_NULL(start);
 
