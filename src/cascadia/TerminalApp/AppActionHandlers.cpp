@@ -268,6 +268,7 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_HandleSplitPane(const IInspectable& sender,
                                         const ActionEventArgs& args)
     {
+        WT_STARTUP_MARK("splitAction");
         if (args == nullptr)
         {
             args.Handled(false);
