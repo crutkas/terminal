@@ -1143,8 +1143,10 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         return std::exchange(s_spareInprocModule, nullptr);
     }
 
-    // Copies and loads the DLL for the next session on a background thread. The first
-    // spare is made a little later so that it doesn't compete with the first window's startup.
+    // Copies and loads the DLL for the next session on a background thread, a little after
+    // the session that triggered it started: the copy, its code integrity check and the
+    // LoadLibrary (under the loader lock) would otherwise compete with that session's own
+    // startup (client launch, new threads, the pane's first frames).
     static void s_PrepareSpareInprocModule(const std::wstring& dir, const std::wstring& source)
     {
         {
@@ -1155,13 +1157,9 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             }
             s_spareInprocPending = true;
         }
-        static std::atomic<bool> first{ true };
-        const DWORD delay = first.exchange(false) ? 2000 : 0;
-        std::thread([dir, source, delay]() {
-            if (delay)
-            {
-                Sleep(delay);
-            }
+        static constexpr DWORD delay = 2000;
+        std::thread([dir, source]() {
+            Sleep(delay);
             HMODULE module = nullptr;
             const auto path = dir + Utils::GuidToPlainString(Utils::CreateGuid()) + L".dll";
             if (CopyFileW(source.c_str(), path.c_str(), FALSE))
