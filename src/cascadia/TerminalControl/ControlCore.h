@@ -123,6 +123,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         winrt::Windows::Foundation::Size FontSizeInDips() const;
 
         winrt::Windows::Foundation::Size FontSize() const noexcept;
+        bool FontSizeAdjusted() const noexcept { return _accumulatedFontSizeDelta != 0.f; }
         uint16_t FontWeight() const noexcept;
 
         til::color ForegroundColor() const;

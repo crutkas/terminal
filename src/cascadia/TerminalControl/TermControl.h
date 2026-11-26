@@ -79,6 +79,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         void OpenCWD();
         void Close();
         winrt::Windows::Foundation::Size CharacterDimensions() const;
+        bool FontSizeAdjusted() const noexcept;
         winrt::Windows::Foundation::Size MinimumSize();
         float SnapDimensionToGrid(const bool widthOrHeight, const float dimension);
         void PreviewInput(const winrt::hstring& text);

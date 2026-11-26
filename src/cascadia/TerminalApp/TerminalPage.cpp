@@ -3203,8 +3203,22 @@ namespace winrt::TerminalApp::implementation
             return;
         }
 
+        // Start the new pane's shell now, while XAML builds and lays out the pane. If the pane
+        // doesn't make it into the tree after all, close the connection we started.
+        auto prestarted = _PrestartPaneConnection(activeTab, *realSplitType, splitSize, newPane);
+        auto closePrestarted = wil::scope_exit([&]() {
+            if (prestarted)
+            {
+                [](TerminalConnection::ConptyConnection c) -> safe_void_coroutine {
+                    co_await winrt::resume_background();
+                    c.Close();
+                }(std::move(prestarted));
+            }
+        });
+
         _UnZoomIfNeeded();
         auto [original, newGuy] = activeTab->SplitPane(*realSplitType, splitSize, newPane);
+        closePrestarted.release();
 
         // After GH#6586, the control will no longer focus itself
         // automatically when it's finished being laid out. Manually focus
@@ -3216,6 +3230,107 @@ namespace winrt::TerminalApp::implementation
                 content.Focus(FocusState::Programmatic);
             }
         }
+    }
+
+    // Method Description:
+    // - Starts a new pane's ConPTY and client on a background thread, sized for where the pane
+    //   is about to go, so that the shell boots while XAML builds and lays out the pane. The
+    //   control's own Start() adopts the prestarted connection and resizes it if our estimate
+    //   was off (see ConptyConnection::Prestart / Start).
+    // - Only when the size is predictable: the new control must use the same font, padding and
+    //   scrollbar as the active control, whose metrics we measure. Otherwise the client would
+    //   print its first output at the wrong width, so we leave it to the control.
+    // Arguments:
+    // - tab: the tab being split; its active pane is the one being split.
+    // - splitType: the resolved split direction (not Automatic).
+    // - splitSize: the size of the new pane, as passed to Tab::SplitPane.
+    // - newPane: the pane about to be inserted.
+    // Return Value:
+    // - The prestarted connection, which the caller must close if the pane isn't used, or nullptr.
+    TerminalConnection::ConptyConnection TerminalPage::_PrestartPaneConnection(const winrt::com_ptr<Tab>& tab,
+                                                                               const SplitDirection splitType,
+                                                                               const float splitSize,
+                                                                               const std::shared_ptr<Pane>& newPane)
+    try
+    {
+        // Zoomed: the active pane's size isn't the size it will be split from.
+        if (!tab || !newPane || tab->IsZoomed())
+        {
+            return nullptr;
+        }
+        const auto activePane = tab->GetActivePane();
+        const auto active = activePane ? activePane->GetTerminalControl() : nullptr;
+        const auto control = newPane->GetTerminalControl();
+        if (!active || !control)
+        {
+            return nullptr;
+        }
+        auto connection = control.Connection().try_as<TerminalConnection::ConptyConnection>();
+        if (!connection || connection.State() != TerminalConnection::ConnectionState::NotConnected)
+        {
+            return nullptr;
+        }
+
+        const auto a = active.Settings();
+        const auto n = control.Settings();
+        // A restored session writes its buffer before the connection starts. A zoomed active
+        // control (AdjustFontSize) has a different cell size than the new pane will get.
+        if (n.SessionId() != winrt::guid{} || active.FontSizeAdjusted() ||
+            a.FontFace() != n.FontFace() || a.FontSize() != n.FontSize() || a.FontWeight().Weight != n.FontWeight().Weight ||
+            a.CellWidth() != n.CellWidth() || a.CellHeight() != n.CellHeight() ||
+            a.Padding() != n.Padding() || a.ScrollState() != n.ScrollState())
+        {
+            return nullptr;
+        }
+
+        const auto cell = active.CharacterDimensions();
+        const auto grid = active.ViewportSize();
+        if (cell.Width <= 0 || cell.Height <= 0 || grid.Width <= 0 || grid.Height <= 0)
+        {
+            return nullptr;
+        }
+
+        // Everything in the control that isn't the character grid (padding, scrollbar).
+        const auto activeWidth = static_cast<float>(active.ActualWidth());
+        const auto activeHeight = static_cast<float>(active.ActualHeight());
+        const auto nonGridWidth = active.SnapDimensionToGrid(true, activeWidth) - grid.Width * cell.Width;
+        const auto nonGridHeight = active.SnapDimensionToGrid(false, activeHeight) - grid.Height * cell.Height;
+
+        // The same split of the pane's space as Pane::PreCalculateCanSplit / Pane::_Split:
+        // the new pane gets splitSize of it, or the rest when it becomes the first child.
+        const auto root = activePane->GetRootElement();
+        const auto paneWidth = static_cast<float>(root.ActualWidth());
+        const auto paneHeight = static_cast<float>(root.ActualHeight());
+        const auto share = splitType == SplitDirection::Left || splitType == SplitDirection::Up ? 1.0f - splitSize : splitSize;
+        auto newWidth = activeWidth;
+        auto newHeight = activeHeight;
+        if (splitType == SplitDirection::Left || splitType == SplitDirection::Right)
+        {
+            newWidth = (paneWidth - 2.0f) * share - (paneWidth - activeWidth);
+        }
+        else
+        {
+            newHeight = (paneHeight - 2.0f) * share - (paneHeight - activeHeight);
+        }
+
+        const auto cols = static_cast<int32_t>(std::floor((newWidth - nonGridWidth) / cell.Width));
+        const auto rows = static_cast<int32_t>(std::floor((newHeight - nonGridHeight) / cell.Height));
+        if (cols < 2 || rows < 2)
+        {
+            return nullptr;
+        }
+
+        connection.Resize(gsl::narrow_cast<uint32_t>(rows), gsl::narrow_cast<uint32_t>(cols));
+        [](TerminalConnection::ConptyConnection c) -> safe_void_coroutine {
+            co_await winrt::resume_background();
+            c.Prestart();
+        }(connection);
+        return connection;
+    }
+    catch (...)
+    {
+        LOG_CAUGHT_EXCEPTION();
+        return nullptr;
     }
 
     // Method Description:

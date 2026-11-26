@@ -2811,6 +2811,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _core->FontSizeInDips();
     }
 
+    bool TermControl::FontSizeAdjusted() const noexcept
+    {
+        return _core->FontSizeAdjusted();
+    }
+
     // Method Description:
     // - Get the absolute minimum size that this control can be resized to and
     //   still have 2x2 characters visible. This includes the space needed for

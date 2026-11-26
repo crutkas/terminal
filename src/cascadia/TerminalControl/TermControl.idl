@@ -123,6 +123,8 @@ namespace Microsoft.Terminal.Control
         void OpenCWD();
         void Close();
         Windows.Foundation.Size CharacterDimensions { get; };
+        // True while the font size differs from the settings (AdjustFontSize).
+        Boolean FontSizeAdjusted { get; };
         Windows.Foundation.Size MinimumSize { get; };
         Single SnapDimensionToGrid(Boolean widthOrHeight, Single dimension);
 

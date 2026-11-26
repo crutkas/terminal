@@ -622,6 +622,10 @@ namespace winrt::TerminalApp::implementation
                         const Microsoft::Terminal::Settings::Model::SplitDirection splitType,
                         const float splitSize,
                         std::shared_ptr<Pane> newPane);
+        winrt::Microsoft::Terminal::TerminalConnection::ConptyConnection _PrestartPaneConnection(const winrt::com_ptr<Tab>& tab,
+                                                                                                 const Microsoft::Terminal::Settings::Model::SplitDirection splitType,
+                                                                                                 const float splitSize,
+                                                                                                 const std::shared_ptr<Pane>& newPane);
         bool _ResizePane(const Microsoft::Terminal::Settings::Model::ResizeDirection& direction);
         void _ToggleSplitOrientation();
 
