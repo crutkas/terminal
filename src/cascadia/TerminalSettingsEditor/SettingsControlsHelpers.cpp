@@ -143,6 +143,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto width = target.ActualWidth();
         const auto height = target.ActualHeight();
 
+        // Before the first layout pass ActualWidth/Height are 0, which would
+        // activate every MaxWidth trigger and make cards briefly render in their
+        // wrapped layout (extra row spacing) until SizeChanged corrects it.
+        if (width == 0 && height == 0)
+        {
+            _isActive = false;
+            SetActive(false);
+            return;
+        }
+
         const bool activate =
             MinWidth() <= width &&
             width < MaxWidth() &&
