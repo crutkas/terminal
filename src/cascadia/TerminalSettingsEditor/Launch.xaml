@@ -125,20 +125,13 @@
                 </local:SettingsCard>
 
                 <!--  Start on User Login  -->
-                <local:SettingsCard ContentAlignment="Left"
+                <local:SettingsCard x:Name="StartOnUserLogin"
+                                    x:Uid="Globals_StartOnUserLogin"
+                                    Description="{x:Bind ViewModel.StartOnUserLoginStatefulHelpText, Mode=OneWay}"
                                     Visibility="{x:Bind ViewModel.StartOnUserLoginAvailable, Mode=OneTime}">
-                    <StackPanel Orientation="Vertical">
-                        <CheckBox x:Name="StartOnUserLogin"
-                                  x:Uid="Globals_StartOnUserLogin_Checkbox"
-                                  search:Label="True"
-                                  IsChecked="{x:Bind ViewModel.StartOnUserLogin, Mode=TwoWay}"
-                                  IsEnabled="{x:Bind ViewModel.StartOnUserLoginConfigurable, Mode=OneWay}" />
-                        <TextBlock FontSize="{ThemeResource SettingsCardDescriptionFontSize}"
-                                   Style="{ThemeResource SecondaryTextBlockStyle}"
-                                   Text="{x:Bind ViewModel.StartOnUserLoginStatefulHelpText, Mode=OneWay}"
-                                   TextWrapping="Wrap"
-                                   Visibility="{x:Bind mtu:Converters.StringNotEmptyToVisibility(ViewModel.StartOnUserLoginStatefulHelpText), Mode=OneWay}" />
-                    </StackPanel>
+                    <ToggleSwitch IsEnabled="{x:Bind ViewModel.StartOnUserLoginConfigurable, Mode=OneWay}"
+                                  IsOn="{x:Bind ViewModel.StartOnUserLogin, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
                 </local:SettingsCard>
             </local:SettingsExpander.Items>
         </local:SettingsExpander>

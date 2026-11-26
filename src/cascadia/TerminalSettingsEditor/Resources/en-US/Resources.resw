@@ -518,6 +518,10 @@
     <value>When disabled, the window will resize smoothly.</value>
     <comment>A description for what the "snap to grid on resize" setting does. Presented near "Globals_SnapToGridOnResize.Header".</comment>
   </data>
+  <data name="Globals_StartOnUserLogin.Header" xml:space="preserve">
+    <value>Launch at login</value>
+    <comment>Header for a toggle switch that controls whether the app launches when the user logs in to their machine.</comment>
+  </data>
   <data name="Globals_StartOnUserLogin_Checkbox.Content" xml:space="preserve">
     <value>Launch at login</value>
     <comment>Label for a checkbox to toggle whether the app should launch when the user logs in to their machine.</comment>
