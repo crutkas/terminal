@@ -144,12 +144,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             _lastStartingDirectoryPath = StartingDirectory();
         }
 
-        // generate the font list, if we don't have one
-        if (!_FontList || !_MonospaceFontList)
-        {
-            UpdateFontList();
-        }
-
         if (profile.HasUnfocusedAppearance())
         {
             _unfocusedAppearanceViewModel = winrt::make<implementation::AppearanceViewModel>(profile.UnfocusedAppearance().try_as<AppearanceConfig>());

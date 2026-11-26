@@ -31,8 +31,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     public:
         // font face
         static void UpdateFontList() noexcept;
-        static winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> CompleteFontList() noexcept { return _FontList; };
-        static winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> MonospaceFontList() noexcept { return _MonospaceFontList; };
+        static winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> CompleteFontList() noexcept
+        {
+            _EnsureFontList();
+            return _FontList;
+        };
+        static winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> MonospaceFontList() noexcept
+        {
+            _EnsureFontList();
+            return _MonospaceFontList;
+        };
 
         ProfileViewModel(const Model::Profile& profile, const Model::CascadiaSettings& settings, const Model::WindowSettings& windowSettings, const winrt::Microsoft::UI::Dispatching::DispatcherQueue& dispatcher);
         Control::IControlSettings TermSettings() const;
@@ -193,6 +201,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void _MarkDuplicateBellSoundDirectories();
         static winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> _MonospaceFontList;
         static winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> _FontList;
+        // Enumerating system fonts is slow (~100ms), so only the Appearance
+        // pages that actually show the font picker pay for it.
+        static void _EnsureFontList() noexcept
+        {
+            if (!_FontList || !_MonospaceFontList)
+            {
+                UpdateFontList();
+            }
+        }
 
         Model::CascadiaSettings _appSettings;
         Model::WindowSettings _windowSettings{ nullptr };
