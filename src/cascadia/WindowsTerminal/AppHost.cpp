@@ -902,14 +902,23 @@ void AppHost::_WindowMouseWheeled(const winrt::Windows::Foundation::Point coord,
 // - <none>
 void AppHost::DispatchCommandline(winrt::TerminalApp::CommandlineArgs args)
 {
-    winrt::TerminalApp::SummonWindowBehavior summonArgs{};
-    summonArgs.MoveToCurrentDesktop(false);
-    summonArgs.DropdownDuration(0);
-    summonArgs.ToMonitor(winrt::TerminalApp::MonitorBehavior::InPlace);
-    summonArgs.ToggleVisibility(false); // Do not toggle, just make visible.
-    // Summon the window whenever we dispatch a commandline to it. This will
-    // make it obvious when a new tab/pane is created in a window.
-    HandleSummon(std::move(summonArgs));
+    // A command line launched in the background (show without activating, or
+    // minimized) adds its tab/pane without pulling the window to the front,
+    // consistent with how a background launch of a new window behaves.
+    const auto show = args.ShowWindowCommand();
+    const auto background = show == SW_SHOWNOACTIVATE || show == SW_SHOWNA ||
+                            show == SW_SHOWMINNOACTIVE || show == SW_SHOWMINIMIZED || show == SW_MINIMIZE;
+    if (!background)
+    {
+        winrt::TerminalApp::SummonWindowBehavior summonArgs{};
+        summonArgs.MoveToCurrentDesktop(false);
+        summonArgs.DropdownDuration(0);
+        summonArgs.ToMonitor(winrt::TerminalApp::MonitorBehavior::InPlace);
+        summonArgs.ToggleVisibility(false); // Do not toggle, just make visible.
+        // Summon the window whenever we dispatch a commandline to it. This will
+        // make it obvious when a new tab/pane is created in a window.
+        HandleSummon(std::move(summonArgs));
+    }
     _windowLogic.ExecuteCommandline(std::move(args));
 }
 

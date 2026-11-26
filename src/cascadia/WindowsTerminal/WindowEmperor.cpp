@@ -179,9 +179,13 @@ static wil::unique_mutex acquireMutexOrAttemptHandoff(const wchar_t* className, 
                 .lpData = payload.data(),
             };
 
-            // Allow the existing instance to gain foreground rights.
+            // Allow the existing instance to gain foreground rights, unless this is a
+            // background launch (show without activating / minimized): then the window
+            // that handles it must not be able to take the foreground.
+            const auto background = nCmdShow == SW_SHOWNOACTIVATE || nCmdShow == SW_SHOWNA ||
+                                    nCmdShow == SW_SHOWMINNOACTIVE || nCmdShow == SW_SHOWMINIMIZED || nCmdShow == SW_MINIMIZE;
             DWORD processId = 0;
-            if (GetWindowThreadProcessId(hwnd, &processId) && processId)
+            if (!background && GetWindowThreadProcessId(hwnd, &processId) && processId)
             {
                 AllowSetForegroundWindow(processId);
             }
