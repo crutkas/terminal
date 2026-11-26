@@ -69,6 +69,9 @@
         <!--  Graphics API  -->
         <local:SettingsCard x:Name="GraphicsAPI"
                             x:Uid="Globals_GraphicsAPI">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE7F4;" />
+            </local:SettingsCard.HeaderIcon>
             <ComboBox AutomationProperties.AccessibilityView="Content"
                       ItemTemplate="{StaticResource EnumComboBoxTemplate}"
                       ItemsSource="{x:Bind ViewModel.GraphicsAPIList}"
@@ -79,6 +82,9 @@
         <!--  Disable Partial Invalidation  -->
         <local:SettingsCard x:Name="DisablePartialInvalidation"
                             x:Uid="Globals_DisablePartialInvalidation">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE8B3;" />
+            </local:SettingsCard.HeaderIcon>
             <ToggleSwitch IsOn="{x:Bind ViewModel.DisablePartialInvalidation, Mode=TwoWay}"
                           Style="{StaticResource ToggleSwitchInExpanderStyle}" />
         </local:SettingsCard>
@@ -86,6 +92,9 @@
         <!--  Software Rendering  -->
         <local:SettingsCard x:Name="SoftwareRendering"
                             x:Uid="Globals_SoftwareRendering">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE950;" />
+            </local:SettingsCard.HeaderIcon>
             <ToggleSwitch IsOn="{x:Bind ViewModel.SoftwareRendering, Mode=TwoWay}"
                           Style="{StaticResource ToggleSwitchInExpanderStyle}" />
         </local:SettingsCard>
