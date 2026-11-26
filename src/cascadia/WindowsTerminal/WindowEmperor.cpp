@@ -673,6 +673,10 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
         SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &localAppDataFolder);
     }
 
+    // We own the process now (no hand-off): start the settings load, which is
+    // independent of XAML, before the dispatcher queues and XAML are initialized.
+    winrt::TerminalApp::AppLogic::StartSettingsPrefetch();
+
     if (!winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread())
     {
         _winAppSdkDispatcherQueueController = winrt::Microsoft::UI::Dispatching::DispatcherQueueController::CreateOnCurrentThread();

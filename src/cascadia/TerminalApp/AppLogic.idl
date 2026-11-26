@@ -10,6 +10,10 @@ namespace TerminalApp
     {
         AppLogic();
 
+        // Starts loading the settings on a background thread. The host calls this
+        // as soon as it knows it owns the process, so the load overlaps XAML startup.
+        static void StartSettingsPrefetch();
+
         // For your own sanity, it's better to do setup outside the ctor.
         // If you do any setup in the ctor that ends up throwing an exception,
         // then it might look like TermApp just failed to activate, which will
