@@ -1674,11 +1674,54 @@ namespace winrt::TerminalApp::implementation
     // - Creates a context menu attached to the tab.
     // Currently contains elements allowing to select or
     // to close the current tab
+    // - Only the empty flyout is created here. Its items, with their icons, tooltips
+    //   and sub-menus, cost ~3.5 ms of XAML work per tab (guest cold start) and most
+    //   tabs never show the menu, so _PopulateContextMenu builds them the first time
+    //   it opens. The member items it uses already exist, so their enabled/visible
+    //   state is kept up to date either way.
     // Arguments:
     // - <none>
     // Return Value:
     // - <none>
     void Tab::_CreateContextMenu()
+    {
+        auto weakThis{ get_weak() };
+
+        Controls::MenuFlyout contextMenuFlyout;
+        contextMenuFlyout.Opening([weakThis](const auto& sender, auto&&) {
+            if (auto tab{ weakThis.get() })
+            {
+                if (const auto flyout{ sender.try_as<Controls::MenuFlyout>() }; flyout && flyout.Items().Size() == 0)
+                {
+                    tab->_PopulateContextMenu(flyout);
+                }
+            }
+        });
+
+        // GH#5750 - When the context menu is dismissed with ESC, toss the focus
+        // back to our control.
+        contextMenuFlyout.Closed([weakThis](auto&&, auto&&) {
+            if (auto tab{ weakThis.get() })
+            {
+                // GH#10112 - if we're opening the tab renamer, don't
+                // immediately toss focus to the control. We don't want to steal
+                // focus from the tab renamer.
+                const auto& terminalControl{ tab->GetActiveTerminalControl() }; // maybe null
+                // If we're
+                // * NOT in a rename
+                // * AND (the content isn't a TermControl, OR the term control doesn't have focus in the search box)
+                if (!tab->_headerControl.InRename() &&
+                    (terminalControl == nullptr || !terminalControl.SearchBoxEditInFocus()))
+                {
+                    tab->RequestFocusActiveControl.raise();
+                }
+            }
+        });
+
+        TabViewItem().ContextFlyout(contextMenuFlyout);
+    }
+
+    void Tab::_PopulateContextMenu(const Controls::MenuFlyout& contextMenuFlyout)
     {
         auto weakThis{ get_weak() };
 
@@ -1813,7 +1856,6 @@ namespace winrt::TerminalApp::implementation
         }
 
         // Build the menu
-        Controls::MenuFlyout contextMenuFlyout;
         Controls::MenuFlyoutSeparator menuSeparator;
         contextMenuFlyout.Items().Append(chooseColorMenuItem);
         contextMenuFlyout.Items().Append(renameTabMenuItem);
@@ -1827,28 +1869,6 @@ namespace winrt::TerminalApp::implementation
 
         auto closeSubMenu = _AppendCloseMenuItems(contextMenuFlyout);
         closeSubMenu.Items().Append(_closePaneMenuItem);
-
-        // GH#5750 - When the context menu is dismissed with ESC, toss the focus
-        // back to our control.
-        contextMenuFlyout.Closed([weakThis](auto&&, auto&&) {
-            if (auto tab{ weakThis.get() })
-            {
-                // GH#10112 - if we're opening the tab renamer, don't
-                // immediately toss focus to the control. We don't want to steal
-                // focus from the tab renamer.
-                const auto& terminalControl{ tab->GetActiveTerminalControl() }; // maybe null
-                // If we're
-                // * NOT in a rename
-                // * AND (the content isn't a TermControl, OR the term control doesn't have focus in the search box)
-                if (!tab->_headerControl.InRename() &&
-                    (terminalControl == nullptr || !terminalControl.SearchBoxEditInFocus()))
-                {
-                    tab->RequestFocusActiveControl.raise();
-                }
-            }
-        });
-
-        TabViewItem().ContextFlyout(contextMenuFlyout);
     }
 
     // Method Description:
