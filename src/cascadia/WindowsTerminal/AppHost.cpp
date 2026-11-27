@@ -1502,6 +1502,10 @@ safe_void_coroutine AppHost::_WindowInitializedHandler(const winrt::Windows::Fou
     }
     ShowWindow(_window->GetHandle(), nCmdShow);
     _dumpBrushesForProbe(_windowLogic.GetRoot());
+    if (_windowManager)
+    {
+        _windowManager->WindowShown();
+    }
 
     // If we didn't start the window hidden (in one way or another), then try to
     // pull ourselves to the foreground. Don't necessarily do a whole "summon",

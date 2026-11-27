@@ -336,6 +336,32 @@ uint64_t WindowEmperor::AdoptTearOutWindow(HWND hwnd)
     return newId;
 }
 
+// Called by AppHost once it has shown its window. The deferred handoff listener starts
+// shortly after, so its COM registration stays out of the window's first frames.
+void WindowEmperor::WindowShown()
+{
+    _assertIsMainThread();
+
+    if (!_inboundListenerStarted && _window)
+    {
+        SetTimer(_window.get(), InboundListenerTimerId, 250, nullptr);
+    }
+}
+
+void WindowEmperor::_startInboundListener()
+{
+    _assertIsMainThread();
+
+    if (_window)
+    {
+        KillTimer(_window.get(), InboundListenerTimerId);
+    }
+    if (!std::exchange(_inboundListenerStarted, true))
+    {
+        TerminalConnection::ConptyConnection::StartInboundListener();
+    }
+}
+
 // Public entry point used by in-process callers (e.g. AppHost reacting to a
 // TerminalPage RequestOpenWindow event) to open or summon a named window -
 // restoring its persisted workspace if one exists - without spawning a second
@@ -716,6 +742,7 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
         }
     });
 
+    auto handoffLaunch = false;
     {
         const wil::unique_environstrings_ptr envMem{ GetEnvironmentStringsW() };
         const auto env = stringFromDoubleNullTerminated(envMem.get());
@@ -742,6 +769,7 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
 
         if (args.size() == 2 && args[1] == L"-Embedding")
         {
+            handoffLaunch = true;
             // We were launched for ConPTY handoff. We have no windows and also don't want to exit.
             // But if we don't receive any handoff within a reasonable timeout, we should exit.
             _handoffTimeoutTimer.Interval(5s);
@@ -780,7 +808,18 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
                 .SummonBehavior = nullptr,
             });
         });
-        TerminalConnection::ConptyConnection::StartInboundListener();
+
+        // Registering the default terminal handoff server is a few ms of COM work on the UI thread.
+        // A -Embedding launch exists to receive a handoff, so it listens right away. Otherwise the
+        // listener waits until a window has been shown (see WindowShown), or this timer runs out.
+        if (handoffLaunch || !_window)
+        {
+            _startInboundListener();
+        }
+        else
+        {
+            SetTimer(_window.get(), InboundListenerTimerId, 2000, nullptr);
+        }
     }
 
     // Main message loop. It pumps all windows.
@@ -1480,6 +1519,13 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
         case WM_HOTKEY:
             _hotkeyPressed(static_cast<long>(wParam));
             return 0;
+        case WM_TIMER:
+            if (wParam == InboundListenerTimerId)
+            {
+                _startInboundListener();
+                return 0;
+            }
+            break;
         case WM_QUERYENDSESSION:
             // For WM_QUERYENDSESSION and WM_ENDSESSION, refer to:
             // https://docs.microsoft.com/en-us/windows/win32/rstmgr/guidelines-for-applications

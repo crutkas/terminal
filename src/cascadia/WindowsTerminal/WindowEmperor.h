@@ -53,6 +53,7 @@ public:
     // adopted as a real window only once a tab is actually torn out.
     HWND PrepareTearOutWindow();
     uint64_t AdoptTearOutWindow(HWND hwnd);
+    void WindowShown();
 
 private:
     struct SummonWindowSelectionArgs
@@ -88,6 +89,7 @@ private:
     void _finalizeSessionPersistence() const;
     void _checkWindowsForNotificationIcon();
     void _setupAumid(const std::wstring& aumid);
+    void _startInboundListener();
 
     wil::unique_hwnd _window;
     // WinUI 3 needs a WinAppSDK DispatcherQueue before the Application is
@@ -107,6 +109,8 @@ private:
     bool _needsPersistenceCleanup = false;
     SafeDispatcherTimer _persistStateTimer;
     SafeDispatcherTimer _handoffTimeoutTimer;
+    bool _inboundListenerStarted = false;
+    static constexpr UINT_PTR InboundListenerTimerId = 1;
     std::optional<bool> _currentSystemThemeIsDark;
     int32_t _windowCount = 0;
     int32_t _messageBoxCount = 0;
