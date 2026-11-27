@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <ActivationFastPath.h>
 #include <WilErrorReporting.h>
 
 // For g_hCTerminalCoreProvider
@@ -21,6 +22,7 @@ BOOL WINAPI DllMain(HINSTANCE hInstDll, DWORD reason, LPVOID /*reserved*/)
     {
     case DLL_PROCESS_ATTACH:
         DisableThreadLibraryCalls(hInstDll);
+        ::Microsoft::Terminal::ActivationFastPath::Install();
         TraceLoggingRegister(g_hTerminalControlProvider);
         TraceLoggingRegister(g_hCTerminalCoreProvider);
         Microsoft::Console::ErrorReporting::EnableFallbackFailureReporting(g_hTerminalControlProvider);

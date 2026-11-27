@@ -11,6 +11,7 @@
 #include <StartupSampler.h>
 #endif
 #include <EffectCompileProbe.h>
+#include <ActivationFastPath.h>
 
 using namespace winrt;
 using namespace winrt::Windows::UI;
@@ -42,6 +43,8 @@ UTILS_DEFINE_LIBRARY_RESOURCE_SCOPE(L"TerminalApp/Resources");
 static const bool s_crtInitMark = []() noexcept {
     ::Microsoft::Console::Utils::StartupTrace::MarkProcessCreated();
     WT_STARTUP_MARK("crtInit");
+    // This module's own C++/WinRT activations (see ActivationFastPath.h); each DLL installs its own in DllMain.
+    ::Microsoft::Terminal::ActivationFastPath::Install();
     return true;
 }();
 

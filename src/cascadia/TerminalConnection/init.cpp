@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <ActivationFastPath.h>
 #include <WilErrorReporting.h>
 
 // Note: Generate GUID using TlgGuid.exe tool
@@ -20,6 +21,7 @@ BOOL WINAPI DllMain(HINSTANCE hInstDll, DWORD reason, LPVOID /*reserved*/)
     {
     case DLL_PROCESS_ATTACH:
         DisableThreadLibraryCalls(hInstDll);
+        ::Microsoft::Terminal::ActivationFastPath::Install();
         TraceLoggingRegister(g_hTerminalConnectionProvider);
         Microsoft::Console::ErrorReporting::EnableFallbackFailureReporting(g_hTerminalConnectionProvider);
         break;
