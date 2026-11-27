@@ -38,6 +38,108 @@ static constexpr ULONG_PTR TERMINAL_HANDOFF_MAGIC = 0x4d524554; // 'TERM'
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
+// A runtime class's first activation goes through combase's package catalog (registry reads,
+// package path resolution) and usually loads its DLL: ~0.3-0.7 ms per class, ~50 ms on the UI
+// thread before the first window is shown (guest cold-start profile). Look up the classes startup
+// uses on a worker first, roughly in the order the UI thread needs them, so that its own lookups
+// find warm catalog entries and loaded DLLs. Only the lookups are wanted; the factories are
+// released right away. The classes the UI thread needs within its first few ms (its dispatcher
+// queues, AppLogic) are left out, as the worker can't get ahead of those.
+static void prewarmActivationFactories()
+{
+    static constexpr std::wstring_view classes[]{
+        L"Microsoft.UI.Xaml.Application",
+        L"Microsoft.UI.Xaml.Hosting.WindowsXamlManager",
+        L"TerminalApp.App",
+        L"Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider",
+        L"Microsoft.UI.Xaml.Controls.XamlControlsResources",
+        L"Microsoft.Terminal.Control.XamlMetaDataProvider",
+        L"Microsoft.Terminal.Settings.Model.ApplicationState",
+        L"Microsoft.Terminal.Settings.Model.ActionAndArgs",
+        L"Microsoft.Terminal.Settings.Model.NewTabArgs",
+        L"Microsoft.Terminal.Settings.Model.NewTerminalArgs",
+        L"TerminalApp.CommandlineArgs",
+        L"TerminalApp.WindowRequestedArgs",
+        L"Microsoft.Terminal.TerminalConnection.ConptyConnection",
+        L"Microsoft.Terminal.Control.TermControl",
+        L"Microsoft.Terminal.TerminalConnection.AzureConnection",
+        L"Microsoft.UI.Xaml.Hosting.DesktopWindowXamlSource",
+        L"TerminalApp.TitlebarControl",
+        L"Microsoft.UI.Xaml.Controls.Grid",
+        L"Microsoft.UI.Xaml.GridLengthHelper",
+        L"Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap",
+        L"Microsoft.UI.Xaml.Controls.StackPanel",
+        L"Microsoft.UI.Xaml.Controls.Panel",
+        L"Microsoft.UI.Xaml.Controls.RowDefinition",
+        L"Microsoft.UI.Xaml.Controls.SplitButton",
+        L"Microsoft.UI.Xaml.Controls.Page",
+        L"Microsoft.UI.Xaml.Controls.ContentPresenter",
+        L"Microsoft.UI.Xaml.Controls.TabView",
+        L"Microsoft.UI.Xaml.Media.CompositionTarget",
+        L"Microsoft.Windows.ApplicationModel.Resources.ResourceManager",
+        L"Microsoft.UI.Xaml.Media.SolidColorBrush",
+        L"Microsoft.Terminal.Settings.Model.ThemeColor",
+        L"Microsoft.UI.Xaml.Controls.MenuFlyout",
+        L"Microsoft.UI.Xaml.Media.VisualTreeHelper",
+        L"Microsoft.UI.Xaml.VisualStateManager",
+        L"Microsoft.UI.Xaml.Media.Animation.Timeline",
+        L"Microsoft.UI.Xaml.Data.PropertyChangedEventArgs",
+        L"Microsoft.UI.Input.InputNonClientPointerSource",
+        L"Microsoft.Terminal.UI.Converters",
+        L"Microsoft.UI.Xaml.Controls.Primitives.TabViewListView",
+        L"Microsoft.UI.Composition.CompositionPath",
+        L"Microsoft.Terminal.Settings.Model.ActionEventArgs",
+        L"Microsoft.UI.Xaml.Controls.UserControl",
+        L"Microsoft.UI.Xaml.PropertyMetadata",
+        L"Microsoft.UI.Xaml.DependencyProperty",
+        L"Microsoft.UI.Xaml.Media.XamlLight",
+        L"Microsoft.UI.Xaml.Controls.CommandBarFlyout",
+        L"Microsoft.Terminal.UI.TextMenuFlyout",
+        L"Microsoft.UI.Xaml.Media.FontFamily",
+        L"Microsoft.UI.Xaml.Controls.ToolTip",
+        L"Microsoft.UI.Xaml.Controls.Border",
+        L"Microsoft.UI.Xaml.Controls.ToolTipService",
+        L"Microsoft.UI.Xaml.Documents.LineBreak",
+        L"Microsoft.UI.Xaml.Automation.AutomationProperties",
+        L"Microsoft.UI.Xaml.Media.ScaleTransform",
+        L"Microsoft.Terminal.Settings.Model.KeyChordSerialization",
+        L"Microsoft.UI.Xaml.Documents.Run",
+        L"Microsoft.UI.Xaml.Controls.FontIconSource",
+        L"Microsoft.UI.Xaml.Controls.MenuFlyoutItem",
+        L"Microsoft.Terminal.UI.IconPathConverter",
+        L"Microsoft.UI.Xaml.Controls.TabViewItem",
+        L"Microsoft.UI.Xaml.Controls.TextBlock",
+        L"Microsoft.UI.Xaml.Controls.FontIcon",
+        L"Microsoft.UI.Content.ContentCoordinateConverter",
+        L"Microsoft.UI.Xaml.ResourceDictionary",
+        L"Microsoft.UI.Xaml.Hosting.ElementCompositionPreview",
+        L"Microsoft.UI.System.ThemeSettings",
+    };
+
+    try
+    {
+        std::thread([]() noexcept {
+            LOG_IF_FAILED(SetThreadDescription(GetCurrentThread(), L"WT activation prewarm"));
+            // Keep the MTA alive for good: if it were torn down, COM could unload the DLLs loaded here.
+            CO_MTA_USAGE_COOKIE cookie{};
+            if (FAILED_LOG(CoIncrementMTAUsage(&cookie)))
+            {
+                return;
+            }
+            WT_STARTUP_MARK("prewarmStart");
+            for (const auto& name : classes)
+            {
+                if (!winrt::try_get_activation_factory(name))
+                {
+                    WT_STARTUP_MARK("prewarmMiss");
+                }
+            }
+            WT_STARTUP_MARK("prewarmDone");
+        }).detach();
+    }
+    CATCH_LOG();
+}
+
 // A convenience function around CommandLineToArgv.
 static std::vector<winrt::hstring> commandlineToArgArray(const wchar_t* commandLine)
 {
@@ -695,6 +797,7 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
     }
 
     WT_STARTUP_MARK("mutexAcquired");
+    prewarmActivationFactories();
 
     // !! LOAD BEARING !!
     // This prevents loader lock contention with some versions of the nvidia
