@@ -1286,6 +1286,45 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         VERIFY_ARE_EQUAL("", readOutput());
     }
 
+    TEST_METHOD(DirectWriteNarrowLogWidensExactly)
+    {
+        const auto cleanup = enableDirectWrite();
+        // Narrow (<= U+00FF, incl. VT and Latin-1) text first, then a char above U+00FF widens the log; the replay
+        // must reproduce every char either way.
+        static constexpr std::wstring_view a{ L"\x1b[1;1Hab\xE9\x1b[31mc\x1b[m" };
+        static constexpr std::wstring_view b{ L"\x1b[2;1Hx\xFF71y" };
+        static constexpr std::wstring_view c{ L"\x1b[3;1Hz\xFF" };
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, a));
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, b));
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, c));
+        VERIFY_ARE_EQUAL(a.size() + b.size() + c.size(), InprocDirectWritePendingSize());
+
+        InprocDirectWriteSync();
+        VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+        std::array<wchar_t, 4> chars{};
+        size_t written = 0;
+        THROW_IF_FAILED(routines.ReadConsoleOutputCharacterWImpl(*screenInfo, { 0, 0 }, chars, written));
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"ab\xE9" L"c" }, std::wstring_view(chars.data(), written));
+        THROW_IF_FAILED(routines.ReadConsoleOutputCharacterWImpl(*screenInfo, { 0, 1 }, chars, written));
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"x\xFF71y " }, std::wstring_view(chars.data(), written));
+        THROW_IF_FAILED(routines.ReadConsoleOutputCharacterWImpl(*screenInfo, { 0, 2 }, chars, written));
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"z\xFF  " }, std::wstring_view(chars.data(), written));
+
+        // A long narrow log (several replay pieces) is replayed in full. Rewrites one line, so nothing scrolls.
+        std::wstring longText;
+        for (auto i = 0; i < 10000; ++i)
+        {
+            longText.append(L"\x1b[4;1Hqqqq");
+        }
+        longText.append(L"\x1b[4;1Hend");
+        THROW_IF_FAILED(DoWriteConsole(*screenInfo, longText));
+        InprocDirectWriteSync();
+        THROW_IF_FAILED(routines.ReadConsoleOutputCharacterWImpl(*screenInfo, { 0, 3 }, chars, written));
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"endq" }, std::wstring_view(chars.data(), written));
+        VERIFY_ARE_EQUAL((til::point{ 3, 3 }), screenInfo->GetTextBuffer().GetCursor().GetPosition());
+        VERIFY_ARE_EQUAL("", readOutput());
+    }
+
     TEST_METHOD(DirectWriteLogIsBoundedWithoutDroppingText)
     {
         const auto cleanup = enableDirectWrite();

@@ -410,10 +410,139 @@ namespace
 {
     // DirectWriteClassifier (lazy coherence v4, SIMD ground fast path in .97) lives in DirectWriteClassifier.hpp.
 
+    // The log's text. Kept one byte per char while every char is <= U+00FF (ASCII text and VT sequences, i.e. most
+    // output), which halves a burst's buffer; widened to UTF-16 once a char above that arrives, and narrow again only
+    // after release(). Sizes and capacities are in chars either way, so the limits apply unchanged.
+    class DirectWriteText
+    {
+    public:
+        bool empty() const noexcept { return _wide ? _w.empty() : _n.empty(); }
+        size_t size() const noexcept { return _wide ? _w.size() : _n.size(); }
+        size_t capacity() const noexcept { return _wide ? _w.capacity() : _n.capacity(); }
+        void clear() noexcept
+        {
+            _n.clear();
+            _w.clear();
+        }
+        void release() noexcept
+        {
+            _n = std::string{};
+            _w = std::wstring{};
+            _wide = false;
+        }
+        void reserve(const size_t chars)
+        {
+            if (_wide)
+            {
+                _w.reserve(chars);
+            }
+            else
+            {
+                _n.reserve(chars);
+            }
+        }
+        void append(const std::wstring_view str)
+        {
+            if (!_wide)
+            {
+                if (_appendNarrow(str))
+                {
+                    return;
+                }
+                _widen(str.size());
+            }
+            _w.append(str);
+        }
+        // Calls fn with the whole text in order, as UTF-16 pieces.
+        template<typename F>
+        void forEach(F&& fn) const
+        {
+            if (_wide)
+            {
+                fn(std::wstring_view{ _w });
+                return;
+            }
+            std::wstring piece(std::min<size_t>(_n.size(), 32 * 1024), L'\0');
+            for (size_t i = 0; i < _n.size();)
+            {
+                const auto n = std::min(piece.size(), _n.size() - i);
+                for (size_t j = 0; j < n; j++)
+                {
+                    piece[j] = static_cast<unsigned char>(_n[i + j]);
+                }
+                fn(std::wstring_view{ piece.data(), n });
+                i += n;
+            }
+        }
+
+    private:
+        // Appends str one byte per char and returns true, or appends nothing and returns false if str has a char
+        // above U+00FF.
+        bool _appendNarrow(const std::wstring_view str)
+        {
+            const auto old = _n.size();
+            char buf[4096];
+            auto p = str.data();
+            const auto end = p + str.size();
+            while (p < end)
+            {
+                const auto n = std::min<size_t>(std::size(buf), static_cast<size_t>(end - p));
+                size_t i = 0;
+                wchar_t high = 0;
+#ifdef DIRECT_WRITE_CLASSIFIER_SSE2
+                auto any = _mm_setzero_si128();
+                for (; i + 16 <= n; i += 16)
+                {
+                    const auto a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + i));
+                    const auto b = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + i + 8));
+                    any = _mm_or_si128(any, _mm_or_si128(a, b));
+                    // Exact for 0..0xFF; anything above makes the check below fail.
+                    _mm_storeu_si128(reinterpret_cast<__m128i*>(&buf[i]), _mm_packus_epi16(a, b));
+                }
+                if (_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_srli_epi16(any, 8), _mm_setzero_si128())) != 0xFFFF)
+                {
+                    high = 0xFF00;
+                }
+#endif
+                for (; i < n; i++)
+                {
+                    high |= p[i];
+                    buf[i] = static_cast<char>(p[i]);
+                }
+                if (high & 0xFF00)
+                {
+                    _n.resize(old);
+                    return false;
+                }
+                _n.append(&buf[0], n);
+                p += n;
+            }
+            return true;
+        }
+
+        void _widen(const size_t extra)
+        {
+            std::wstring w;
+            w.reserve(std::max(_n.capacity(), _n.size() + extra));
+            w.resize(_n.size());
+            for (size_t i = 0; i < _n.size(); i++)
+            {
+                w[i] = static_cast<unsigned char>(_n[i]);
+            }
+            _w = std::move(w);
+            _n = std::string{};
+            _wide = true;
+        }
+
+        std::string _n;
+        std::wstring _w;
+        bool _wide = false;
+    };
+
     // Text the direct path sent to the terminal but conhost hasn't parsed yet. Guarded by the console lock.
     struct DirectWriteLog
     {
-        std::wstring text;
+        DirectWriteText text;
         bool incoherent = false;
         bool draining = false;
         DirectWriteClassifier classifier;
@@ -516,7 +645,7 @@ namespace
             }
             if (log.text.empty())
             {
-                log.text = std::wstring{};
+                log.text.release();
                 log.stats.idleReleases++;
                 publishStats(log);
                 return;
@@ -554,7 +683,7 @@ namespace
             armIdleRelease(log);
             return;
         }
-        log.text = std::wstring{};
+        log.text.release();
         log.stats.idleReleases++;
         publishStats(log);
     }
@@ -626,7 +755,7 @@ namespace
             }
 
             auto text = std::move(log.text);
-            log.text = std::wstring{};
+            log.text.release();
             log.stats.replays++;
             log.stats.replayedChars += text.size();
             switch (reason)
@@ -663,7 +792,8 @@ namespace
                         vtio->RestorePendingOutput(saved);
                     }
                 });
-                gci.GetActiveOutputBuffer().GetStateMachine().ProcessString(text);
+                auto& stateMachine = gci.GetActiveOutputBuffer().GetStateMachine();
+                text.forEach([&](const std::wstring_view piece) { stateMachine.ProcessString(piece); });
             }
             if (writer)
             {
@@ -685,7 +815,7 @@ namespace
         catch (...)
         {
             LOG_CAUGHT_EXCEPTION();
-            log.text = std::wstring{};
+            log.text.release();
             log.incoherent = true;
             log.trusted = false;
             log.continuable = false;
@@ -1010,7 +1140,7 @@ void InprocDirectWriteCompact(const bool needsCoherence) noexcept
         log.text.clear();
         if (log.text.capacity() > log.limits.retainChars)
         {
-            log.text = std::wstring{};
+            log.text.release();
         }
         armIdleRelease(log);
         log.classifier.Reset(true);
@@ -1030,7 +1160,7 @@ void InprocDirectWriteCompact(const bool needsCoherence) noexcept
         replayLocked(gci, log, ReplayReason::Fallback);
         if (log.text.empty())
         {
-            log.text = std::wstring{};
+            log.text.release();
         }
     }
 }
@@ -1043,7 +1173,7 @@ bool InprocDirectWriteIsIncoherent() noexcept
 void InprocDirectWriteReset(const bool incoherent) noexcept
 {
     auto& log = directWriteLog();
-    log.text = std::wstring{};
+    log.text.release();
     log.incoherent = incoherent;
     log.draining = false;
     log.snapshotting = false;
@@ -1249,7 +1379,7 @@ static void WriteCharsDirect(SCREEN_INFORMATION& screenInfo, const std::wstring_
         {
             classifiedNoEsc = false;
             classifiedQuiet = false;
-            log.text = std::wstring{};
+            log.text.release();
             log.incoherent = true;
             log.trusted = false;
         }
