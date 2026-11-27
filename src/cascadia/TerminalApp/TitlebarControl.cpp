@@ -53,16 +53,17 @@ namespace winrt::TerminalApp::implementation
 
     // The app icon's XAML BitmapImage is decoded asynchronously, so the icon used
     // to pop in a frame after the window appeared. Decode the (tiny) packaged PNG
-    // here instead, into a WriteableBitmap that is in the window's first frame.
+    // into a WriteableBitmap that is in the window's first frame instead. The WIC
+    // work (~6 ms, mostly loading the codec) runs on a background thread while the
+    // UI thread builds the rest of the window; only the bitmap is made on the UI thread.
     // High contrast keeps the XAML source, whose resource lookup picks the
     // contrast-specific asset; any failure also leaves it in place.
-    void TitlebarControl::_LoadAppIcon() noexcept
-    try
+    safe_void_coroutine TitlebarControl::_LoadAppIcon()
     {
         HIGHCONTRASTW hc{ sizeof(hc) };
         if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && WI_IsFlagSet(hc.dwFlags, HCF_HIGHCONTRASTON))
         {
-            return;
+            co_return;
         }
 
         // The icon is 16x16 DIPs; use the packaged target-size asset for its pixel size.
@@ -82,6 +83,48 @@ namespace winrt::TerminalApp::implementation
         path.resize(path.find_last_of(L'\\') + 1);
         path += fmt::format(FMT_COMPILE(L"Images\\Square44x44Logo.targetsize-{}.png"), size);
 
+        const auto weak = get_weak();
+        const auto dispatcher = DispatcherQueue();
+        co_await winrt::resume_background();
+
+        DecodedIcon icon;
+        try
+        {
+            icon = _DecodeIcon(path);
+        }
+        catch (...)
+        {
+            LOG_CAUGHT_EXCEPTION();
+        }
+        if (icon.pixels.empty())
+        {
+            co_return;
+        }
+
+        co_await wil::resume_foreground(dispatcher);
+        const auto self = weak.get();
+        if (!self)
+        {
+            co_return;
+        }
+
+        try
+        {
+            Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap{ gsl::narrow<int32_t>(icon.width), gsl::narrow<int32_t>(icon.height) };
+            const auto buffer = bitmap.PixelBuffer();
+            uint8_t* data = nullptr;
+            THROW_IF_FAILED(buffer.as<::Windows::Storage::Streams::IBufferByteAccess>()->Buffer(&data));
+            memcpy(data, icon.pixels.data(), icon.pixels.size());
+            bitmap.Invalidate();
+            self->AppIcon().Source(bitmap);
+        }
+        CATCH_LOG();
+    }
+
+    // Runs on a background thread: WIC is free-threaded, so the thread just joins the MTA for the duration.
+    TitlebarControl::DecodedIcon TitlebarControl::_DecodeIcon(const std::wstring& path)
+    {
+        const auto coInit = wil::CoInitializeEx(COINIT_MULTITHREADED);
         const auto factory = wil::CoCreateInstance<IWICImagingFactory>(CLSID_WICImagingFactory);
         wil::com_ptr<IWICBitmapDecoder> decoder;
         THROW_IF_FAILED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, decoder.addressof()));
@@ -90,18 +133,12 @@ namespace winrt::TerminalApp::implementation
         wil::com_ptr<IWICFormatConverter> converter;
         THROW_IF_FAILED(factory->CreateFormatConverter(converter.addressof()));
         THROW_IF_FAILED(converter->Initialize(frame.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom));
-        UINT width = 0, height = 0;
-        THROW_IF_FAILED(converter->GetSize(&width, &height));
-
-        Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap{ gsl::narrow<int32_t>(width), gsl::narrow<int32_t>(height) };
-        const auto buffer = bitmap.PixelBuffer();
-        uint8_t* data = nullptr;
-        THROW_IF_FAILED(buffer.as<::Windows::Storage::Streams::IBufferByteAccess>()->Buffer(&data));
-        THROW_IF_FAILED(converter->CopyPixels(nullptr, width * 4, width * height * 4, data));
-        bitmap.Invalidate();
-        AppIcon().Source(bitmap);
+        DecodedIcon icon;
+        THROW_IF_FAILED(converter->GetSize(&icon.width, &icon.height));
+        icon.pixels.resize(size_t{ icon.width } * icon.height * 4);
+        THROW_IF_FAILED(converter->CopyPixels(nullptr, icon.width * 4, gsl::narrow<UINT>(icon.pixels.size()), icon.pixels.data()));
+        return icon;
     }
-    CATCH_LOG()
 
     float TitlebarControl::CaptionButtonWidth()
     {

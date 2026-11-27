@@ -37,7 +37,15 @@ namespace winrt::TerminalApp::implementation
         HWND _window{ nullptr }; // non-owning handle; should not be freed in the dtor.
 
         void _backgroundChanged(winrt::Microsoft::UI::Xaml::Media::Brush brush);
-        void _LoadAppIcon() noexcept;
+
+        struct DecodedIcon
+        {
+            std::vector<uint8_t> pixels;
+            UINT width = 0;
+            UINT height = 0;
+        };
+        safe_void_coroutine _LoadAppIcon();
+        static DecodedIcon _DecodeIcon(const std::wstring& path);
     };
 }
 
