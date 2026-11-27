@@ -4836,6 +4836,15 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     void TerminalPage::_SetNewTabButtonColor(const til::color color, const til::color accentColor)
     {
+        // Every theme pass ends up here (several during startup alone), and re-inserting the
+        // same eight brushes and toggling the visual state is ~0.7 ms of XAML work each time.
+        const std::pair colors{ color, accentColor };
+        if (_newTabButtonColors == colors)
+        {
+            return;
+        }
+        _newTabButtonColors = colors;
+
         constexpr auto lightnessThreshold = 0.6f;
         // TODO GH#3327: Look at what to do with the tab button when we have XAML theming
         const auto isBrightColor = ColorFix::GetLightness(color) >= lightnessThreshold;
@@ -4896,6 +4905,8 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     void TerminalPage::_ClearNewTabButtonColor()
     {
+        _newTabButtonColors.reset();
+
         // TODO GH#3327: Look at what to do with the tab button when we have XAML theming
         winrt::hstring keys[] = {
             L"SplitButtonBackground",

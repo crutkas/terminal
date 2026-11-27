@@ -310,6 +310,8 @@ namespace winrt::TerminalApp::implementation
         TerminalApp::TabRowControl _tabRow{ nullptr };
         Microsoft::UI::Xaml::Controls::Grid _tabContent{ nullptr };
         Microsoft::UI::Xaml::Controls::SplitButton _newTabButton{ nullptr };
+        // The colors _SetNewTabButtonColor last applied to _newTabButton, if any.
+        std::optional<std::pair<til::color, til::color>> _newTabButtonColors;
         Microsoft::UI::Xaml::Controls::MenuFlyout _workspaceFlyout{ nullptr };
         Microsoft::UI::Xaml::Controls::Button _workspaceDropdown{ nullptr };
         winrt::TerminalApp::ColorPickupFlyout _tabColorPicker{ nullptr };
