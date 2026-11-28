@@ -145,6 +145,13 @@
     </Link>
   </ItemDefinitionGroup>
 
+  <!-- Opt-in version resource (WindowsTerminal.rc), e.g. for the unpackaged/portable zip: /p:WTProductVersion=a.b.c.d -->
+  <ItemDefinitionGroup Condition="'$(WTProductVersion)' != ''">
+    <ResourceCompile>
+      <PreprocessorDefinitions>WT_VER_MAJOR=$([System.Version]::Parse('$(WTProductVersion)').Major);WT_VER_MINOR=$([System.Version]::Parse('$(WTProductVersion)').Minor);WT_VER_BUILD=$([System.Version]::Parse('$(WTProductVersion)').Build);WT_VER_REVISION=$([System.Version]::Parse('$(WTProductVersion)').Revision);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+  </ItemDefinitionGroup>
+
   <Import Project="$(OpenConsoleDir)src\cppwinrt.build.post.props" />
 
   <!-- Override GetPackagingOutputs to roll up all our dependencies.

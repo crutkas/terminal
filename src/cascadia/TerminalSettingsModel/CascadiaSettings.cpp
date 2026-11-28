@@ -1092,9 +1092,15 @@ winrt::hstring CascadiaSettings::ApplicationVersion()
         {
             WORD language, codepage;
         };
-        // Use the current module instance handle for TerminalApp.dll, nullptr for WindowsTerminal.exe
-        auto filename{ wil::GetModuleFileNameW<std::wstring>(wil::GetModuleInstanceHandle()) };
+        // The process image (WindowsTerminal.exe) first: an unpackaged build may stamp only the exe
+        // (/p:WTProductVersion). Release pipelines stamp every module, so either answers the same for them.
+        auto filename{ wil::GetModuleFileNameW<std::wstring>(nullptr) };
         auto size{ GetFileVersionInfoSizeExW(0, filename.c_str(), nullptr) };
+        if (size == 0)
+        {
+            filename = wil::GetModuleFileNameW<std::wstring>(wil::GetModuleInstanceHandle());
+            size = GetFileVersionInfoSizeExW(0, filename.c_str(), nullptr);
+        }
         THROW_LAST_ERROR_IF(size == 0);
         auto versionBuffer{ std::make_unique<std::byte[]>(size) };
         THROW_IF_WIN32_BOOL_FALSE(GetFileVersionInfoExW(0, filename.c_str(), 0, size, versionBuffer.get()));
