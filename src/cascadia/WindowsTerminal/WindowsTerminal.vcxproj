@@ -201,6 +201,9 @@
     <ItemGroup>
       <DependencyPriFiles Include="@(WTPackagingOutputsFromDependencyProjects->Distinct())" Condition="'%(WTPackagingOutputsFromDependencyProjects.Extension)'=='.pri' and '%(WTPackagingOutputsFromDependencyProjects.Filename)'!='Microsoft.UI.Xaml'"/>
       <DependencyPriFiles Include="@(WTFullXamlAssets)" Condition="'%(WTFullXamlAssets.Extension)'=='.pri'" />
+      <!-- Under the Windows App SDK tooling the references' own PRIs are near-empty and this project's PRI aggregates
+           all of their resources and XAML (.xbf) files. Without it, resources.pri shadows it and the app can't load. -->
+      <DependencyPriFiles Include="$(OutDir)$(TargetName).pri" Condition="'$(TerminalWinAppSDK)' == 'true'" />
       <DependencyExecutables Include="@(WTFullXamlAssets)" Condition="'%(WTFullXamlAssets.Extension)'=='.dll'" />
       <DependencyExecutables Include="$(OutDir)\..\OpenConsole.exe" />
       <DependencyExecutables Include="$(OutDir)\..\OpenConsoleInproc.dll" Condition="'$(EnableExperimentalInprocConpty)' == 'true'" />
