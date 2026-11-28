@@ -5662,7 +5662,10 @@ namespace winrt::TerminalApp::implementation
         // read as one surface. High Contrast always uses the system window color.
         if (const auto pane = VerticalTabsPane())
         {
-            if (winrt::Windows::UI::ViewManagement::AccessibilitySettings{}.HighContrast())
+            // One instance (agile, live values): AccessibilitySettings' factory isn't agile, so C++/WinRT doesn't
+            // cache it, and this runs on every theme update.
+            static const winrt::Windows::UI::ViewManagement::AccessibilitySettings accessibilitySettings;
+            if (accessibilitySettings.HighContrast())
             {
                 pane.Background(Application::Current().Resources().TryLookup(winrt::box_value(L"SystemColorWindowColorBrush")).try_as<winrt::Microsoft::UI::Xaml::Media::Brush>());
             }

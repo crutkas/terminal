@@ -424,5 +424,9 @@ bool Theme::IsSystemInDarkTheme()
     static auto isColorLight = [](const winrt::Windows::UI::Color& clr) -> bool {
         return (((5 * clr.G) + (2 * clr.R) + clr.B) > (8 * 128));
     };
-    return isColorLight(winrt::Windows::UI::ViewManagement::UISettings().GetColorValue(winrt::Windows::UI::ViewManagement::UIColorType::Foreground));
+    // UISettings' activation factory isn't agile, so C++/WinRT doesn't cache it and every new UISettings is a full
+    // activation; this is called a few dozen times while a window starts. The object is agile and its values are
+    // live, so one instance is enough.
+    static const winrt::Windows::UI::ViewManagement::UISettings uiSettings;
+    return isColorLight(uiSettings.GetColorValue(winrt::Windows::UI::ViewManagement::UIColorType::Foreground));
 };

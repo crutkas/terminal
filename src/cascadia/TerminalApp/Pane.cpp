@@ -1606,8 +1606,8 @@ void Pane::_CloseChild(const bool closeFirst)
 void Pane::_CloseChildRoutine(const bool closeFirst)
 {
     // This will query if animations are enabled via the "Show animations in
-    // Windows" setting in the OS
-    winrt::Windows::UI::ViewManagement::UISettings uiSettings;
+    // Windows" setting in the OS (one agile, live instance: UISettings' factory isn't cached)
+    static const winrt::Windows::UI::ViewManagement::UISettings uiSettings;
     const auto animationsEnabledInOS = uiSettings.AnimationsEnabled();
     const auto animationsEnabledInApp = Media::Animation::Timeline::AllowDependentAnimations();
 
@@ -1936,8 +1936,8 @@ void Pane::_ApplySplitDefinitions()
 void Pane::_SetupEntranceAnimation()
 {
     // This will query if animations are enabled via the "Show animations in
-    // Windows" setting in the OS
-    winrt::Windows::UI::ViewManagement::UISettings uiSettings;
+    // Windows" setting in the OS (one agile, live instance: UISettings' factory isn't cached)
+    static const winrt::Windows::UI::ViewManagement::UISettings uiSettings;
     const auto animationsEnabledInOS = uiSettings.AnimationsEnabled();
     const auto animationsEnabledInApp = Media::Animation::Timeline::AllowDependentAnimations();
 
