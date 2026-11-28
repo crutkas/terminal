@@ -43,16 +43,20 @@ extern "C" IMAGE_DOS_HEADER __ImageBase;
 // thread before the first window is shown (guest cold-start profile). Look up the classes startup
 // uses on a worker first, roughly in the order the UI thread needs them, so that its own lookups
 // find warm catalog entries and loaded DLLs. Only the lookups are wanted; the factories are
-// released right away. AppLogic, which the UI thread needs right away, is left out, as the worker
-// can't get ahead of it. The dispatcher queue comes first: loading CoreMessagingXP is ~10 ms, and
-// the UI thread only needs it after the settings prefetch has started.
+// released right away. The dispatcher queue comes first: loading CoreMessagingXP is ~10 ms, and
+// the UI thread needs it right away.
 //
 // One MRT Core ResourceManager is also created (and kept): XAML creates its own one on the UI thread
 // while the App is constructed (~6 ms in the guest: MRT Core's DLLs and the app's resources.pri).
 // Creating one here first does that loading on this thread instead.
 static constexpr std::wstring_view s_resourceManagerClass{ L"Microsoft.Windows.ApplicationModel.Resources.ResourceManager" };
 
-static void prewarmActivationFactories()
+// Set by the prewarm worker once it has started the settings prefetch (or given up on it).
+static wil::slim_event_manual_reset s_settingsPrefetchStarted;
+
+// Returns whether the worker was started; it then also starts the settings prefetch: that needs
+// TerminalApp.dll, whose load (~4 ms in the guest) is then off the UI thread as well.
+static bool prewarmActivationFactories()
 {
     static constexpr std::wstring_view classes[]{
         L"Microsoft.UI.Dispatching.DispatcherQueue",
@@ -132,9 +136,16 @@ static void prewarmActivationFactories()
             CO_MTA_USAGE_COOKIE cookie{};
             if (FAILED_LOG(CoIncrementMTAUsage(&cookie)))
             {
+                s_settingsPrefetchStarted.SetEvent();
                 return;
             }
             WT_STARTUP_MARK("prewarmStart");
+            try
+            {
+                winrt::TerminalApp::AppLogic::StartSettingsPrefetch();
+            }
+            CATCH_LOG();
+            s_settingsPrefetchStarted.SetEvent();
             for (const auto& name : classes)
             {
                 const auto factory = winrt::try_get_activation_factory(name);
@@ -155,8 +166,10 @@ static void prewarmActivationFactories()
             }
             WT_STARTUP_MARK("prewarmDone");
         }).detach();
+        return true;
     }
     CATCH_LOG();
+    return false;
 }
 
 // A convenience function around CommandLineToArgv.
@@ -816,7 +829,7 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
     }
 
     WT_STARTUP_MARK("mutexAcquired");
-    prewarmActivationFactories();
+    const auto prewarming = prewarmActivationFactories();
 
     // !! LOAD BEARING !!
     // This prevents loader lock contention with some versions of the nvidia
@@ -829,7 +842,11 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
 
     // We own the process now (no hand-off): start the settings load, which is
     // independent of XAML, before the dispatcher queues and XAML are initialized.
-    winrt::TerminalApp::AppLogic::StartSettingsPrefetch();
+    // The prewarm worker does this first thing, unless it couldn't be started.
+    if (!prewarming)
+    {
+        winrt::TerminalApp::AppLogic::StartSettingsPrefetch();
+    }
 
     if (!winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread())
     {
@@ -844,6 +861,11 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
     WT_STARTUP_MARK("dispatcherQueues");
     _app = winrt::TerminalApp::App{};
     WT_STARTUP_MARK("appConstructed");
+    // The prefetch is consumed here, so the worker must have started it by now (it has, by tens of ms).
+    if (prewarming)
+    {
+        s_settingsPrefetchStarted.wait();
+    }
     _app.Logic().ReloadSettings();
     WT_STARTUP_MARK("settingsLoaded");
 
