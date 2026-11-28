@@ -46,12 +46,19 @@ extern "C" IMAGE_DOS_HEADER __ImageBase;
 // released right away. AppLogic, which the UI thread needs right away, is left out, as the worker
 // can't get ahead of it. The dispatcher queue comes first: loading CoreMessagingXP is ~10 ms, and
 // the UI thread only needs it after the settings prefetch has started.
+//
+// One MRT Core ResourceManager is also created (and kept): XAML creates its own one on the UI thread
+// while the App is constructed (~6 ms in the guest: MRT Core's DLLs and the app's resources.pri).
+// Creating one here first does that loading on this thread instead.
+static constexpr std::wstring_view s_resourceManagerClass{ L"Microsoft.Windows.ApplicationModel.Resources.ResourceManager" };
+
 static void prewarmActivationFactories()
 {
     static constexpr std::wstring_view classes[]{
         L"Microsoft.UI.Dispatching.DispatcherQueue",
         L"Microsoft.UI.Xaml.Application",
         L"Microsoft.UI.Xaml.Hosting.WindowsXamlManager",
+        s_resourceManagerClass,
         L"TerminalApp.App",
         L"Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider",
         L"Microsoft.UI.Xaml.Controls.XamlControlsResources",
@@ -78,7 +85,6 @@ static void prewarmActivationFactories()
         L"Microsoft.UI.Xaml.Controls.ContentPresenter",
         L"Microsoft.UI.Xaml.Controls.TabView",
         L"Microsoft.UI.Xaml.Media.CompositionTarget",
-        L"Microsoft.Windows.ApplicationModel.Resources.ResourceManager",
         L"Microsoft.UI.Xaml.Media.SolidColorBrush",
         L"Microsoft.Terminal.Settings.Model.ThemeColor",
         L"Microsoft.UI.Xaml.Controls.MenuFlyout",
@@ -131,9 +137,20 @@ static void prewarmActivationFactories()
             WT_STARTUP_MARK("prewarmStart");
             for (const auto& name : classes)
             {
-                if (!winrt::try_get_activation_factory(name))
+                const auto factory = winrt::try_get_activation_factory(name);
+                if (!factory)
                 {
                     WT_STARTUP_MARK("prewarmMiss");
+                }
+                else if (name == s_resourceManagerClass)
+                {
+                    static winrt::Windows::Foundation::IInspectable resourceManager{ nullptr };
+                    try
+                    {
+                        resourceManager = factory.ActivateInstance<winrt::Windows::Foundation::IInspectable>();
+                    }
+                    CATCH_LOG();
+                    WT_STARTUP_MARK("prewarmResources");
                 }
             }
             WT_STARTUP_MARK("prewarmDone");
