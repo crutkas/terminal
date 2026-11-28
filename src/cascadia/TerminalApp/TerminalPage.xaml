@@ -13,6 +13,82 @@
       Background="Transparent"
       mc:Ignorable="d">
 
+    <Page.Resources>
+        <!--
+            Resources of the vertical tabs pane. They live here rather than in the pane,
+            which is only created (x:Load) once vertical tabs are turned on.
+        -->
+        <Style x:Key="VerticalTabItemStyle"
+               BasedOn="{StaticResource DefaultListViewItemStyle}"
+               TargetType="ListViewItem">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="12,0,4,0" />
+        </Style>
+        <DataTemplate x:Key="VerticalTabTemplate"
+                      x:DataType="local:Tab">
+            <Grid Height="36"
+                  Background="Transparent"
+                  ColumnSpacing="8"
+                  ContextFlyout="{x:Bind TabViewItem.ContextFlyout}"
+                  ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Height="18"
+                        VerticalAlignment="Center"
+                        Background="{x:Bind mtu:Converters.ColorToBrush(TabStatus.TabColorIndicator), Mode=OneWay}"
+                        CornerRadius="1.5" />
+                <IconSourceElement Grid.Column="1"
+                                   Width="16"
+                                   Height="16"
+                                   VerticalAlignment="Center"
+                                   IconSource="{x:Bind TabViewItem.IconSource, Mode=OneWay}" />
+                <TextBlock Grid.Column="2"
+                           VerticalAlignment="Center"
+                           Text="{x:Bind Title, Mode=OneWay}"
+                           TextTrimming="CharacterEllipsis" />
+                <Button x:Uid="VerticalTabCloseButton"
+                        Grid.Column="3"
+                        Width="28"
+                        Height="28"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="_VerticalTabCloseClick"
+                        Tag="{x:Bind}">
+                    <FontIcon FontSize="10"
+                              Glyph="&#xE711;" />
+                </Button>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="VerticalTabCompactTemplate"
+                      x:DataType="local:Tab">
+            <Grid Height="36"
+                  Background="Transparent"
+                  ColumnSpacing="8"
+                  ContextFlyout="{x:Bind TabViewItem.ContextFlyout}"
+                  ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3" />
+                    <ColumnDefinition Width="16" />
+                </Grid.ColumnDefinitions>
+                <Border Height="18"
+                        VerticalAlignment="Center"
+                        Background="{x:Bind mtu:Converters.ColorToBrush(TabStatus.TabColorIndicator), Mode=OneWay}"
+                        CornerRadius="1.5" />
+                <IconSourceElement Grid.Column="1"
+                                   Width="16"
+                                   Height="16"
+                                   VerticalAlignment="Center"
+                                   IconSource="{x:Bind TabViewItem.IconSource, Mode=OneWay}" />
+            </Grid>
+        </DataTemplate>
+    </Page.Resources>
+
     <Grid x:Name="Root"
           Background="Transparent">
         <Grid.RowDefinitions>
@@ -51,84 +127,15 @@
             <!--
                 Vertical tabs (opt-in, "useVerticalTabs"). A stock ListView that
                 mirrors the TabView's tabs; the TabView stays the source of
-                truth and keeps the new tab button in the title bar.
+                truth and keeps the new tab button in the title bar. Only created
+                (x:Load) once vertical tabs are turned on.
             -->
             <Grid x:Name="VerticalTabsPane"
                   Width="240"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                   BorderThickness="0,0,1,0"
-                  Visibility="Collapsed">
-                <Grid.Resources>
-                    <Style x:Key="VerticalTabItemStyle"
-                           BasedOn="{StaticResource DefaultListViewItemStyle}"
-                           TargetType="ListViewItem">
-                        <Setter Property="MinWidth" Value="0" />
-                        <Setter Property="MinHeight" Value="36" />
-                        <Setter Property="Padding" Value="12,0,4,0" />
-                    </Style>
-                    <DataTemplate x:Key="VerticalTabTemplate"
-                                  x:DataType="local:Tab">
-                        <Grid Height="36"
-                              Background="Transparent"
-                              ColumnSpacing="8"
-                              ContextFlyout="{x:Bind TabViewItem.ContextFlyout}"
-                              ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="3" />
-                                <ColumnDefinition Width="16" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Border Height="18"
-                                    VerticalAlignment="Center"
-                                    Background="{x:Bind mtu:Converters.ColorToBrush(TabStatus.TabColorIndicator), Mode=OneWay}"
-                                    CornerRadius="1.5" />
-                            <IconSourceElement Grid.Column="1"
-                                               Width="16"
-                                               Height="16"
-                                               VerticalAlignment="Center"
-                                               IconSource="{x:Bind TabViewItem.IconSource, Mode=OneWay}" />
-                            <TextBlock Grid.Column="2"
-                                       VerticalAlignment="Center"
-                                       Text="{x:Bind Title, Mode=OneWay}"
-                                       TextTrimming="CharacterEllipsis" />
-                            <Button x:Uid="VerticalTabCloseButton"
-                                    Grid.Column="3"
-                                    Width="28"
-                                    Height="28"
-                                    Padding="0"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    Click="_VerticalTabCloseClick"
-                                    Tag="{x:Bind}">
-                                <FontIcon FontSize="10"
-                                          Glyph="&#xE711;" />
-                            </Button>
-                        </Grid>
-                    </DataTemplate>
-                    <DataTemplate x:Key="VerticalTabCompactTemplate"
-                                  x:DataType="local:Tab">
-                        <Grid Height="36"
-                              Background="Transparent"
-                              ColumnSpacing="8"
-                              ContextFlyout="{x:Bind TabViewItem.ContextFlyout}"
-                              ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="3" />
-                                <ColumnDefinition Width="16" />
-                            </Grid.ColumnDefinitions>
-                            <Border Height="18"
-                                    VerticalAlignment="Center"
-                                    Background="{x:Bind mtu:Converters.ColorToBrush(TabStatus.TabColorIndicator), Mode=OneWay}"
-                                    CornerRadius="1.5" />
-                            <IconSourceElement Grid.Column="1"
-                                               Width="16"
-                                               Height="16"
-                                               VerticalAlignment="Center"
-                                               IconSource="{x:Bind TabViewItem.IconSource, Mode=OneWay}" />
-                        </Grid>
-                    </DataTemplate>
-                </Grid.Resources>
+                  Visibility="Collapsed"
+                  x:Load="False">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />

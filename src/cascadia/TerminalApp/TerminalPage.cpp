@@ -6729,6 +6729,19 @@ namespace winrt::TerminalApp::implementation
     {
         _verticalTabsEnabled = _currentWindowSettings().UseVerticalTabs();
 
+        // The pane is x:Load="False": it's created the first time vertical tabs are turned on.
+        if (!VerticalTabsPane())
+        {
+            if (!_verticalTabsEnabled)
+            {
+                _SetHorizontalTabStripVisible(true);
+                return;
+            }
+            std::ignore = FindName(L"VerticalTabsPane");
+            // Give the new pane the title bar's material.
+            _updateThemeColors();
+        }
+
         const auto list = VerticalTabsList();
         VerticalTabsPane().Visibility(_verticalTabsEnabled ? Visibility::Visible : Visibility::Collapsed);
         if (_verticalTabsEnabled)
@@ -6840,7 +6853,7 @@ namespace winrt::TerminalApp::implementation
         VerticalTabsPaneTitle().Visibility(hiddenWhenCollapsed);
         VerticalTabsNewTabButton().Visibility(hiddenWhenCollapsed);
 
-        const auto resources = VerticalTabsPane().Resources();
+        const auto resources = Resources();
         const auto templateKey = collapsed ? L"VerticalTabCompactTemplate" : L"VerticalTabTemplate";
         VerticalTabsList().ItemTemplate(resources.Lookup(winrt::box_value(templateKey)).as<DataTemplate>());
     }
@@ -7616,7 +7629,10 @@ namespace winrt::TerminalApp::implementation
                 }
                 if (const auto focused = page->_GetFocusedTab())
                 {
-                    page->VerticalTabsList().SelectedItem(nullptr);
+                    if (const auto list = page->VerticalTabsList())
+                    {
+                        list.SelectedItem(nullptr);
+                    }
                     page->_RefreshVerticalTabs();
                     page->_UpdateTitle(*winrt::get_self<Tab>(focused));
                 }
