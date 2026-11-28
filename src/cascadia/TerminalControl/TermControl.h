@@ -193,6 +193,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         bool OpenQuickFixMenu();
         void RefreshQuickFixMenu();
         void ClearQuickFix();
+        Microsoft::UI::Xaml::Controls::CommandBarFlyout ContextMenu();
+        Microsoft::UI::Xaml::Controls::CommandBarFlyout SelectionContextMenu();
 
         void Detach();
 
@@ -224,6 +226,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         til::typed_event<IInspectable, Control::StringSentEventArgs> StringSent;
         til::typed_event<IInspectable, Control::SearchMissingCommandEventArgs> SearchMissingCommand;
         til::typed_event<IInspectable, Control::WindowSizeChangedEventArgs> WindowSizeChanged;
+        til::typed_event<IInspectable, Microsoft::UI::Xaml::Controls::Primitives::FlyoutBase> MenuOpening;
 
         // UNDER NO CIRCUMSTANCES SHOULD YOU ADD A (PROJECTED_)FORWARDED_TYPED_EVENT HERE
         // Those attach the handler to the core directly, and will explode if
@@ -329,6 +332,16 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         winrt::Windows::Foundation::Collections::IObservableVector<Microsoft::UI::Xaml::Controls::ICommandBarElement> _originalSelectedPrimaryElements{ nullptr };
         winrt::Windows::Foundation::Collections::IObservableVector<Microsoft::UI::Xaml::Controls::ICommandBarElement> _originalSelectedSecondaryElements{ nullptr };
 
+        // Created by _ensureContextMenus, the first time a context menu is needed.
+        Microsoft::UI::Xaml::Controls::CommandBarFlyout _contextMenu{ nullptr };
+        Microsoft::UI::Xaml::Controls::CommandBarFlyout _selectionContextMenu{ nullptr };
+        Microsoft::UI::Xaml::Controls::AppBarButton _selectCommandButton{ nullptr };
+        Microsoft::UI::Xaml::Controls::AppBarButton _selectOutputButton{ nullptr };
+        Microsoft::UI::Xaml::Controls::AppBarButton _selectCommandWithSelectionButton{ nullptr };
+        Microsoft::UI::Xaml::Controls::AppBarButton _selectOutputWithSelectionButton{ nullptr };
+        // The quick fix button's height and glyph size for the current font, applied once it's created.
+        std::optional<std::pair<double, double>> _quickFixButtonSize;
+
         Control::CursorDisplayState _cursorVisibility{ Control::CursorDisplayState::Default };
 
         inline bool _IsClosing() const noexcept
@@ -431,6 +444,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         void _contextMenuHandler(IInspectable sender, Control::ContextMenuRequestedEventArgs args);
         void _showContextMenuAt(const winrt::Windows::Foundation::Point& controlRelativePos);
+        void _ensureContextMenus();
+        Microsoft::UI::Xaml::Controls::Button _ensureQuickFixButton();
 
         void _bubbleSearchMissingCommand(const IInspectable& sender, const Control::SearchMissingCommandEventArgs& args);
         winrt::fire_and_forget _bubbleWindowSizeChanged(const IInspectable& sender, Control::WindowSizeChangedEventArgs args);

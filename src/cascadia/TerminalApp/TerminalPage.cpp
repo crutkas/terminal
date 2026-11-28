@@ -2307,27 +2307,26 @@ namespace winrt::TerminalApp::implementation
             term.CompletionsChanged({ get_weak(), &TerminalPage::_ControlCompletionsChangedHandler });
         }
         winrt::weak_ref<TermControl> weakTerm{ term };
-        term.ContextMenu().Opening([weak = get_weak(), weakTerm](auto&& sender, auto&& /*args*/) {
-            if (const auto& page{ weak.get() })
+        // The control creates its menus when first needed and tells us when one opens.
+        term.MenuOpening([weak = get_weak(), weakTerm](auto&& /*sender*/, const Controls::Primitives::FlyoutBase& flyout) {
+            const auto page{ weak.get() };
+            const auto control{ weakTerm.get() };
+            if (!page || !control || !flyout)
             {
-                page->_PopulateContextMenu(weakTerm.get(), sender.try_as<MUX::Controls::CommandBarFlyout>(), false);
+                return;
             }
-        });
-        term.SelectionContextMenu().Opening([weak = get_weak(), weakTerm](auto&& sender, auto&& /*args*/) {
-            if (const auto& page{ weak.get() })
+            if (const auto menu = flyout.try_as<MUX::Controls::CommandBarFlyout>())
             {
-                page->_PopulateContextMenu(weakTerm.get(), sender.try_as<MUX::Controls::CommandBarFlyout>(), true);
+                page->_PopulateContextMenu(control, menu, menu == control.SelectionContextMenu());
             }
-        });
-        if constexpr (Feature_QuickFix::IsEnabled())
-        {
-            term.QuickFixMenu().Opening([weak = get_weak(), weakTerm](auto&& sender, auto&& /*args*/) {
-                if (const auto& page{ weak.get() })
+            else if constexpr (Feature_QuickFix::IsEnabled())
+            {
+                if (const auto quickFixMenu = flyout.try_as<Controls::MenuFlyout>())
                 {
-                    page->_PopulateQuickFixMenu(weakTerm.get(), sender.try_as<Controls::MenuFlyout>());
+                    page->_PopulateQuickFixMenu(control, quickFixMenu);
                 }
-            });
-        }
+            }
+        });
     }
 
     // Method Description:

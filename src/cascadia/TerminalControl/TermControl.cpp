@@ -399,72 +399,6 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         _revokers.WarningBell = _core->WarningBell(winrt::auto_revoke, { get_weak(), &TermControl::_coreWarningBell });
 
         _ApplyUISettings();
-
-        _originalPrimaryElements = winrt::single_threaded_observable_vector<Controls::ICommandBarElement>();
-        _originalSecondaryElements = winrt::single_threaded_observable_vector<Controls::ICommandBarElement>();
-        _originalSelectedPrimaryElements = winrt::single_threaded_observable_vector<Controls::ICommandBarElement>();
-        _originalSelectedSecondaryElements = winrt::single_threaded_observable_vector<Controls::ICommandBarElement>();
-        for (const auto& e : ContextMenu().PrimaryCommands())
-        {
-            _originalPrimaryElements.Append(e);
-        }
-        for (const auto& e : ContextMenu().SecondaryCommands())
-        {
-            _originalSecondaryElements.Append(e);
-        }
-        for (const auto& e : SelectionContextMenu().PrimaryCommands())
-        {
-            _originalSelectedPrimaryElements.Append(e);
-        }
-        for (const auto& e : SelectionContextMenu().SecondaryCommands())
-        {
-            _originalSelectedSecondaryElements.Append(e);
-        }
-        ContextMenu().Closed([weakThis = get_weak()](auto&&, auto&&) {
-            if (auto control{ weakThis.get() }; control && !control->_IsClosing())
-            {
-                const auto& menu{ control->ContextMenu() };
-                menu.PrimaryCommands().Clear();
-                menu.SecondaryCommands().Clear();
-                for (const auto& e : control->_originalPrimaryElements)
-                {
-                    menu.PrimaryCommands().Append(e);
-                }
-                for (const auto& e : control->_originalSecondaryElements)
-                {
-                    menu.SecondaryCommands().Append(e);
-                }
-            }
-        });
-        SelectionContextMenu().Closed([weakThis = get_weak()](auto&&, auto&&) {
-            if (auto control{ weakThis.get() }; control && !control->_IsClosing())
-            {
-                const auto& menu{ control->SelectionContextMenu() };
-                menu.PrimaryCommands().Clear();
-                menu.SecondaryCommands().Clear();
-                for (const auto& e : control->_originalSelectedPrimaryElements)
-                {
-                    menu.PrimaryCommands().Append(e);
-                }
-                for (const auto& e : control->_originalSelectedSecondaryElements)
-                {
-                    menu.SecondaryCommands().Append(e);
-                }
-            }
-        });
-        if constexpr (Feature_QuickFix::IsEnabled())
-        {
-            QuickFixMenu().Closed([weakThis = get_weak()](auto&&, auto&&) {
-                if (auto control{ weakThis.get() }; control && !control->_IsClosing())
-                {
-                    // Expand the quick fix button if it's collapsed (looks nicer)
-                    if (control->_quickFixButtonCollapsible)
-                    {
-                        VisualStateManager::GoToState(*control, StateCollapsed, false);
-                    }
-                }
-            });
-        }
     }
 
     void TermControl::_QuickFixButton_PointerEntered(const IInspectable& /*sender*/, const PointerRoutedEventArgs& /*e*/)
@@ -3594,8 +3528,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         if (Feature_QuickFix::IsEnabled())
         {
-            QuickFixButton().Height(args.Height() / dpiScale);
-            QuickFixIcon().FontSize(static_cast<double>(args.Width() / dpiScale));
+            _quickFixButtonSize.emplace(args.Height() / dpiScale, static_cast<double>(args.Width() / dpiScale));
+            if (const auto quickFixBtn = QuickFixButton())
+            {
+                quickFixBtn.Height(_quickFixButtonSize->first);
+                QuickFixIcon().FontSize(_quickFixButtonSize->second);
+            }
             RefreshQuickFixMenu();
         }
 
@@ -3878,16 +3816,181 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         // The "Select command" and "Select output" buttons should only be
         // visible if shell integration is actually turned on.
+        try
+        {
+            _ensureContextMenus();
+        }
+        catch (...)
+        {
+            WT_STARTUP_MARK("contextMenuFailed");
+            throw;
+        }
         const auto shouldShowSelectCommand{ _core->ShouldShowSelectCommand() };
         const auto shouldShowSelectOutput{ _core->ShouldShowSelectOutput() };
-        SelectCommandButton().Visibility(shouldShowSelectCommand ? Visibility::Visible : Visibility::Collapsed);
-        SelectOutputButton().Visibility(shouldShowSelectOutput ? Visibility::Visible : Visibility::Collapsed);
-        SelectCommandWithSelectionButton().Visibility(shouldShowSelectCommand ? Visibility::Visible : Visibility::Collapsed);
-        SelectOutputWithSelectionButton().Visibility(shouldShowSelectOutput ? Visibility::Visible : Visibility::Collapsed);
+        _selectCommandButton.Visibility(shouldShowSelectCommand ? Visibility::Visible : Visibility::Collapsed);
+        _selectOutputButton.Visibility(shouldShowSelectOutput ? Visibility::Visible : Visibility::Collapsed);
+        _selectCommandWithSelectionButton.Visibility(shouldShowSelectCommand ? Visibility::Visible : Visibility::Collapsed);
+        _selectOutputWithSelectionButton.Visibility(shouldShowSelectOutput ? Visibility::Visible : Visibility::Collapsed);
 
-        (_core->HasSelection() ? SelectionContextMenu() :
-                                 ContextMenu())
+        WT_STARTUP_MARK("contextMenuShow");
+        (_core->HasSelection() ? _selectionContextMenu :
+                                 _contextMenu)
             .ShowAt(*this, myOption);
+    }
+
+    Controls::CommandBarFlyout TermControl::ContextMenu()
+    {
+        _ensureContextMenus();
+        return _contextMenu;
+    }
+
+    Controls::CommandBarFlyout TermControl::SelectionContextMenu()
+    {
+        _ensureContextMenus();
+        return _selectionContextMenu;
+    }
+
+    // The two context menus are built the first time one is needed: building them (with their
+    // localized labels) was ~2-3 ms of every TermControl's construction, and most terminals never
+    // show them. Labels and tooltips come from the same resources the menus' x:Uid used before.
+    void TermControl::_ensureContextMenus()
+    {
+        if (_contextMenu)
+        {
+            return;
+        }
+
+        // What the XAML's {ThemeResource SymbolThemeFontFamily} resolves to (as in Tab.cpp's menus).
+        const Media::FontFamily symbolFont{ L"Segoe Fluent Icons, Segoe MDL2 Assets" };
+
+        using Handler = void (TermControl::*)(const IInspectable&, const IInspectable&);
+        const auto makeButton = [&](const winrt::hstring& label, const winrt::hstring& toolTip, const Controls::IconElement& icon, const Handler handler) {
+            Controls::AppBarButton button;
+            button.Label(label);
+            Controls::ToolTipService::SetToolTip(button, winrt::box_value(toolTip));
+            button.Icon(icon);
+            button.Click([weakThis = get_weak(), handler](const IInspectable& sender, const RoutedEventArgs& args) {
+                if (const auto control = weakThis.get())
+                {
+                    ((*control).*handler)(sender, args);
+                }
+            });
+            return button;
+        };
+        const auto symbol = [](const Controls::Symbol s) { return Controls::SymbolIcon{ s }; };
+        const auto selectCommandIcon = [&]() {
+            Controls::FontIcon icon;
+            icon.FontFamily(symbolFont);
+            icon.FontSize(11);
+            icon.Glyph(L"\xE756");
+            return icon;
+        };
+
+        _contextMenu = Controls::CommandBarFlyout{};
+        _contextMenu.PrimaryCommands().Append(makeButton(RS_(L"PasteCommandButton/Label"), RS_(L"PasteCommandButton/ToolTipService/ToolTip"), symbol(Controls::Symbol::Paste), &TermControl::_PasteCommandHandler));
+        _selectCommandButton = makeButton(RS_(L"SelectCommandButton/Label"), RS_(L"SelectCommandButton/ToolTipService/ToolTip"), selectCommandIcon(), &TermControl::_SelectCommandHandler);
+        _selectOutputButton = makeButton(RS_(L"SelectOutputButton/Label"), RS_(L"SelectOutputButton/ToolTipService/ToolTip"), symbol(Controls::Symbol::AlignLeft), &TermControl::_SelectOutputHandler);
+        _contextMenu.SecondaryCommands().Append(_selectCommandButton);
+        _contextMenu.SecondaryCommands().Append(_selectOutputButton);
+        _contextMenu.SecondaryCommands().Append(makeButton(RS_(L"SearchCommandButton/Label"), RS_(L"SearchCommandButton/ToolTipService/ToolTip"), symbol(Controls::Symbol::Find), &TermControl::_SearchCommandHandler));
+
+        _selectionContextMenu = Controls::CommandBarFlyout{};
+        _selectionContextMenu.PrimaryCommands().Append(makeButton(RS_(L"CopyCommandButton/Label"), RS_(L"CopyCommandButton/ToolTipService/ToolTip"), symbol(Controls::Symbol::Copy), &TermControl::_CopyCommandHandler));
+        _selectionContextMenu.PrimaryCommands().Append(makeButton(RS_(L"PasteWithSelectionCommandButton/Label"), RS_(L"PasteWithSelectionCommandButton/ToolTipService/ToolTip"), symbol(Controls::Symbol::Paste), &TermControl::_PasteCommandHandler));
+        _selectCommandWithSelectionButton = makeButton(RS_(L"SelectCommandWithSelectionButton/Label"), RS_(L"SelectCommandWithSelectionButton/ToolTipService/ToolTip"), selectCommandIcon(), &TermControl::_SelectCommandHandler);
+        _selectOutputWithSelectionButton = makeButton(RS_(L"SelectOutputWithSelectionButton/Label"), RS_(L"SelectOutputWithSelectionButton/ToolTipService/ToolTip"), symbol(Controls::Symbol::AlignLeft), &TermControl::_SelectOutputHandler);
+        _selectionContextMenu.SecondaryCommands().Append(_selectCommandWithSelectionButton);
+        _selectionContextMenu.SecondaryCommands().Append(_selectOutputWithSelectionButton);
+        _selectionContextMenu.SecondaryCommands().Append(makeButton(RS_(L"SearchCommandSelectionButton/Label"), RS_(L"SearchCommandSelectionButton/ToolTipService/ToolTip"), symbol(Controls::Symbol::Find), &TermControl::_SearchCommandHandler));
+
+        // Whatever is added to a menu while it's open (see MenuOpening) is removed when it closes.
+        const auto snapshot = [](const Controls::CommandBarFlyout& menu, auto& primary, auto& secondary) {
+            primary = winrt::single_threaded_observable_vector<Controls::ICommandBarElement>();
+            secondary = winrt::single_threaded_observable_vector<Controls::ICommandBarElement>();
+            for (const auto& e : menu.PrimaryCommands())
+            {
+                primary.Append(e);
+            }
+            for (const auto& e : menu.SecondaryCommands())
+            {
+                secondary.Append(e);
+            }
+        };
+        snapshot(_contextMenu, _originalPrimaryElements, _originalSecondaryElements);
+        snapshot(_selectionContextMenu, _originalSelectedPrimaryElements, _originalSelectedSecondaryElements);
+
+        const auto restore = [](const Controls::CommandBarFlyout& menu, const auto& primary, const auto& secondary) {
+            menu.PrimaryCommands().Clear();
+            menu.SecondaryCommands().Clear();
+            for (const auto& e : primary)
+            {
+                menu.PrimaryCommands().Append(e);
+            }
+            for (const auto& e : secondary)
+            {
+                menu.SecondaryCommands().Append(e);
+            }
+        };
+        _contextMenu.Closed([weakThis = get_weak(), restore](auto&&, auto&&) {
+            if (auto control{ weakThis.get() }; control && !control->_IsClosing())
+            {
+                restore(control->_contextMenu, control->_originalPrimaryElements, control->_originalSecondaryElements);
+            }
+        });
+        _selectionContextMenu.Closed([weakThis = get_weak(), restore](auto&&, auto&&) {
+            if (auto control{ weakThis.get() }; control && !control->_IsClosing())
+            {
+                restore(control->_selectionContextMenu, control->_originalSelectedPrimaryElements, control->_originalSelectedSecondaryElements);
+            }
+        });
+
+        const auto raiseOpening = [weakThis = get_weak()](const IInspectable& sender, auto&&) {
+            WT_STARTUP_MARK("contextMenuOpening");
+            if (const auto control = weakThis.get())
+            {
+                control->MenuOpening.raise(*control, sender.as<Controls::Primitives::FlyoutBase>());
+            }
+        };
+        _contextMenu.Opening(raiseOpening);
+        _selectionContextMenu.Opening(raiseOpening);
+    }
+
+    // The quick fix button (x:Load="False") is created the first time a quick fix is offered.
+    Controls::Button TermControl::_ensureQuickFixButton()
+    {
+        if (const auto quickFixBtn = QuickFixButton())
+        {
+            return quickFixBtn;
+        }
+        std::ignore = FindName(L"QuickFixButton");
+        const auto quickFixBtn = QuickFixButton();
+        if (!quickFixBtn)
+        {
+            return nullptr;
+        }
+        if (_quickFixButtonSize)
+        {
+            quickFixBtn.Height(_quickFixButtonSize->first);
+            QuickFixIcon().FontSize(_quickFixButtonSize->second);
+        }
+        const auto menu = QuickFixMenu();
+        menu.Opening([weakThis = get_weak()](const IInspectable& sender, auto&&) {
+            if (const auto control = weakThis.get())
+            {
+                control->MenuOpening.raise(*control, sender.as<Controls::Primitives::FlyoutBase>());
+            }
+        });
+        menu.Closed([weakThis = get_weak()](auto&&, auto&&) {
+            if (auto control{ weakThis.get() }; control && !control->_IsClosing())
+            {
+                // Expand the quick fix button if it's collapsed (looks nicer)
+                if (control->_quickFixButtonCollapsible)
+                {
+                    VisualStateManager::GoToState(*control, StateCollapsed, false);
+                }
+            }
+        });
+        return quickFixBtn;
     }
 
     void TermControl::ShowContextMenu()
@@ -3937,9 +4040,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 {
                     VisualStateManager::GoToState(*this, StateNormal, false);
                 }
-                auto quickFixBtn = QuickFixButton();
-                quickFixBtn.Flyout().ShowAt(quickFixBtn);
-                return true;
+                if (const auto quickFixBtn = _ensureQuickFixButton())
+                {
+                    quickFixBtn.Flyout().ShowAt(quickFixBtn);
+                    return true;
+                }
             }
         }
         return false;
@@ -3952,10 +4057,17 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             return;
         }
 
-        auto quickFixBtn = QuickFixButton();
         if (!_core->QuickFixesAvailable())
         {
-            quickFixBtn.Visibility(Visibility::Collapsed);
+            if (const auto quickFixBtn = QuickFixButton())
+            {
+                quickFixBtn.Visibility(Visibility::Collapsed);
+            }
+            return;
+        }
+        const auto quickFixBtn = _ensureQuickFixButton();
+        if (!quickFixBtn)
+        {
             return;
         }
 

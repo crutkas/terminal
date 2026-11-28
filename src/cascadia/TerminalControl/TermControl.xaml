@@ -33,61 +33,10 @@
              mc:Ignorable="d">
     <UserControl.Resources>
 
-        <mux:CommandBarFlyout x:Name="ContextMenu">
-            <AppBarButton x:Name="PasteCommandButton"
-                          x:Uid="PasteCommandButton"
-                          Click="_PasteCommandHandler"
-                          Icon="Paste" />
-            <mux:CommandBarFlyout.SecondaryCommands>
-                <AppBarButton x:Name="SelectCommandButton"
-                              x:Uid="SelectCommandButton"
-                              Click="_SelectCommandHandler">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                  FontSize="11"
-                                  Glyph="&#xE756;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton x:Name="SelectOutputButton"
-                              x:Uid="SelectOutputButton"
-                              Click="_SelectOutputHandler"
-                              Icon="AlignLeft" />
-                <AppBarButton x:Name="SearchCommandButton"
-                              x:Uid="SearchCommandButton"
-                              Click="_SearchCommandHandler"
-                              Icon="Find" />
-            </mux:CommandBarFlyout.SecondaryCommands>
-        </mux:CommandBarFlyout>
-
-        <mux:CommandBarFlyout x:Name="SelectionContextMenu">
-            <AppBarButton x:Name="CopyCommandButton"
-                          x:Uid="CopyCommandButton"
-                          Click="_CopyCommandHandler"
-                          Icon="Copy" />
-            <AppBarButton x:Name="PasteWithSelectionCommandButton"
-                          x:Uid="PasteWithSelectionCommandButton"
-                          Click="_PasteCommandHandler"
-                          Icon="Paste" />
-            <mux:CommandBarFlyout.SecondaryCommands>
-                <AppBarButton x:Name="SelectCommandWithSelectionButton"
-                              x:Uid="SelectCommandWithSelectionButton"
-                              Click="_SelectCommandHandler">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                  FontSize="11"
-                                  Glyph="&#xE756;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton x:Name="SelectOutputWithSelectionButton"
-                              x:Uid="SelectOutputWithSelectionButton"
-                              Click="_SelectOutputHandler"
-                              Icon="AlignLeft" />
-                <AppBarButton x:Name="SearchCommandSelectionButton"
-                              x:Uid="SearchCommandSelectionButton"
-                              Click="_SearchCommandHandler"
-                              Icon="Find" />
-            </mux:CommandBarFlyout.SecondaryCommands>
-        </mux:CommandBarFlyout>
+        <!--
+            The two context menus (ContextMenu, SelectionContextMenu) are built in code
+            the first time one is shown, from the same resources: see _ensureContextMenus.
+        -->
 
         <!--
             BODGY: ControlsV2 changed the size of the scrollbars from 16dips to
@@ -1299,7 +1248,8 @@
                                 PointerEntered="_QuickFixButton_PointerEntered"
                                 PointerExited="_QuickFixButton_PointerExited"
                                 Style="{StaticResource AccentButtonStyle}"
-                                Visibility="Collapsed">
+                                Visibility="Collapsed"
+                                x:Load="False">
                             <Button.Content>
                                 <FontIcon x:Name="QuickFixIcon"
                                           HorizontalAlignment="Center"

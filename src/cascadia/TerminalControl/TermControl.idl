@@ -99,6 +99,9 @@ namespace Microsoft.Terminal.Control
         Microsoft.UI.Xaml.Controls.CommandBarFlyout ContextMenu { get; };
         Microsoft.UI.Xaml.Controls.CommandBarFlyout SelectionContextMenu { get; };
         Microsoft.UI.Xaml.Controls.MenuFlyout QuickFixMenu { get; };
+        // Raised when ContextMenu, SelectionContextMenu or QuickFixMenu is opening. Those are only created when
+        // first needed, so subscribe to this rather than to the menus' own Opening events.
+        event Windows.Foundation.TypedEventHandler<Object, Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase> MenuOpening;
 
         event Windows.Foundation.TypedEventHandler<TermControl, Microsoft.UI.Xaml.RoutedEventArgs> Initialized;
         // This is an event handler forwarder for the underlying connection.
