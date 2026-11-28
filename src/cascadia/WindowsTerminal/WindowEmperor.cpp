@@ -43,11 +43,13 @@ extern "C" IMAGE_DOS_HEADER __ImageBase;
 // thread before the first window is shown (guest cold-start profile). Look up the classes startup
 // uses on a worker first, roughly in the order the UI thread needs them, so that its own lookups
 // find warm catalog entries and loaded DLLs. Only the lookups are wanted; the factories are
-// released right away. The classes the UI thread needs within its first few ms (its dispatcher
-// queues, AppLogic) are left out, as the worker can't get ahead of those.
+// released right away. AppLogic, which the UI thread needs right away, is left out, as the worker
+// can't get ahead of it. The dispatcher queue comes first: loading CoreMessagingXP is ~10 ms, and
+// the UI thread only needs it after the settings prefetch has started.
 static void prewarmActivationFactories()
 {
     static constexpr std::wstring_view classes[]{
+        L"Microsoft.UI.Dispatching.DispatcherQueue",
         L"Microsoft.UI.Xaml.Application",
         L"Microsoft.UI.Xaml.Hosting.WindowsXamlManager",
         L"TerminalApp.App",
