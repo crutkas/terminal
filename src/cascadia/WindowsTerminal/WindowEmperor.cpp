@@ -284,6 +284,37 @@ static Handoff deserializeHandoffPayload(const uint8_t* beg, const uint8_t* end)
     return result;
 }
 
+// Unpackaged (portable/dev layout) runs only: WinUI 3 lives in the Windows App SDK framework package, which a
+// process without package identity must add to its package graph before touching any WinUI type.
+// Packaged runs (CascadiaPackage) already have it via the manifest, so this is a no-op for them.
+// Pins the exact framework the build was compiled against (2.6.4) and fails closed rather than picking another.
+// Called only after acquiring the single-instance mutex: a process that just hands its command line off never needs it.
+static void ensureWindowsAppRuntimeForUnpackagedRun()
+{
+    UINT32 length = 0;
+    if (GetCurrentPackageFullName(&length, nullptr) != APPMODEL_ERROR_NO_PACKAGE)
+    {
+        return;
+    }
+
+    using PFN_MddBootstrapInitialize2 = HRESULT(__stdcall*)(UINT32, PCWSTR, PACKAGE_VERSION, UINT32);
+    const auto self = wil::GetModuleFileNameW<std::wstring>(nullptr);
+    const auto path = self.substr(0, self.find_last_of(L'\\') + 1) + L"Microsoft.WindowsAppRuntime.Bootstrap.dll";
+    const auto module = LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    const auto initialize = module ? reinterpret_cast<PFN_MddBootstrapInitialize2>(GetProcAddress(module, "MddBootstrapInitialize2")) : nullptr;
+    PACKAGE_VERSION minVersion{};
+    minVersion.Major = 2;
+    minVersion.Minor = 6;
+    minVersion.Build = 4;
+    minVersion.Revision = 0;
+    const auto hr = initialize ? initialize(0x00020006, L"", minVersion, 0) : HRESULT_FROM_WIN32(GetLastError());
+    if (FAILED(hr))
+    {
+        LOG_HR_MSG(hr, "Windows App SDK 2.6.4 bootstrap failed for an unpackaged run");
+        ExitProcess(static_cast<UINT>(hr));
+    }
+}
+
 // Either acquires unique ownership over the given `className` mutex,
 // or attempts to pass the commandline to the existing instance.
 static wil::unique_mutex acquireMutexOrAttemptHandoff(const wchar_t* className, int nCmdShow)
@@ -829,6 +860,8 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
     }
 
     WT_STARTUP_MARK("mutexAcquired");
+    ensureWindowsAppRuntimeForUnpackagedRun();
+    WT_STARTUP_MARK("appRuntimeReady");
     const auto prewarming = prewarmActivationFactories();
 
     // !! LOAD BEARING !!
