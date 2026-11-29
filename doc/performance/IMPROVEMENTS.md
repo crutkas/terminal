@@ -11,6 +11,11 @@ condition is unknown. Independently, the host observations used to authorize the
 run were taken before the measurement window opened. Neither throughput nor CPU
 can be scored against either build. Memory was not measured or gated.
 
+The second `.133` comparison launched inside the authorized window but also produced
+**no score**. The host collector rejected a sample without saving its values, so we
+can't tell which check failed. Neither attempt produced a valid throughput or CPU
+comparison. Memory was not measured.
+
 The `.117` results below are from a separate, completed run.
 
 **Last counted Ghostty comparison:** [`.117`](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.117-inproc-preview)
