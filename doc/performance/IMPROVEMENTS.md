@@ -4,8 +4,14 @@ A running record of major product improvements, verified measurements and their 
 The step-by-step admission and reconciliation journal is kept outside the repository.
 
 **Latest release:** [WinUI 3 Terminal `.133`, x64 MSIX and portable ZIP](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.133-preview).
-Both packages are built from the same commit. The `.133` MSIX is the next
-benchmark candidate; its output throughput, CPU and memory have not been measured.
+Both packages are built from the same commit. The first comparison of the released
+`.133` MSIX against Ghostty and Terminal `.117` produced **no score**. The host
+collector rejected a sample and did not retain the rejected values, so the exact
+condition is unknown. Independently, the host observations used to authorize the
+run were taken before the measurement window opened. Neither throughput nor CPU
+can be scored against either build. Memory was not measured or gated.
+
+The `.117` results below are from a separate, completed run.
 
 **Last counted Ghostty comparison:** [`.117`](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.117-inproc-preview)
 had higher throughput and lower CPU per MiB than the frozen Windows Ghostty build in
