@@ -3,9 +3,31 @@
 A running record of major product improvements, verified measurements and their caveats.
 The step-by-step admission and reconciliation journal is kept outside the repository.
 
-All numbers come from a single nested Hyper-V VM with WARP (no GPU). Throughput is measured
+**Latest release:** [WinUI 3 Terminal `.133`, x64 MSIX and portable ZIP](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.133-preview).
+Both packages are built from the same commit. The `.133` MSIX is the next
+benchmark candidate; its output throughput, CPU and memory have not been measured.
+
+**Last counted Ghostty comparison:** [`.117`](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.117-inproc-preview)
+had higher throughput and lower CPU per MiB than the frozen Windows Ghostty build in
+all seven workloads. For example, ASCII output reached 239.9 vs 79.4 MiB/s with
+56.3% less CPU per MiB. All 210 trials were valid (10 per workload and build).
+This measured writes acknowledged by the terminal, not frame latency. It did not
+compare against the downloadable Ghostty release or establish a memory win.
+For this exact `.117` benchmark both `WT_INPROC_CONPTY=1` and `WT_INPROC_DIRECT_WRITE=1`
+were set. The win is not attributable to switching XAML frameworks alone.
+
+| Change | What improved | What was actually compared |
+| --- | --- | --- |
+| [Startup prewarming](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.126-inproc-preview) | Cold window shown: 360 to 319 ms; first output: 490 to 440 ms. | `.125` candidate vs a same-source `.126` test build in a GPU-less VM, not the released `.126` MSIX. |
+| [Earlier portable launch handoff](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.130-portable-preview) | Second window shown: 132 to 121 ms; split pane: 144 to 130 ms. | `.129` vs `.130` portable. Cold startup did not improve; two-window private memory stayed at 37.1 MiB. |
+| [Compact input buffer](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.131-inproc-preview) | Queuing a paste of 1 Mi characters used 12.5 MiB of extra private memory, down from 108.7 MiB. Writing 1 Mi key events fell from 129 to 84 ms. | `.128` vs `.131` input-buffer comparison. Output throughput and CPU per MiB did not change significantly. |
+
+These changes ship in `.133`; the table reports the earlier builds on which
+they were measured, not additional `.133` results.
+
+The earlier output comparisons below ran in a nested Hyper-V VM with WARP (no GPU). Throughput is measured
 from the start of a `vtwriter` write to a synchronised DA1 reply, not to the final pixel.
-CPU per MiB is `GetProcessTimes` with a fixed 5 s tail. Each figure is the median of six
+CPU per MiB is `GetProcessTimes` with a fixed 5 s tail. The original six-mode figures are medians of six
 interleaved repetitions. Results are descriptive; none is a product qualification.
 
 ## Standing caveats
