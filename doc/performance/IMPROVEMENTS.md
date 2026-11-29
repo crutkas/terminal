@@ -37,6 +37,15 @@ from the start of a `vtwriter` write to a synchronised DA1 reply, not to the fin
 CPU per MiB is `GetProcessTimes` with a fixed 5 s tail. The original six-mode figures are medians of six
 interleaved repetitions. Results are descriptive; none is a product qualification.
 
+## What we learned from the Ghostty port
+
+**Handle printable text in runs.** [Ghostty's parser](https://github.com/shenchauhan/Ghostty-Windows/blob/c33dfc15b206b4b41771940fe84cd5785415f1fb/src/terminal/stream.zig#L830-L846) can decode a run of UTF-8 before handling the next control character.
+[Terminal already scans for actionable controls and dispatches a printable span](https://github.com/crutkas/WinUI3_Terminal/blob/286f49f89f779073ffcee1ced9e08e4dc142147f/src/terminal/parser/stateMachine.cpp#L2176-L2190). The direct-write change removes a second parse; it does not introduce span parsing.
+
+**Distinguish drawing from presenting.** [Ghostty's D3D11 renderer](https://github.com/shenchauhan/Ghostty-Windows/blob/c33dfc15b206b4b41771940fe84cd5785415f1fb/src/renderer/d3d11/Damage.zig#L1-L20) redraws the frame but uses row changes to tell the compositor which regions changed.
+[Terminal's Atlas renderer](https://github.com/crutkas/WinUI3_Terminal/blob/286f49f89f779073ffcee1ced9e08e4dc142147f/src/renderer/atlas/AtlasEngine.r.cpp#L508-L542) passes dirty and scroll rectangles to `Present1`; it does not use Ghostty's row-hash algorithm.
+The output benchmark times the terminal's reply, not the displayed frame. It cannot tell us which renderer paints sooner.
+
 ## Standing caveats
 
 - **condrv is private.** In-process ConPTY (on by default in in-process builds; `WT_INPROC_CONPTY=0` opts out) talks to the console
