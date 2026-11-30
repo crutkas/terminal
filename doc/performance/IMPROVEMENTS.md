@@ -44,6 +44,8 @@ with WARP. Memory was not measured. Thirty trials per build per workload (ten in
 output throughput and CPU per MiB were flat, within 5.4% and 2.5%; the `.133` changes target
 startup, input and memory rather than output throughput.
 
+The fourth `.133` comparison did not start. All 80 prelaunch checks exceeded the 1.5-busy-core host limit (60-second means: 5.18–6.52 cores). No guest trials ran, so this attempt adds no throughput, CPU or memory result.
+
 The `.117` results below are from a separate, completed run.
 
 **Last counted Ghostty comparison:** [`.117`](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.117-inproc-preview)
