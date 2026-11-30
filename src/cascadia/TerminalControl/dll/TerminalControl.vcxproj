@@ -22,6 +22,8 @@
     -->
     <CppWinRTNamespaceMergeDepth>3</CppWinRTNamespaceMergeDepth>
     <VersionInfoFileDescription>Windows Terminal Control Library</VersionInfoFileDescription>
+    <!-- See CheckVtHotPathLayout at the end of this file. -->
+    <WTCheckVtHotPathLayout Condition="'$(WTCheckVtHotPathLayout)'=='' and '$(Platform)'=='x64' and '$(Configuration)'=='Release' and '$(PGOBuildMode)'!='Instrument'">true</WTCheckVtHotPathLayout>
   </PropertyGroup>
 
   <PropertyGroup Label="NuGet Dependencies">
@@ -111,6 +113,9 @@
       SGR-heavy output measured 5-12% slower when the CSI parameter loop in ProcessString landed at an unlucky offset.
       -->
       <AdditionalOptions Condition="'$(Platform)'!='Win32'">/ORDER:@$(MSBuildThisFileDirectory)TerminalControl.order %(AdditionalOptions)</AdditionalOptions>
+      <!-- The map is only read by CheckVtHotPathLayout below; keep it out of the output layout. -->
+      <GenerateMapFile Condition="'$(WTCheckVtHotPathLayout)'=='true'">true</GenerateMapFile>
+      <MapFileName Condition="'$(WTCheckVtHotPathLayout)'=='true'">$(IntDir)$(TargetName).map</MapFileName>
 
       <Reference>
         <!-- Do not propagate microsoft.ui.xaml upwards as a private dependency. -->
@@ -122,4 +127,12 @@
 
   <!-- This -must- go after cppwinrt.build.post.props because that includes many VS-provided props including appcontainer.common.props, which stomps on what cppwinrt.targets did. -->
   <Import Project="$(OpenConsoleDir)src\common.nugetversions.targets" />
+
+  <!-- Fail the build if the CSI parameter fast path in StateMachine::ProcessString spans more than 2 cache lines
+       (see TerminalControl.order). x64 Release only; set WTCheckVtHotPathLayout=false to skip. -->
+  <Target Name="CheckVtHotPathLayout" AfterTargets="Link" Condition="'$(WTCheckVtHotPathLayout)'=='true'"
+          Inputs="$(TargetPath);$(IntDir)$(TargetName).map" Outputs="$(IntDir)$(TargetName).vthotpath.stamp">
+    <Exec Command="pwsh.exe -NoProfile -ExecutionPolicy Unrestricted -File &quot;$(OpenConsoleDir)tools\Test-VtHotPathLayout.ps1&quot; -MapFile &quot;$(IntDir)$(TargetName).map&quot; -Dll &quot;$(TargetPath)&quot; -Dumpbin &quot;$(VC_ExecutablePath_x64)\dumpbin.exe&quot;" />
+    <Touch Files="$(IntDir)$(TargetName).vthotpath.stamp" AlwaysCreate="true" />
+  </Target>
 </Project>
