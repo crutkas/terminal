@@ -26,6 +26,17 @@ Mode A recorded VirtualAlloc/VirtualFree without enabling heap tracing. Each pag
 | Outstanding commit tracked by VirtualAlloc events | 25.91 | 13.32 | 36.04 | 24.20 |
 | Unattributed residual | 4.53 | 5.93 | 4.84 | 9.23 |
 
+**Most of the difference was commit requested by the heap manager:** 21.18 vs. 10.35 MiB at one tab (**+10.83 MiB**), and 28.11 vs. 18.14 MiB at three (**+9.97 MiB**). This identifies how the pages were committed, not which components still held allocations on them.
+
+| Breakdown of the tracked commit above, MiB | `.133`, 1 tab | Stock, 1 tab | `.133`, 3 tabs | Stock, 3 tabs |
+|---|---:|---:|---:|---:|
+| Heap manager on the commit stack | 21.18 | 10.35 | 28.11 | 18.14 |
+| Other matched VirtualAlloc paths | 3.84 | 2.13 | 6.41 | 4.51 |
+| Thread-stack class (creation or inferred guard-page growth) | 0.88 | 0.76 | 1.49 | 1.34 |
+| Ambiguous stack match | 0.02 | 0.08 | 0.03 | 0.21 |
+
+These are subdivisions of the VirtualAlloc subtotal, not additional memory. The offline replay matches the stack walk by timestamp, not its position in xperf's text export: unrelated events can appear between an allocation and its stack. Multiple tracked commits, threads or stack walks at the same timestamp are left ambiguous, even if the walks come from one thread. Cells are rounded independently.
+
 ## Who requested heap memory
 
 Mode B measured **requested bytes still live on the heap**, not committed heap pages. These are separate runs and different quantities: **do not add the numbers below to mode A or divide them into shares of the 11.20 MiB private-commit gap.** The ETW heap run retained the segment heap and its process-tree private commit stayed within 0.90 MiB of mode A in all four comparisons. Snapshot mode (C) changed heap debug settings and increased memory; it is excluded.
