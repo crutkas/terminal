@@ -33,15 +33,15 @@ with WARP. Memory was not measured. Thirty trials per build per workload (ten in
 | Workload | `.133` MiB/s | Ghostty MiB/s | `.117` MiB/s | `.133` vs Ghostty | CPU/MiB vs Ghostty | `.133` vs `.117` |
 | --- | --- | --- | --- | --- | --- | --- |
 | ascii | 232.3 | 88.6 | 236.6 | +162% | -50% | -1.8% |
-| seq | 39.7 | 26.4 | 40.3 | +51% | -28% | -1.4% |
+| seq | 39.7 | 26.4 | 40.3 | +50% | -28% | -1.4% |
 | sgr | 80.0 | 45.6 | 84.6 | +75% | -54% | -5.4% |
 | unicode | 117.6 | 45.5 | 113.7 | +159% | -59% | +3.5% |
-| cursor | 47.8 | 36.2 | 49.9 | +32% | -15% | -4.2% |
+| cursor | 47.8 | 36.2 | 49.9 | +32% | -14% | -4.2% |
 | scroll_region | 82.0 | 28.7 | 81.5 | +185% | -55% | +0.6% |
 | url | 248.3 | 108.2 | 249.4 | +129% | -34% | -0.4% |
 
 `.133` was faster than Ghostty in every workload in all three attempts (21 of 21). Against `.117`
-output throughput and CPU per MiB were flat, within about 5% and 2.5%; the `.133` changes target
+output throughput and CPU per MiB were flat, within 5.4% and 2.5%; the `.133` changes target
 startup, input and memory rather than output throughput.
 
 The `.117` results below are from a separate, completed run.
