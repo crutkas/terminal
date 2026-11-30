@@ -22,6 +22,28 @@ the same sampling interval. The collector rejected that interval. This identifie
 check, not why the counters differed or what happened in the first two attempts. No `.133`
 throughput or CPU comparison is reported; memory was not measured.
 
+**Unofficial `.133` results (flagged, not gate-accepted).** The three voided attempts still
+completed every guest trial: 630 in total, all of which passed their content and DA1 checks.
+The pooled medians below are guest diagnostic results, not an accepted score. All three attempts
+are void because host CPU accounting failed: in the third, the selected processes exceeded
+system busy by 31.25 ms; the first two failures are unattributed. Throughput is measured from
+write to DA1 reply, not final paint. Ghostty CPU includes its ConPTY. One GPU-less Hyper-V VM
+with WARP. Memory was not measured. Thirty trials per build per workload (ten in each attempt).
+
+| Workload | `.133` MiB/s | Ghostty MiB/s | `.117` MiB/s | `.133` vs Ghostty | CPU/MiB vs Ghostty | `.133` vs `.117` |
+| --- | --- | --- | --- | --- | --- | --- |
+| ascii | 232.3 | 88.6 | 236.6 | +162% | -50% | -1.8% |
+| seq | 39.7 | 26.4 | 40.3 | +51% | -28% | -1.4% |
+| sgr | 80.0 | 45.6 | 84.6 | +75% | -54% | -5.4% |
+| unicode | 117.6 | 45.5 | 113.7 | +159% | -59% | +3.5% |
+| cursor | 47.8 | 36.2 | 49.9 | +32% | -15% | -4.2% |
+| scroll_region | 82.0 | 28.7 | 81.5 | +185% | -55% | +0.6% |
+| url | 248.3 | 108.2 | 249.4 | +129% | -34% | -0.4% |
+
+`.133` was faster than Ghostty in every workload in all three attempts (21 of 21). Against `.117`
+output throughput and CPU per MiB were flat, within about 5% and 2.5%; the `.133` changes target
+startup, input and memory rather than output throughput.
+
 The `.117` results below are from a separate, completed run.
 
 **Last counted Ghostty comparison:** [`.117`](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.117-inproc-preview)
