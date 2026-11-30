@@ -9,6 +9,7 @@
     <TargetName>OpenConsoleInproc</TargetName>
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <VersionInfoFileDescription>In-process Console Host (Open Source, prototype)</VersionInfoFileDescription>
+    <PgoTarget>true</PgoTarget>
   </PropertyGroup>
   <Import Project="$(SolutionDir)common.openconsole.props" Condition="'$(OpenConsoleDir)'==''" />
   <Import Project="$(SolutionDir)src\common.build.pre.props" />
