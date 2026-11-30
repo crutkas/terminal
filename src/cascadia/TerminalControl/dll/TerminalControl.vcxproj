@@ -105,6 +105,12 @@
       -->
       <AdditionalOptions Condition="'$(Platform)'=='Win32'">/INCLUDE:_DllMain@12 %(AdditionalOptions)</AdditionalOptions>
       <AdditionalOptions Condition="'$(Platform)'!='Win32'">/INCLUDE:DllMain %(AdditionalOptions)</AdditionalOptions>
+      <!--
+      The VT output hot path (StateMachine::ProcessString and the dispatch/buffer functions it calls) is linked first
+      and in a fixed order, so its placement doesn't move with unrelated code elsewhere in this DLL. In non-PGO builds
+      SGR-heavy output measured 5-12% slower when the CSI parameter loop in ProcessString landed at an unlucky offset.
+      -->
+      <AdditionalOptions Condition="'$(Platform)'!='Win32'">/ORDER:@$(MSBuildThisFileDirectory)TerminalControl.order %(AdditionalOptions)</AdditionalOptions>
 
       <Reference>
         <!-- Do not propagate microsoft.ui.xaml upwards as a private dependency. -->
