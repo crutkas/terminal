@@ -16,6 +16,12 @@ The second `.133` comparison launched inside the authorized window but also prod
 can't tell which check failed. Neither attempt produced a valid throughput or CPU
 comparison. Memory was not measured.
 
+The third `.133` comparison also produced **no score**. In the retained host sample, the
+selected processes accumulated 31.25 ms more CPU time than the system reported as busy over
+the same sampling interval. The collector rejected that interval. This identifies the failed
+check, not why the counters differed or what happened in the first two attempts. No `.133`
+throughput or CPU comparison is reported; memory was not measured.
+
 The `.117` results below are from a separate, completed run.
 
 **Last counted Ghostty comparison:** [`.117`](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.117-inproc-preview)
