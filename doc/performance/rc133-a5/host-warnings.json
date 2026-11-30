@@ -1,0 +1,364 @@
+{
+  "attempt_id": "rc125-s1-a5",
+  "benchmark_result_sha256": "6702729F3F0EC258FA11DACF0D3824D0779AC2D692B8191557D87023E89D5A38",
+  "counts_by_reason": {
+    "foreign_row_limit": 4,
+    "vp_consistency": 18
+  },
+  "distinct_reason_windows": 22,
+  "events": [
+    {
+      "allowed_cpus": 0.20011316777557428,
+      "end_ns": 333756018130273,
+      "reason": "vp_consistency",
+      "sample_index": 854,
+      "schedule": {
+        "arm": "C",
+        "mode": "seq",
+        "number": 4,
+        "rep": 3
+      },
+      "source": "row",
+      "start_ns": 333736596543603,
+      "vmmem_median_cpus": 0.8515995260663507,
+      "vp_median_cpus": 0.5011316777557429
+    },
+    {
+      "allowed_cpus": 0.23905578213140183,
+      "end_ns": 333964256842965,
+      "reason": "vp_consistency",
+      "sample_index": 1350,
+      "schedule": {
+        "arm": "B",
+        "mode": "seq",
+        "number": 18,
+        "rep": 6
+      },
+      "source": "row",
+      "start_ns": 333943205399854,
+      "vmmem_median_cpus": 1.2959123222748816,
+      "vp_median_cpus": 0.8905578213140183
+    },
+    {
+      "allowed_cpus": 0.26180205693477704,
+      "end_ns": 334057573484258,
+      "reason": "vp_consistency",
+      "sample_index": 1572,
+      "schedule": {
+        "arm": "B",
+        "mode": "seq",
+        "number": 24,
+        "rep": 8
+      },
+      "source": "row",
+      "start_ns": 334036396213014,
+      "vmmem_median_cpus": 1.3854679802955665,
+      "vp_median_cpus": 1.1180205693477703
+    },
+    {
+      "actual_cpus": 3.534845699563014,
+      "end_ns": 334082727329068,
+      "limit_cpus": 3.0,
+      "reason": "foreign_row_limit",
+      "sample_index": 1632,
+      "schedule": {
+        "arm": "C",
+        "mode": "seq",
+        "number": 26,
+        "rep": 8
+      },
+      "source": "row",
+      "start_ns": 334063149530427
+    },
+    {
+      "actual_cpus": 4.280557748463824,
+      "end_ns": 334097407595775,
+      "limit_cpus": 3.0,
+      "reason": "foreign_row_limit",
+      "sample_index": 1666,
+      "schedule": {
+        "arm": "B",
+        "mode": "seq",
+        "number": 27,
+        "rep": 9
+      },
+      "source": "row",
+      "start_ns": 334075870238967
+    },
+    {
+      "actual_cpus": 4.441869599112742,
+      "end_ns": 334110330371190,
+      "limit_cpus": 3.0,
+      "reason": "foreign_row_limit",
+      "sample_index": 1697,
+      "schedule": {
+        "arm": "C",
+        "mode": "seq",
+        "number": 28,
+        "rep": 9
+      },
+      "source": "row",
+      "start_ns": 334090551707123
+    },
+    {
+      "actual_cpus": 3.2938644927987766,
+      "end_ns": 334122941404159,
+      "limit_cpus": 3.0,
+      "reason": "foreign_row_limit",
+      "sample_index": 1727,
+      "schedule": {
+        "arm": "C",
+        "mode": "seq",
+        "number": 29,
+        "rep": 10
+      },
+      "source": "row",
+      "start_ns": 334103474835470
+    },
+    {
+      "allowed_cpus": 0.19044063850748674,
+      "end_ns": 334360698543364,
+      "reason": "vp_consistency",
+      "sample_index": 2293,
+      "schedule": {
+        "arm": "C",
+        "mode": "cursor",
+        "number": 46,
+        "rep": 6
+      },
+      "source": "row",
+      "start_ns": 334341971144229,
+      "vmmem_median_cpus": 0.6294431279620853,
+      "vp_median_cpus": 0.4044063850748675
+    },
+    {
+      "allowed_cpus": 0.19313375889344292,
+      "end_ns": 334372619777210,
+      "reason": "vp_consistency",
+      "sample_index": 2321,
+      "schedule": {
+        "arm": "C",
+        "mode": "cursor",
+        "number": 47,
+        "rep": 7
+      },
+      "source": "row",
+      "start_ns": 334353841076788,
+      "vmmem_median_cpus": 0.6294431279620853,
+      "vp_median_cpus": 0.43133758893442936
+    },
+    {
+      "allowed_cpus": 0.1941841181212165,
+      "end_ns": 334397311550689,
+      "reason": "vp_consistency",
+      "sample_index": 2380,
+      "schedule": {
+        "arm": "C",
+        "mode": "cursor",
+        "number": 49,
+        "rep": 8
+      },
+      "source": "row",
+      "start_ns": 334378609452400,
+      "vmmem_median_cpus": 0.740521327014218,
+      "vp_median_cpus": 0.4418411812121649
+    },
+    {
+      "allowed_cpus": 0.23194717621185557,
+      "end_ns": 334473302507413,
+      "reason": "vp_consistency",
+      "sample_index": 2561,
+      "schedule": {
+        "arm": "B",
+        "mode": "cursor",
+        "number": 54,
+        "rep": 8
+      },
+      "source": "row",
+      "start_ns": 334453494553371,
+      "vmmem_median_cpus": 1.0750751426866747,
+      "vp_median_cpus": 0.8194717621185557
+    },
+    {
+      "allowed_cpus": 0.19540844001902535,
+      "end_ns": 334615712859621,
+      "reason": "vp_consistency",
+      "sample_index": 2900,
+      "schedule": {
+        "arm": "C",
+        "mode": "ascii",
+        "number": 65,
+        "rep": 4
+      },
+      "source": "row",
+      "start_ns": 334598514233402,
+      "vmmem_median_cpus": 0.777547393364929,
+      "vp_median_cpus": 0.45408440019025353
+    },
+    {
+      "allowed_cpus": 0.2338383797886769,
+      "end_ns": 334742046359248,
+      "reason": "vp_consistency",
+      "sample_index": 3200,
+      "schedule": {
+        "arm": "B",
+        "mode": "ascii",
+        "number": 75,
+        "rep": 5
+      },
+      "source": "row",
+      "start_ns": 334722138781286,
+      "vmmem_median_cpus": 1.147808056872038,
+      "vp_median_cpus": 0.838383797886769
+    },
+    {
+      "allowed_cpus": 0.22203884594370815,
+      "end_ns": 335072952331848,
+      "reason": "vp_consistency",
+      "sample_index": 3986,
+      "schedule": {
+        "arm": "C",
+        "mode": "sgr",
+        "number": 101,
+        "rep": 3
+      },
+      "source": "row",
+      "start_ns": 335055398124927,
+      "vmmem_median_cpus": 1.0020783847980999,
+      "vp_median_cpus": 0.7203884594370815
+    },
+    {
+      "allowed_cpus": 0.1933528812763446,
+      "end_ns": 335461474209240,
+      "reason": "vp_consistency",
+      "sample_index": 4909,
+      "schedule": {
+        "arm": "B",
+        "mode": "unicode",
+        "number": 132,
+        "rep": 4
+      },
+      "source": "row",
+      "start_ns": 335442663604859,
+      "vmmem_median_cpus": 0.6664691943127962,
+      "vp_median_cpus": 0.43352881276344596
+    },
+    {
+      "allowed_cpus": 0.26029065024116177,
+      "end_ns": 335638642675874,
+      "reason": "vp_consistency",
+      "sample_index": 5330,
+      "schedule": {
+        "arm": "B",
+        "mode": "unicode",
+        "number": 147,
+        "rep": 9
+      },
+      "source": "row",
+      "start_ns": 335619895999781,
+      "vmmem_median_cpus": 0.7034952606635071,
+      "vp_median_cpus": 1.1029065024116178
+    },
+    {
+      "allowed_cpus": 0.23994930860208652,
+      "end_ns": 335756201373319,
+      "reason": "vp_consistency",
+      "sample_index": 5610,
+      "schedule": {
+        "arm": "B",
+        "mode": "scroll_region",
+        "number": 156,
+        "rep": 2
+      },
+      "source": "row",
+      "start_ns": 335735600117366,
+      "vmmem_median_cpus": 1.1848341232227488,
+      "vp_median_cpus": 0.8994930860208651
+    },
+    {
+      "allowed_cpus": 0.2360629691616726,
+      "end_ns": 336017683186322,
+      "reason": "vp_consistency",
+      "sample_index": 6231,
+      "schedule": {
+        "arm": "A",
+        "mode": "scroll_region",
+        "number": 176,
+        "rep": 8
+      },
+      "source": "row",
+      "start_ns": 336000366170338,
+      "vmmem_median_cpus": 1.110781990521327,
+      "vp_median_cpus": 0.860629691616726
+    },
+    {
+      "allowed_cpus": 0.24351081640601852,
+      "end_ns": 336041823482899,
+      "reason": "vp_consistency",
+      "sample_index": 6289,
+      "schedule": {
+        "arm": "A",
+        "mode": "scroll_region",
+        "number": 178,
+        "rep": 9
+      },
+      "source": "row",
+      "start_ns": 336024448845788,
+      "vmmem_median_cpus": 1.1848341232227488,
+      "vp_median_cpus": 0.935108164060185
+    },
+    {
+      "allowed_cpus": 0.23936159832572623,
+      "end_ns": 336251283723089,
+      "reason": "vp_consistency",
+      "sample_index": 6786,
+      "schedule": {
+        "arm": "A",
+        "mode": "url",
+        "number": 197,
+        "rep": 7
+      },
+      "source": "row",
+      "start_ns": 336235313169071,
+      "vmmem_median_cpus": 0.4813388625592417,
+      "vp_median_cpus": 0.8936159832572622
+    },
+    {
+      "allowed_cpus": 0.19251435277023365,
+      "end_ns": 336348981893201,
+      "reason": "vp_consistency",
+      "sample_index": 7018,
+      "schedule": {
+        "arm": "C",
+        "mode": "url",
+        "number": 206,
+        "rep": 8
+      },
+      "source": "row",
+      "start_ns": 336332962987297,
+      "vmmem_median_cpus": 0.8886255924170616,
+      "vp_median_cpus": 0.4251435277023365
+    },
+    {
+      "allowed_cpus": 0.191008551708848,
+      "end_ns": 336367384745152,
+      "reason": "vp_consistency",
+      "sample_index": 7061,
+      "schedule": {
+        "arm": "C",
+        "mode": "url",
+        "number": 208,
+        "rep": 9
+      },
+      "source": "row",
+      "start_ns": 336351388398250,
+      "vmmem_median_cpus": 0.6294431279620853,
+      "vp_median_cpus": 0.41008551708848023
+    }
+  ],
+  "interpretation": "Every warning is retained. The same interval can be counted at more than one scope. An empty list does not prove a quiet host.",
+  "owner_summary_matches_raw": true,
+  "raw_trip_count": 22,
+  "time_base": "Host monotonic nanoseconds, not wall-clock time.",
+  "trip_sidecar_sha256": "90D380E18E63E0CDB4B4B56F796570C8571C94FF7BFB226CB4F5FC9CB7797E7F"
+}

@@ -46,6 +46,27 @@ startup, input and memory rather than output throughput.
 
 The fourth `.133` comparison did not start. All 80 prelaunch checks exceeded the 1.5-busy-core host limit (60-second means: 5.18–6.52 cores). No guest trials ran, so this attempt adds no throughput, CPU or memory result.
 
+**Official `.133` comparison (fifth attempt): inconclusive.** Against the pinned Ghostty Windows port, `.133` had
+higher median throughput in 7/7 workloads (+41.1% to +202.6%) and lower CPU per MiB in 7/7 (19.7% to 58.3% lower).
+Against `.117`, `.133` had higher throughput in 3/7 workloads and lower CPU per MiB in 3/7. SGR throughput was 76.65
+vs 82.86 MiB/s (-7.49%) and its CPU was 26.97 vs 25.75 ms/MiB (+4.74%). The scorer's 5% stability checks and the
+`.117` tolerance bounds prevent a release pass. The host-load meter logged 22 warnings (18 VM CPU consistency, 4 row
+load); they are disclosed, not grounds for discarding the run: see the [host warnings](rc133-a5/host-warnings.json).
+All 210 trials passed the content and DA1 checks, and all 140 Terminal trials passed the Terminal-only checks. Memory
+was not measured or gated. Medians of 10 trials per build and workload; throughput is write to DA1 reply, not paint;
+Ghostty CPU includes its ConPTY; one GPU-less Hyper-V VM with WARP. Full scorer output: [summary](rc133-a5/summary.md).
+The three earlier attempts above remain unofficial.
+
+| Workload | `.133` MiB/s | Ghostty MiB/s | `.117` MiB/s | `.133` CPU ms/MiB | Ghostty CPU ms/MiB | `.117` CPU ms/MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| seq | 38.63 | 24.47 | 38.57 | 42.36 | 63.05 | 43.03 |
+| cursor | 46.23 | 32.76 | 47.42 | 42.85 | 53.34 | 43.03 |
+| ascii | 211.40 | 74.83 | 214.73 | 9.95 | 21.88 | 9.89 |
+| sgr | 76.65 | 40.32 | 82.86 | 26.97 | 64.68 | 25.75 |
+| unicode | 103.47 | 43.61 | 101.97 | 24.11 | 55.97 | 23.99 |
+| scroll_region | 80.39 | 26.57 | 79.39 | 22.09 | 50.23 | 22.34 |
+| url | 193.42 | 94.69 | 202.39 | 12.94 | 19.04 | 11.23 |
+
 The `.117` results below are from a separate, completed run.
 
 **Last counted Ghostty comparison:** [`.117`](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.117-inproc-preview)
