@@ -4,6 +4,7 @@ A running record of major product improvements, verified measurements and their 
 The step-by-step admission and reconciliation journal is kept outside the repository.
 
 **Latest release:** [WinUI 3 Terminal `.133`, x64 MSIX and portable ZIP](https://github.com/crutkas/WinUI3_Terminal/releases/tag/v0.0.4.133-preview).
+**Latest result:** the official `.133` comparison (fifth attempt) **qualified against Ghostty** (faster in 7/7 workloads, lower CPU per MiB in 7/7) and was **inconclusive overall versus `.117`** (SGR −7.5%): [scorer report](rc133-a5/summary.md). Separately labelled: a [historical stock Terminal estimate](rc133-a5/stock-throughput-estimate.md) (1.18-based stock, Ghostty-anchored, not a measured run). The earlier attempts below are kept as history.
 Both packages are built from the same commit. The first comparison of the released
 `.133` MSIX against Ghostty and Terminal `.117` produced **no score**. The host
 collector rejected a sample and did not retain the rejected values, so the exact
