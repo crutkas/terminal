@@ -50,7 +50,9 @@ The fourth `.133` comparison did not start. All 80 prelaunch checks exceeded the
 higher median throughput in 7/7 workloads (+41.1% to +202.6%) and lower CPU per MiB in 7/7 (19.7% to 58.3% lower).
 Against `.117`, `.133` had higher throughput in 3/7 workloads and lower CPU per MiB in 3/7. SGR throughput was 76.65
 vs 82.86 MiB/s (-7.49%) and its CPU was 26.97 vs 25.75 ms/MiB (+4.74%). The scorer's 5% stability checks and the
-`.117` tolerance bounds prevent a release pass. The host-load meter logged 22 warnings (18 VM CPU consistency, 4 row
+`.117` tolerance bounds prevent a release pass. The Ghostty-only subscore is qualified, with no errors or failures.
+Of the `.117` bound misses, cursor throughput (by 0.0005 MiB/s) and url CPU (by floating-point rounding) are not
+meaningful on their own; SGR misses both bounds by visible margins and is the first thing to fix. The host-load meter logged 22 warnings (18 VM CPU consistency, 4 row
 load); they are disclosed, not grounds for discarding the run: see the [host warnings](rc133-a5/host-warnings.json).
 All 210 trials passed the content and DA1 checks, and all 140 Terminal trials passed the Terminal-only checks. Memory
 was not measured or gated. Medians of 10 trials per build and workload; throughput is write to DA1 reply, not paint;
