@@ -11,14 +11,14 @@
 
 Geometric mean over the seven Automatic workloads: throughput −0.77% and CPU per MiB +0.26%. Settled one-tab private commit was 30.15 MiB for `.139` vs 30.07 MiB for `.138` (Ghostty 20.88 MiB), within the limit.
 
-**What differs from `.138`:** the app modules (`WindowsTerminal.exe`, `TerminalApp.dll`, `Microsoft.Terminal.Control.dll`, `TerminalConnection.dll`, Settings, UI) are byte-identical to `.138` apart from link identity and version. So every difference comes from `OpenConsoleInproc.dll`. That DLL carries four console-host commits (a REP correctness fix, exact replay outside ANSI mode, more query sequences kept log-eligible, and a comment) **and** a retrained PGO profile with a new code layout. This gate cannot separate the code change from the layout change, and no cause is claimed. A follow-up experiment measures the gate's own noise floor and the retrain/layout band separately.
+**What differs from `.138`:** the other app binaries (`WindowsTerminal.exe`, `TerminalApp.dll`, `Microsoft.Terminal.Control.dll`, `TerminalConnection.dll`, Settings, UI) match `.138` in executable code, though not necessarily in every byte. Only `OpenConsoleInproc.dll` differed in executable code on the measured WT path. It carries four console-host commits (a REP correctness fix, exact replay outside ANSI mode, more query sequences kept log-eligible, and a comment) **and** a retrained PGO profile with a new code layout. This run cannot separate code changes, profile/layout changes, or measurement variation, and no cause is claimed. A follow-up experiment measures the gate's own noise floor and the retrain/layout band separately.
 
 **Known issue still in the latest release (`.138`):** after a non-SGR CSI sequence with colon subparameters (for example `CSI 1:2 C`), the in-process console host's snapshot can lose the remembered character, so a following REP (`CSI Ps b`) can give console-API readers different cells than the terminal shows. The rejected `.139` contained the fix.
 
 ## Candidate
 
 - Source: local commit `1ee3489a` (not published), which is the `.138` commit [`8e847c32`](https://github.com/crutkas/WinUI3_Terminal/commit/8e847c3233d72dee80ed4c164d0d37885d062a69) plus four reviewed console-host commits. `src/host` only.
-- x64 PGO: Control and the app modules were linked against the same `.135` profile as `.138`. `OpenConsoleInproc.dll` and `OpenConsole.exe` were retrained, because the classifier changes removed the profile from five hot functions.
+- x64 PGO: Control and the app modules were linked against the same `.135` profile as `.138`. Only `OpenConsoleInproc.dll` was retrained (28 new training profiles), because the classifier changes removed the profile from five hot functions. `OpenConsole.exe` stayed on the `.135` profile and does not run in the in-process trials.
 - ARM64 was not measured.
 
 ## Method
