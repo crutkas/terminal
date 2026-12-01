@@ -1,14 +1,14 @@
 # Windows Terminal .133: startup and memory at 1, 2 and 3 tabs
 
-Direct measurements, November 30, 2026. **Ghostty opened the window and displayed output first in every startup comparison.** Against retail Windows Terminal, `.133` showed a cold window 19.1 ms sooner but displayed the first output 14.1 ms later. With another window already open, `.133` beat retail by 40.6 ms to show the window and 35.4 ms to display output. The earlier [throughput result](https://github.com/crutkas/WinUI3_Terminal/blob/e6911115be1984e399c0d41abb6c062c11249e78/doc/performance/rc133-a5/summary.md) measures sustained output, not startup.
+Direct measurements, November 30, 2026. **Ghostty showed its window first in every startup comparison.** Against retail Windows Terminal, `.133` showed a cold window 19.1 ms sooner. With another window already open, `.133` showed the window 40.6 ms sooner than retail. The first-output column is the first *captured* frame showing the test child's marker. That is an upper bound, not the actual first visible output, so these medians do not establish which build displayed output first (see below). The earlier [throughput result](https://github.com/crutkas/WinUI3_Terminal/blob/e6911115be1984e399c0d41abb6c062c11249e78/doc/performance/rc133-a5/summary.md) measures sustained output, not startup.
 
 **Memory:** `.133` used the most private commit at one tab, added the least per extra tab, and used less than Ghostty by three tabs. Stock used less private commit than `.133` at every tested tab count. The largest identifiable *difference* at one tab is in private regions of the terminal process whose allocator the snapshot cannot identify. It is not evidence that WinUI or WARP allocated those bytes.
 
-## Startup: window shown vs. first visible output
+## Startup: window shown vs. first captured output marker
 
 Milliseconds from launch; lower is better. Each cell gives the median and the middle 50% of 24 trials. The three builds ran in balanced blocks in the same Windows 11 24H2 (26100.1742) GPU-less Hyper-V guest, with an identical output-producing child and a 120-column, 30-row terminal. Results include the actual launch paths: `.133` via its installed MSIX alias, retail via portable `wt.exe`, Ghostty via its executable. `.133`'s diagnostic startup marks were enabled. These are not measurements of the UI frameworks in isolation.
 
-| Build | Cold: window shown | Cold: first output | Warm: window shown | Warm: first output |
+| Build | Cold: window shown | Cold: first captured marker | Warm: window shown | Warm: first captured marker |
 |---|---:|---:|---:|---:|
 | WinUI 3 Terminal `.133` | 322.2 (316.6–330.2) | 464.2 (451.0–475.5) | 124.3 (120.7–131.8) | 244.0 (237.2–260.8) |
 | Stock Terminal `1.25.3131.0` | 341.3 (317.7–355.0) | 450.1 (428.5–458.2) | 164.9 (154.7–181.3) | 279.4 (268.8–289.8) |
@@ -16,7 +16,7 @@ Milliseconds from launch; lower is better. Each cell gives the median and the mi
 
 Cold means *no existing terminal process*, after a warm-up, not a reboot or an empty disk cache. Warm means *open a second window with the first still running*. Both Terminals reused the original PID in all 24 warm trials; Ghostty started a new process in all 24.
 
-The window timestamp is the uncloak event if present, otherwise the show event or a visibility poll. First output is the first captured frame showing the test child's blue marker, no earlier than the window-shown time. All 144 launches produced visible markers. For `.133`, 1 cold and 1 warm capture had already painted when capture began; for stock, 4 cold and 7 warm; for Ghostty, none. These observations are upper bounds. The meter retained an early capture error on the Terminal rows but subsequently obtained frames. The stock guest window took foreground once cold and once warm. Keeping only exact captures gives first-output medians (cold / warm): `.133` 464.9 / 245.0 ms; stock 447.6 / 272.1 ms; Ghostty 167.7 / 171.6 ms. The ordering is unchanged. This was descriptive, not a statistical qualification test.
+The window timestamp is the uncloak event if present, otherwise the show event or a visibility poll. The first-captured-marker column is the first captured frame showing the test child's blue marker, no earlier than the window-shown time. It is not the actual first visible output. In 123 of 144 launches the marker was already present in the first captured frame (cold / warm: `.133` 13/24 and 24/24; stock 22/24 and 20/24; Ghostty 23/24 and 21/24), so those values are upper bounds, and `.133` warm has no bracketed observation at all. An earlier version of this report counted those early captures as exact, published an exact-only subset and said the ordering was unchanged. That classification was wrong, and the subset and ordering claim are withdrawn. All 144 launches produced visible markers. The meter retained an early capture error on the Terminal rows but subsequently obtained frames. The stock guest window took foreground once cold and once warm. This was descriptive, not a statistical qualification test.
 
 ## Settled memory: identical tabs in one window
 
