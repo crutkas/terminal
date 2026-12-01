@@ -26,7 +26,10 @@ Geometric mean over the seven Automatic workloads: throughput −0.77% and CPU p
 - The same GPU-less nested Hyper-V VM (WARP) and the same kit as the `.138` gate, with only the arms renamed. Baseline: released `.138`.
 - Three builds, interleaved: `.139`, `.138`, and the checksum-pinned Ghostty port on the Automatic cells. Ghostty is a pinned layout, not the downloadable v1.4.0-win.1 binaries.
 - 10 trials per build per cell; 250 counted trials, with writer records matched for 250. Payload bytes are writer-reported.
-- Regression rule: more than 2% worse **and** at least 8 of 10 trials worse, on the same metric.
+- Regression rules, fixed before the run and applied per metric:
+  - throughput, CPU per MiB, write-phase throughput and final DA1 wait: more than 2% worse **and** at least 8 of 10 trials worse;
+  - startup: median more than 3% worse **and** at least 8 of 10 trials worse;
+  - memory: settled one-tab private commit median more than 0.5 MiB above `.138`.
 
 ### Throughput to the final DA1 reply, and CPU through DA1 + 5 s
 
@@ -66,6 +69,22 @@ Geometric mean over the seven Automatic workloads: throughput −0.77% and CPU p
 | warm first captured output marker | 194.6 | 202.2 | −3.73% | 3/10 |
 
 The first-captured-marker rows are an upper bound, not display latency.
+
+### Released `.138` vs pinned Ghostty, same run (Automatic)
+
+Both builds were measured in this run, interleaved with `.139`. The `.138` ZIP, Ghostty layout, writer and settings are the same as in the [`.138` run](../rc138-gate/summary.md), and payload bytes were equal per workload across all three builds. Write-phase throughput runs from the start of the workload until the last write returns, so it excludes the final DA1 wait.
+
+| Workload | `.138` / Ghostty write-phase throughput | `.138` / Ghostty throughput to DA1 | `.138` CPU per MiB vs Ghostty | Final DA1 wait, ms `.138` / Ghostty |
+|---|---:|---:|---:|---|
+| seq | 1.97× | 1.96× | −41.3% | 13.88 / 1.64 |
+| cursor | 1.67× | 1.66× | −29.1% | 13.33 / 1.57 |
+| ascii | 3.32× | 3.30× | −55.7% | 5.64 / 1.29 |
+| sgr | 2.10× | 2.08× | −56.9% | 10.86 / 1.85 |
+| unicode | 2.82× | 2.81× | −62.7% | 4.75 / 3.33 |
+| scroll_region | 3.50× | 3.47× | −60.5% | 10.27 / 1.28 |
+| url | 2.58× | 2.49× | −46.5% | 4.67 / 1.29 |
+
+Ghostty answered the final DA1 sooner in every workload and used less settled one-tab private commit (20.88 vs 30.07 MiB). This is not hardware input or display latency, and it is not ARM64 evidence.
 
 ## Evidence (SHA-256)
 

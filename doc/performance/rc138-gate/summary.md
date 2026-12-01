@@ -78,17 +78,17 @@ Settled one-tab private commit, process tree, n = 70 each:
 
 ### `.138` vs pinned Ghostty, same run (Automatic)
 
-| Workload | `.138` / Ghostty throughput to DA1 | `.138` CPU per MiB vs Ghostty |
-|---|---:|---:|
-| seq | 1.96× | −41.0% |
-| cursor | 1.65× | −31.1% |
-| ascii | 3.86× | −62.6% |
-| sgr | 2.24× | −60.7% |
-| unicode | 3.01× | −65.4% |
-| scroll_region | 3.71× | −62.0% |
-| url | 2.99× | −34.4% |
+| Workload | `.138` / Ghostty write-phase throughput | `.138` / Ghostty throughput to DA1 | `.138` CPU per MiB vs Ghostty |
+|---|---:|---:|---:|
+| seq | 1.97× | 1.96× | −41.0% |
+| cursor | 1.66× | 1.65× | −31.1% |
+| ascii | 3.88× | 3.86× | −62.6% |
+| sgr | 2.26× | 2.24× | −60.7% |
+| unicode | 3.02× | 3.01× | −65.4% |
+| scroll_region | 3.74× | 3.71× | −62.0% |
+| url | 3.10× | 2.99× | −34.4% |
 
-Ghostty used less settled one-tab private commit. This is not hardware input or display latency, and it is not ARM64 evidence.
+`.138` led on all seven workloads even in the write phase, which excludes the final DA1 wait. Ghostty answered the final DA1 sooner in every workload (Rule 6 table) and used less settled one-tab private commit (20.12 vs 30.18 MiB). This is not hardware input or display latency, and it is not ARM64 evidence.
 
 ## Notes
 
