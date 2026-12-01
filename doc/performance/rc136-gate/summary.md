@@ -20,9 +20,9 @@ The same run also re-measured the released `.135` against the checksum-pinned Gh
 - Three builds, interleaved:
   - the `.136` candidate;
   - released `.135`;
-  - the checksum-pinned Ghostty port, on the Automatic cells only.
+  - the checksum-pinned Ghostty port (a pinned layout, not the downloadable v1.4.0-win.1 binaries), on the Automatic cells only.
 - Cells: seven workloads with the Automatic graphics setting, plus `sgr` and `ascii` with Direct2D forced.
-- Each build ran 10 trials per cell: 250 counted trials and 0 failures. The actual payload bytes per workload were identical across all three builds.
+- Each build ran 10 trials per cell: 250 counted trials and 0 failures. The writer-reported payload bytes per workload were the same across all three builds. The historical writer did not prove that each write call completed; there is no evidence that any measured write failed.
 - Every WT3 trial ran in-process.
 - Throughput is measured from writer start to the DA1 reply, not to paint.
 - CPU is the terminal's process tree, in milliseconds per MiB; lower is better.

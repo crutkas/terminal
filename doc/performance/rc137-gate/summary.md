@@ -19,9 +19,9 @@ In both cells, all 10 `.137` trials were below the same-run `.135` median. The c
 - Three builds, interleaved:
   - the `.137` candidate;
   - released `.135`;
-  - the checksum-pinned Ghostty port, on the Automatic cells only.
+  - the checksum-pinned Ghostty port (a pinned layout, not the downloadable v1.4.0-win.1 binaries), on the Automatic cells only.
 - Cells: seven workloads with the Automatic graphics setting, plus `sgr` and `ascii` with Direct2D forced.
-- Each build ran 10 trials per cell: 250 counted trials and 0 failures. The actual payload bytes per workload were identical across all three builds.
+- Each build ran 10 trials per cell: 250 counted trials and 0 failures. The writer-reported payload bytes per workload were the same across all three builds. The historical writer did not prove that each write call completed; there is no evidence that any measured write failed.
 - Every WT3 trial ran in-process.
 - Throughput is measured from writer start to the DA1 reply, not to paint.
 - CPU is the terminal's process tree, in milliseconds per MiB; lower is better.
@@ -70,6 +70,8 @@ Settled one-tab private commit, process tree, n = 70 each:
 ## `.135` vs Ghostty
 
 In this run, released `.135` was 1.61–3.34× faster than the checksum-pinned Ghostty port at median writer-to-DA1 throughput, with 27.5–62.6% lower CPU per MiB, across all seven Automatic workloads (10 trials each). Ghostty used less settled one-tab private commit. This is not hardware input or display latency, and it is not ARM64 evidence.
+
+**Write phase vs final DA1 wait (same records):** excluding the final DA1 wait, `.135` had 1.66–3.47× the median writer-reported throughput of the pinned Ghostty build on all seven Automatic workloads. The elapsed time from the last write to the final DA1 reply was 17.59–76.65 ms for `.135` and 1.26–3.37 ms for Ghostty. With the wait included, the 1.61–3.34× throughput, CPU and memory figures above stand. This decomposes the same result; it is not a new run, a speedup, a causal claim or a display-latency claim.
 
 ## Notes
 
