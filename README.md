@@ -4,6 +4,8 @@
 
 # Welcome to the Windows Terminal, Console and Command-Line repo
 
+> **This fork:** [WinUI 3 preview builds](https://github.com/crutkas/WinUI3_Terminal/releases) and the [performance improvement tally](doc/performance/IMPROVEMENTS.md).
+
 <details>
   <summary><strong>Table of Contents</strong></summary>
 
