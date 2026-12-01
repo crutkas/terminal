@@ -1694,8 +1694,9 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         // Saves a cursor with a curly, colored underline: ESC 8 in T must restore all of it, which only works if the
         // full saved state agrees (it isn't transferred by a snapshot).
         static constexpr std::wstring_view w0{ L"\x1b[2;2H\x1b[4:3;58:2::255:0:0m\x1b" L"7\x1b[m" };
-        // Classifier-eligible only: printables, a surrogate pair, SGR, CUP, DECSTBM and NEL. Ends with a printable.
-        static constexpr std::wstring_view s{ L"ab\x1b[2;3r\x1b[31mcd\x1b[2;3H\xD83D\xDE00\x1b" L"Ee" };
+        // Classifier-eligible only: printables, a surrogate pair, SGR, CUP, DECSTBM, DA1 (both forms) and NEL. Ends with a
+        // printable.
+        static constexpr std::wstring_view s{ L"ab\x1b[2;3r\x1b[31mcd\x1b[c\x1b[2;3H\xD83D\xDE00\x1b[0c\x1b" L"Ee" };
         // Depends on what a snapshot must carry or keep: REP's character, the saved cursor, the alternate buffer
         // switch and its saved cursor, and the scroll margins.
         static constexpr std::wstring_view t{ L"\x1b[3b\x1b" L"8X\x1b[?1049hY\x1b[?1049lZ\x1b[3;1H\nW" };
@@ -1945,6 +1946,63 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
             VERIFY_IS_TRUE(captureConhostNow(actual));
             VERIFY_IS_TRUE(actual.SameScreen(chunked));
         }
+    }
+
+    // A client's DA1 query (e.g. a benchmark's sync point, or an app probing the terminal mid-output) keeps a trusted
+    // log eligible: the next unlocked boundary (the ReadConsoleInput that reads the reply) neither replays the log nor
+    // asks for a snapshot. DA2 is still ineligible and replays at that boundary. Either way conhost ends up exactly
+    // where an exact replay of the same text leaves it, and never answers the query itself.
+    TEST_METHOD(DirectWriteDA1KeepsLogEligibleAtBoundary)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        auto& fake = fakeTerminal();
+
+        const auto pre = replayed(L"ab");
+        for (const auto query : { std::wstring_view{ L"\x1b[c" }, std::wstring_view{ L"\x1b[0c" } })
+        {
+            std::wstring all{ L"ab" };
+            all.append(L"cd").append(query).append(L"ef");
+            const auto expected = replayed(all);
+
+            restartDirect();
+            writeDirect(L"ab");
+            fake.snapshot = &pre;
+            InprocDirectWriteCompact(true);
+            VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+            VERIFY_ARE_EQUAL(1, fake.calls);
+            const auto replaysBefore = InprocDirectWriteGetStats().replays;
+
+            std::wstring tail{ L"cd" };
+            tail.append(query);
+            writeDirect(tail);
+            InprocDirectWriteCompact(false);
+            VERIFY_ARE_EQUAL(replaysBefore, InprocDirectWriteGetStats().replays);
+            VERIFY_ARE_EQUAL(tail.size(), InprocDirectWritePendingSize());
+            VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+            VERIFY_ARE_EQUAL(1, fake.calls);
+
+            writeDirect(L"ef");
+            InprocDirectWriteSync();
+            InprocSnapshot::Data actual;
+            VERIFY_IS_TRUE(captureConhostNow(actual));
+            VERIFY_IS_TRUE(actual.SameScreen(expected));
+            VERIFY_ARE_EQUAL(std::wstring_view{ all }, std::wstring_view{ directSinkText() });
+            VERIFY_ARE_EQUAL("", readOutput());
+        }
+
+        restartDirect();
+        writeDirect(L"ab");
+        fake.snapshot = &pre;
+        InprocDirectWriteCompact(true);
+        VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+        const auto replaysBefore = InprocDirectWriteGetStats().replays;
+        writeDirect(L"cd\x1b[>c");
+        InprocDirectWriteCompact(false);
+        VERIFY_ARE_EQUAL(replaysBefore + 1, InprocDirectWriteGetStats().replays);
+        VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+        VERIFY_IS_FALSE(InprocDirectWriteIsTrusted());
+        VERIFY_ARE_EQUAL("", readOutput());
     }
 
     TEST_METHOD(DirectWriteCompactIsNoOpUnderLock)

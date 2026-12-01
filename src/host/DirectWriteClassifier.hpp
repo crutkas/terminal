@@ -139,7 +139,10 @@ struct DirectWriteClassifier
     static constexpr size_t BlockSize = 8;
 
     // The only CSI finals allowed (no private markers, intermediates or embedded controls); ED only with 0/1.
-    static constexpr std::wstring_view Finals{ L"@ABCDEFGHIJKLMPSTXZ`abdefmr" };
+    // c is DA1 (CSI [0] c), a query: it changes nothing a snapshot carries or requires, and conhost never answers it
+    // here (ReturnResponse is a no-op in VtIo mode). Leaving it out made a client's DA1 force an exact replay of the
+    // whole log at the next unlocked boundary (e.g. the ReadConsoleInput that reads the terminal's reply).
+    static constexpr std::wstring_view Finals{ L"@ABCDEFGHIJKLMPSTXZ`abcdefmr" };
 
     // Finals as a bitmap over 0x40..0x7F (every final is in that range): IsFinal(c) == Finals contains c.
     static constexpr uint64_t FinalMask = [] {
