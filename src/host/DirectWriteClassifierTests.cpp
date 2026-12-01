@@ -266,6 +266,25 @@ int main()
         CHECK(mismatches == 0);
     }
 
+    // DA1 (CSI c, CSI 0 c) is an eligible query, alone and mid-text; DA2/DA3 (private markers) and RIS (ESC c) are not.
+    {
+        const auto eligibleAfter = [](const std::wstring_view text) {
+            DirectWriteClassifier c;
+            c.Reset(true);
+            c.Feed(text);
+            return c.SafeEnd();
+        };
+        CHECK(eligibleAfter(L"\x1b[c"));
+        CHECK(eligibleAfter(L"\x1b[0c"));
+        CHECK(eligibleAfter(L"ab\x1b[31mcd\x1b[cef\x1b[0c"));
+        CHECK(!eligibleAfter(L"\x1b[>c"));
+        CHECK(!eligibleAfter(L"\x1b[>0c"));
+        CHECK(!eligibleAfter(L"\x1b[=c"));
+        CHECK(!eligibleAfter(L"\x1b" L"c"));
+        CHECK(!eligibleAfter(L"ab\x1b[c\x1b[>c"));
+        CHECK(Equivalent(L"ab\x1b[c\x1b[0c\x1b[>c\x1b[=c\x1b" L"cd"));
+    }
+
     // .100: CSI-heavy text (cursor-mode shape: ESC[r;cH runs with short prints), split anywhere, from every start.
     {
         std::mt19937 rng{ 0x100 };
