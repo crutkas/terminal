@@ -82,6 +82,8 @@ Change is candidate vs baseline, with the number of candidate trials worse than 
   - No third boot.
 - All other quality, correctness, visual and publication requirements are unchanged. v2 will be disclosed in the release notes of the first release judged by it; earlier release notes are not edited.
 
+`.140` was the first candidate judged under v2. The result was FAIL_REPRODUCED ([evidence](../rc140-gate/summary.md)).
+
 ## Counterfactual: earlier rejected candidates under v2
 
 This is not a re-decision. All three candidates stay rejected, and nothing here implies a PASS. It applies v2's first-boot classification to each archived run, using the frozen `.139` scorer (rules 2–7) on that run's own trials and writer records (250 of 250 matched in each); the replay of the `.139` run reproduces its published verdict file byte for byte. The write-phase and final-DA1-wait rules were not part of the `.136` and `.137` gates, so those cells are computed after the fact from the archived records. No confirmation boot was ever run, and none is synthesized.
