@@ -423,13 +423,13 @@ class RunLengthEncodingTests
         // Empty value ranges can currently leave zero-length runs. Compare raw runs (not just
         // columns) to the generic container, including when more slots than columns are needed.
         til::rle<value_type, size_type> generic(3, 0);
-        decltype(rle) small(3, 0);
+        decltype(rle) bounded(3, 0);
         generic.replace(1, 1, 9);
-        small.replace(1, 1, 9);
+        bounded.replace(1, 1, 9);
         generic.replace(2, 3, 7);
-        small.replace(2, 3, 7);
-        VERIFY_IS_TRUE(std::equal(small.runs().begin(), small.runs().end(), generic.runs().begin(), generic.runs().end()));
-        VERIFY_ARE_EQUAL(generic.size(), small.size());
+        bounded.replace(2, 3, 7);
+        VERIFY_IS_TRUE(std::equal(bounded.runs().begin(), bounded.runs().end(), generic.runs().begin(), generic.runs().end()));
+        VERIFY_ARE_EQUAL(generic.size(), bounded.size());
     }
 
     TEST_METHOD(ReplaceMatchesReferenceModel)
