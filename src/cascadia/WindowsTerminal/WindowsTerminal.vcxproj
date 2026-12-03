@@ -224,7 +224,18 @@
       <FileWrites Include="@(DependencyExecutables->'$(OutDir)%(Filename)%(Extension)')" />
     </ItemGroup>
   </Target>
-  <Target Name="_WTPrepareUnpackagedLayoutForRun" Inputs="@(DependencyPriFiles)" Outputs="$(OutDir)\stamp" DependsOnTargets="_WTCopyUnpackagedExecutables">
+  <Import Project="..\CascadiaFonts.build.items" Condition="'$(TerminalWinAppSDK)' == 'true'" />
+  <Target Name="_WTPrepareUnpackagedFonts" Condition="'$(TerminalWinAppSDK)' == 'true'">
+    <ItemGroup>
+      <_LayoutFonts Include="@(CascadiaFontFile->'$(OutDir)\%(TargetPath)')" />
+    </ItemGroup>
+    <!-- Both builds reuse OutDir. The self-contained ZIP supplies its own fonts and notices. -->
+    <Delete Files="@(_LayoutFonts)" Condition="'$(WindowsAppSDKSelfContained)' == 'true'" />
+    <Copy SourceFiles="@(CascadiaFontFile)" DestinationFiles="@(_LayoutFonts)" Condition="'$(WindowsAppSDKSelfContained)' != 'true'">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+  <Target Name="_WTPrepareUnpackagedLayoutForRun" Inputs="@(DependencyPriFiles)" Outputs="$(OutDir)\stamp" DependsOnTargets="_WTCopyUnpackagedExecutables;_WTPrepareUnpackagedFonts">
     <Exec Command="pwsh.exe -noprofile -c &quot;$(OpenConsoleDir)\build\scripts\Merge-PriFiles.ps1&quot; -Path &quot;@(DependencyPriFiles, '&quot;, &quot;')&quot; -OutputPath &quot;$(OutDir)resources.pri&quot;" />
     <Touch Files="$(OutDir)\stamp" AlwaysCreate="true" />
     <!-- So Clean/Rebuild removes the layout and its stamp too, instead of leaving a stamp that skips re-layout. -->

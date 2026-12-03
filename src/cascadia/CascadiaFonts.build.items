@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <_CascadiaFontDir>$(OpenConsoleDir)res\fonts\</_CascadiaFontDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Explicit inputs so a missing font fails packaging instead of shrinking the payload. -->
+    <CascadiaFontFile Include="$(_CascadiaFontDir)CascadiaCode.ttf;$(_CascadiaFontDir)CascadiaCodeItalic.ttf;
+                              $(_CascadiaFontDir)CascadiaMono.ttf;$(_CascadiaFontDir)CascadiaMonoItalic.ttf;
+                              $(_CascadiaFontDir)Cascadia-fonts-LICENSE.txt">
+      <TargetPath>%(Filename)%(Extension)</TargetPath>
+    </CascadiaFontFile>
+    <CascadiaFontFile Include="$(_CascadiaFontDir)README.md">
+      <TargetPath>Cascadia-fonts-README.md</TargetPath>
+    </CascadiaFontFile>
+  </ItemGroup>
+</Project>

@@ -71,6 +71,7 @@
   </PropertyGroup>
 
   <Import Project="$(MSBuildThisFileDirectory)..\CascadiaResources.build.items" />
+  <Import Project="..\CascadiaFonts.build.items" Condition="'$(TerminalWinAppSDK)' == 'true'" />
   <Import Project="$(OpenConsoleDir)src\wap-common.build.post.props" />
 
   <ItemGroup>
@@ -140,6 +141,9 @@
     <ItemGroup>
       <AppxPackagePayload Include="@(WapProjPackageFile)" />
       <AppxUploadPackagePayload Include="@(UploadWapProjPackageFile)" />
+      <!-- Nearby fonts are loose files, not PRI resources. Official builds already include the TTFs as Content. -->
+      <AppxPackagePayload Include="@(CascadiaFontFile)" Exclude="@(Content)" />
+      <AppxUploadPackagePayload Include="@(CascadiaFontFile)" Exclude="@(Content)" />
       <!-- 16.3.0 - remove non-resources.pri PRI files since we just forced them back in. -->
       <AppxPackagePayload Remove="@(AppxPackagePayload)" Condition="'%(Extension)' == '.pri' and '%(Filename)' != 'resources'" />
       <AppxUploadPackagePayload Remove="@(AppxUploadPackagePayload)" Condition="'%(Extension)' == '.pri' and '%(Filename)' != 'resources'" />
