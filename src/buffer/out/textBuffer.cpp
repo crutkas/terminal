@@ -2201,7 +2201,10 @@ std::tuple<til::CoordType, til::CoordType, bool> TextBuffer::_RowCopyHelper(cons
     // Our selection mechanism doesn't stick to glyph boundaries at the moment.
     // We need to adjust begin and end points manually to avoid partially
     // selected glyphs.
-    rowBeg = row.AdjustToGlyphStart(rowBeg);
+    if (rowBeg < row.GetReadableColumnCount())
+    {
+        rowBeg = row.AdjustToGlyphStart(rowBeg);
+    }
     rowEnd = row.AdjustToGlyphEnd(rowEnd);
 
     // When `formatWrappedRows` is set, apply formatting on all rows (wrapped
