@@ -1008,6 +1008,27 @@ namespace til // Terminal Implementation Library. Also: "Today I Learned"
             }
             else
             {
+                if constexpr (sizeof(size_type) <= sizeof(size_t) && requires { _runs.reserve_bounded(size_t{}, size_t{}); })
+                {
+                    // A fixed-width row needs at most one nonempty run per column. Limit only the
+                    // geometric slack when an insertion actually outgrows the existing storage.
+                    const auto extra = required_space - available_space;
+                    if (extra > _runs.capacity() - _runs.size() && start_index != end_index)
+                    {
+                        size_t length = 0;
+                        for (const auto& run : replacements)
+                        {
+                            length += run.length;
+                        }
+                        if (length == static_cast<size_t>(end_index - start_index))
+                        {
+                            const auto offset = begin - _runs.begin();
+                            _runs.reserve_bounded(_runs.size() + extra, _total_length);
+                            begin = _runs.begin() + offset;
+                        }
+                    }
+                }
+
                 if (mid_insertion_trailer)
                 {
                     // Unfortunately there's no efficient way to express "insert an iterator range

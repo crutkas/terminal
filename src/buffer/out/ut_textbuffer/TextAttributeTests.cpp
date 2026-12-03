@@ -6,7 +6,7 @@
 #include "../../inc/consoletaeftemplates.hpp"
 #include "../../../renderer/inc/RenderSettings.hpp"
 
-#include "../TextAttribute.hpp"
+#include "../Row.hpp"
 
 using namespace WEX::Common;
 using namespace WEX::Logging;
@@ -25,6 +25,7 @@ class TextAttributeTests
     TEST_METHOD(TestReverseDefaultColors);
     TEST_METHOD(TestRoundtripDefaultColors);
     TEST_METHOD(TestIntenseAsBright);
+    TEST_METHOD(DenseRowAttributeCapacity);
 
     RenderSettings _renderSettings;
     const COLORREF _defaultFg = RGB(1, 2, 3);
@@ -32,6 +33,48 @@ class TextAttributeTests
     const size_t _defaultFgIndex = TextColor::DEFAULT_FOREGROUND;
     const size_t _defaultBgIndex = TextColor::DEFAULT_BACKGROUND;
 };
+
+void TextAttributeTests::DenseRowAttributeCapacity()
+{
+    TextAttribute marked{ FOREGROUND_GREEN };
+    marked.SetMarkAttributes(MarkKind::Output);
+    marked.SetHyperlinkId(42);
+    const TextAttribute other{ BACKGROUND_BLUE };
+
+    for (const auto width : std::array<uint16_t, 2>{ 88, 100 })
+    {
+        RowAttributes row{ width, TextAttribute{} };
+        const auto& runs = row.runs();
+        const auto inlineData = runs.data();
+        row.replace(0, width, TextAttribute{ FOREGROUND_RED });
+        VERIFY_ARE_EQUAL(size_t{ 1 }, runs.size());
+        VERIFY_ARE_EQUAL(size_t{ 2 }, runs.capacity());
+        VERIFY_IS_TRUE(runs.data() == inlineData);
+
+        std::vector<TextAttribute> expected(width);
+        for (uint16_t x = 0; x < width; ++x)
+        {
+            const auto capacity = runs.capacity();
+            const auto data = runs.data();
+            expected[x] = x % 2 == 0 ? marked : other;
+            row.replace(x, static_cast<uint16_t>(x + 1), expected[x]);
+            if (runs.size() <= capacity)
+            {
+                VERIFY_ARE_EQUAL(capacity, runs.capacity());
+                VERIFY_IS_TRUE(data == runs.data());
+            }
+            if (runs.size() == 3)
+            {
+                VERIFY_ARE_EQUAL(size_t{ 3 }, runs.capacity()); // First spill, not a row-wide reservation.
+            }
+        }
+
+        VERIFY_ARE_EQUAL(static_cast<size_t>(width), runs.size());
+        VERIFY_ARE_EQUAL(static_cast<size_t>(width), runs.capacity());
+        VERIFY_IS_TRUE(std::equal(row.begin(), row.end(), expected.begin(), expected.end()));
+        VERIFY_IS_TRUE(std::equal(row.rbegin(), row.rend(), expected.rbegin(), expected.rend()));
+    }
+}
 
 bool TextAttributeTests::ClassSetup()
 {
