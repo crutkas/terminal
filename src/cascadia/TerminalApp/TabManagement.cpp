@@ -1337,7 +1337,7 @@ namespace winrt::TerminalApp::implementation
             // Return focus to the active control
             if (auto tab{ _GetFocusedTab() })
             {
-                if (!_deferStartupFocus)
+                if (!_deferStartupFocus && _isHostingWindowForeground())
                 {
                     tab.Focus(FocusState::Programmatic);
                 }
@@ -1478,5 +1478,26 @@ namespace winrt::TerminalApp::implementation
                 });
             }
         });
+    }
+
+    // Programmatic XAML focus also sets Win32 focus on our island, which activates the window. A menu opened or closed
+    // while this window is in the background (e.g. through UI Automation) mustn't pull it to the front, which it would
+    // whenever this process has foreground rights. Other windows of this process don't count: only this page's window,
+    // or a popup it owns on its UI thread (the open menu itself) while no modal dialog has disabled the window.
+    // Without a hosting window this fails closed.
+    bool TerminalPage::_isHostingWindowForeground() const noexcept
+    {
+        const auto foreground = GetForegroundWindow();
+        if (!_hostingHwnd || !foreground)
+        {
+            return false;
+        }
+        const auto hwnd = *_hostingHwnd;
+        if (foreground == hwnd)
+        {
+            return true;
+        }
+        return GetAncestor(foreground, GA_ROOTOWNER) == hwnd && IsWindowEnabled(hwnd) &&
+               GetWindowThreadProcessId(foreground, nullptr) == GetWindowThreadProcessId(hwnd, nullptr);
     }
 }
