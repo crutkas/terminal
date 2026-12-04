@@ -999,7 +999,7 @@ std::wstring UiaTextRangeBase::_getTextValue(til::CoordType maxLength) const
         req.maxX = std::max(req.beg.x, req.end.x);
         auto plainText = buffer.GetPlainText(req);
 
-        if (_end == bufferSize.EndExclusive() && !buffer.GetRowByOffset(bufferSize.BottomInclusive()).WasWrapForced())
+        if (const auto endExclusive = bufferSize.EndExclusive(); _end.x == endExclusive.x && _end.y == endExclusive.y && !buffer.GetRowByOffset(bufferSize.BottomInclusive()).WasWrapForced())
         {
             plainText += L"\r\n";
         }
