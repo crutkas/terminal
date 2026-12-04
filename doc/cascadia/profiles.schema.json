@@ -8,6 +8,11 @@
       "type": "string",
       "description": "The string should fit the format \"[ctrl+][alt+][shift+][win+]<KeyName>\", where each modifier is optional. KeyName is either any single key character, an explicit virtual key or scan code in the form vk(nnn) and sc(nnn) respectively, or one of the special names listed at https://docs.microsoft.com/en-us/windows/terminal/customize-settings/actions#accepted-modifiers-and-keys"
     },
+    "KeySequence": {
+      "pattern": "^(?:(?:(?:ctrl|alt|shift|win)\\+)*(?:app|backspace|browser_(?:back|forward|refresh|stop|search|favorites|home)|comma|delete|down|end|enter|esc|escape|home|insert|left|menu|minus|pagedown|pageup|period|pgdn|pgup|plus|right|space|tab|up|f(?:1\\d?|2[0-4]?|[3-9])|numpad\\d|numpad_(?:\\d|add|decimal|divide|minus|multiply|period|plus|subtract)|(?:vk|sc)\\((?:[1-9]|1?\\d{2}|2[0-4]\\d|25[0-5])\\)|[^\\s+])(?:\\+(?:ctrl|alt|shift|win))*)(?: +(?:(?:(?:ctrl|alt|shift|win)\\+)*(?:app|backspace|browser_(?:back|forward|refresh|stop|search|favorites|home)|comma|delete|down|end|enter|esc|escape|home|insert|left|menu|minus|pagedown|pageup|period|pgdn|pgup|plus|right|space|tab|up|f(?:1\\d?|2[0-4]?|[3-9])|numpad\\d|numpad_(?:\\d|add|decimal|divide|minus|multiply|period|plus|subtract)|(?:vk|sc)\\((?:[1-9]|1?\\d{2}|2[0-4]\\d|25[0-5])\\)|[^\\s+])(?:\\+(?:ctrl|alt|shift|win))*))+$",
+      "type": "string",
+      "description": "Two or more key chords separated by spaces, pressed one after another, like \"ctrl+b %\" (press ctrl+b, release it, then press %). Each key chord has the same format as a single key chord."
+    },
     "Color": {
       "default": "#",
       "pattern": "^#[A-Fa-f0-9]{3}(?:[A-Fa-f0-9]{3})?$",
@@ -2377,14 +2382,24 @@
           ]
         },
         "keys": {
-          "description": "Defines the key combinations used to call the command. It must be composed of...\n -any number of modifiers (ctrl/alt/shift)\n -a non-modifier key",
+          "description": "Defines the key combinations used to call the command. It must be composed of...\n -any number of modifiers (ctrl/alt/shift)\n -a non-modifier key\nOr it can be a key sequence: several key combinations separated by spaces, pressed one after another, like \"ctrl+b %\".",
           "oneOf": [
             {
               "$ref": "#/$defs/KeyChordSegment"
             },
             {
+              "$ref": "#/$defs/KeySequence"
+            },
+            {
               "items": {
-                "$ref": "#/$defs/KeyChordSegment"
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/KeyChordSegment"
+                  },
+                  {
+                    "$ref": "#/$defs/KeySequence"
+                  }
+                ]
               },
               "minItems": 1,
               "type": "array"
@@ -2497,6 +2512,11 @@
         "experimental.detectURLs": {
           "default": true,
           "description": "When set to true, URLs will be detected by the Terminal. This will cause URLs to underline on hover and be clickable by pressing Ctrl.",
+          "type": "boolean"
+        },
+        "experimental.enableTmuxKeyBindings": {
+          "default": false,
+          "description": "When set to true, adds tmux-style key bindings that start with the prefix ctrl+b, like ctrl+b % to split a pane to the right and ctrl+b c to open a new tab. Your own key bindings override them. See doc/user-docs/KeySequences.md for the full list.",
           "type": "boolean"
         },
         "experimental.enableColorSelection": {

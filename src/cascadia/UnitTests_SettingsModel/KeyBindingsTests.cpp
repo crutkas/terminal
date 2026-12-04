@@ -6,6 +6,8 @@
 #include "../TerminalSettingsModel/ColorScheme.h"
 #include "../TerminalSettingsModel/CascadiaSettings.h"
 #include "../TerminalSettingsModel/ActionMap.h"
+#include "../TerminalSettingsModel/KeyChordSerialization.h"
+#include "../TerminalSettingsModel/KeySequenceMatcher.h"
 #include "JsonTestClass.h"
 #include "TestUtils.h"
 
@@ -15,7 +17,11 @@ using namespace winrt::Microsoft::Terminal::Control;
 using namespace WEX::Logging;
 using namespace WEX::TestExecution;
 using namespace WEX::Common;
+using namespace std::chrono_literals;
 using VirtualKeyModifiers = winrt::Windows::System::VirtualKeyModifiers;
+using KeySequenceMatcher = ::Microsoft::Terminal::Settings::Model::KeySequenceMatcher;
+using KeySequenceOutcome = KeySequenceMatcher::Outcome;
+using KeySequence = std::vector<KeyChord>;
 
 namespace SettingsModelUnitTests
 {
@@ -40,6 +46,12 @@ namespace SettingsModelUnitTests
         TEST_METHOD(TestMoveTabArgs);
         TEST_METHOD(TestGetKeyBindingForAction);
         TEST_METHOD(KeybindingsWithoutVkey);
+
+        TEST_METHOD(KeySequenceSerialization);
+        TEST_METHOD(KeySequenceLayering);
+        TEST_METHOD(KeySequenceDispatch);
+        TEST_METHOD(KeySequenceConflicts);
+        TEST_METHOD(SingleChordsUnchangedWithoutKeySequences);
     };
 
     void KeyBindingsTests::KeyChords()
@@ -807,5 +819,316 @@ namespace SettingsModelUnitTests
 
         const auto action = actionMap->GetActionByKeyChord({ VirtualKeyModifiers::Shift, 0, 255 });
         VERIFY_IS_NOT_NULL(action);
+    }
+
+    static KeyChord Chord(const VirtualKeyModifiers modifiers, const int32_t vkey)
+    {
+        return KeyChord{ modifiers, vkey, 0 };
+    }
+
+    static void VerifyKeySequence(const KeySequence& expected, const KeySequence& actual)
+    {
+        VERIFY_ARE_EQUAL(expected.size(), actual.size());
+        for (size_t i = 0; i < expected.size() && i < actual.size(); ++i)
+        {
+            VERIFY_ARE_EQUAL(expected[i].Modifiers(), actual[i].Modifiers());
+            VERIFY_ARE_EQUAL(expected[i].Vkey(), actual[i].Vkey());
+        }
+    }
+
+    void KeyBindingsTests::KeySequenceSerialization()
+    {
+        const auto ctrlB = Chord(VirtualKeyModifiers::Control, 'B');
+
+        Log::Comment(L"Key sequences round-trip through their string form");
+        struct testCase
+        {
+            std::wstring_view text;
+            KeySequence keys;
+        };
+        const std::array testCases{
+            testCase{ L"ctrl+b shift+5", { ctrlB, Chord(VirtualKeyModifiers::Shift, '5') } },
+            testCase{ L"ctrl+b x", { ctrlB, Chord(VirtualKeyModifiers::None, 'X') } },
+            testCase{ L"ctrl+b up", { ctrlB, Chord(VirtualKeyModifiers::None, VK_UP) } },
+            testCase{ L"ctrl+b space", { ctrlB, Chord(VirtualKeyModifiers::None, VK_SPACE) } },
+            testCase{ L"ctrl+k ctrl+c alt+shift+plus", { Chord(VirtualKeyModifiers::Control, 'K'), Chord(VirtualKeyModifiers::Control, 'C'), Chord(VirtualKeyModifiers::Menu | VirtualKeyModifiers::Shift, VK_OEM_PLUS) } },
+        };
+        for (const auto& tc : testCases)
+        {
+            Log::Comment(NoThrowString().Format(L"Testing case:\"%s\"", tc.text.data()));
+            const auto keys = implementation::KeyChordSerialization::KeySequenceFromString(tc.text);
+            VerifyKeySequence(tc.keys, keys);
+            const auto text = implementation::KeyChordSerialization::KeySequenceToString(keys);
+            VERIFY_ARE_EQUAL(tc.text, std::wstring_view{ text });
+        }
+
+        Log::Comment(L"A character is matched as the key that types it, like it is for single key chords");
+        const auto percent = implementation::KeyChordSerialization::KeySequenceFromString(L"ctrl+b %");
+        VerifyKeySequence({ ctrlB, KeyChordSerialization::FromString(L"%") }, percent);
+
+        Log::Comment(L"Extra spaces between chords are ignored");
+        VerifyKeySequence({ ctrlB, Chord(VirtualKeyModifiers::None, 'X') }, implementation::KeyChordSerialization::KeySequenceFromString(L"  ctrl+b   x "));
+
+        Log::Comment(L"Strings that aren't sequences of 2+ valid chords aren't key sequences");
+        for (const auto text : { L"", L" ", L"ctrl+b", L"ctrl+ ", L"ctrl+b garbage", L"ctrl+b vk(16)", L"ctrl+b+x", L"ctrl x", L"ctrl+b ctrl", L"ctrl+b shift+" })
+        {
+            Log::Comment(NoThrowString().Format(L"Testing case:\"%s\"", text));
+            VERIFY_IS_TRUE(implementation::KeyChordSerialization::KeySequenceFromString(text).empty());
+        }
+
+        Log::Comment(L"Single key chords parse exactly like before");
+        const auto ctrlSpace = KeyChordSerialization::FromString(L"ctrl+ ");
+        VERIFY_ARE_EQUAL(VirtualKeyModifiers::Control, ctrlSpace.Modifiers());
+        VERIFY_ARE_EQUAL(VK_SPACE, ctrlSpace.Vkey());
+    }
+
+    void KeyBindingsTests::KeySequenceLayering()
+    {
+        const auto json = VerifyParseSucceeded(R"([
+            { "command": "closePane", "id": "Test.ClosePane" },
+            { "command": { "action": "splitPane", "split": "right" }, "id": "Test.SplitRight" },
+            { "keys": "ctrl+b shift+5", "id": "Test.SplitRight" },
+            { "keys": ["ctrl+b x"], "id": "Test.ClosePane" },
+            { "command": "nextTab", "keys": "ctrl+b n" },
+            { "command": "prevTab", "keys": ["ctrl+b", "p"] }
+        ])");
+
+        const auto actionMap = winrt::make_self<implementation::ActionMap>();
+        const auto warnings = actionMap->LayerJson(json, OriginTag::User);
+
+        Log::Comment(L"An array of several strings is still a warning, not a key sequence");
+        VERIFY_ARE_EQUAL(1u, warnings.size());
+        VERIFY_ARE_EQUAL(SettingsLoadWarnings::TooManyKeysForChord, warnings.at(0));
+
+        VERIFY_ARE_EQUAL(0u, actionMap->_KeyMap.size());
+        VERIFY_ARE_EQUAL(3u, actionMap->_KeySequenceMap.size());
+        VERIFY_IS_TRUE(actionMap->HasKeySequences());
+
+        const auto ctrlB = Chord(VirtualKeyModifiers::Control, 'B');
+        const auto shift5 = Chord(VirtualKeyModifiers::Shift, '5');
+        const auto x = Chord(VirtualKeyModifiers::None, 'X');
+        const auto n = Chord(VirtualKeyModifiers::None, 'N');
+
+        VERIFY_IS_TRUE(actionMap->IsKeySequencePrefix(KeySequence{ ctrlB }));
+        VERIFY_IS_FALSE(actionMap->IsKeySequencePrefix(KeySequence{ x }));
+        VERIFY_IS_FALSE(actionMap->IsKeySequencePrefix(KeySequence{ ctrlB, x }));
+        VERIFY_IS_NULL(actionMap->GetActionByKeyChord(ctrlB));
+        VERIFY_ARE_EQUAL(L"Test.SplitRight", actionMap->GetActionByKeySequence(KeySequence{ ctrlB, shift5 }).ID());
+        VERIFY_ARE_EQUAL(L"Test.ClosePane", actionMap->GetActionByKeySequence(KeySequence{ ctrlB, x }).ID());
+        VERIFY_ARE_EQUAL(ShortcutAction::NextTab, actionMap->GetActionByKeySequence(KeySequence{ ctrlB, n }).ActionAndArgs().Action());
+        VERIFY_IS_NULL(actionMap->GetActionByKeySequence(KeySequence{ ctrlB }));
+
+        Log::Comment(L"Key sequences serialize like key chords, and load back the same");
+        const auto keybindingsJson = actionMap->KeyBindingsToJson();
+        VERIFY_ARE_EQUAL(3u, keybindingsJson.size());
+
+        const auto reloaded = winrt::make_self<implementation::ActionMap>();
+        reloaded->LayerJson(actionMap->ToJson(), OriginTag::User);
+        reloaded->LayerJson(keybindingsJson, OriginTag::User);
+        VERIFY_ARE_EQUAL(3u, reloaded->_KeySequenceMap.size());
+        for (const auto& [keys, cmdID] : actionMap->_KeySequenceMap)
+        {
+            VERIFY_ARE_EQUAL(cmdID, reloaded->GetActionByKeySequence(keys).ID());
+        }
+
+        Log::Comment(L"Copies keep their key sequences");
+        VERIFY_ARE_EQUAL(L"Test.ClosePane", actionMap->Copy()->GetActionByKeySequence(KeySequence{ ctrlB, x }).ID());
+
+        Log::Comment(L"\"id\": null unbinds a key sequence");
+        actionMap->LayerJson(VerifyParseSucceeded(R"([ { "keys": "ctrl+b x", "id": null } ])"), OriginTag::User);
+        VERIFY_IS_NULL(actionMap->GetActionByKeySequence(KeySequence{ ctrlB, x }));
+        VERIFY_IS_TRUE(actionMap->IsKeySequencePrefix(KeySequence{ ctrlB }));
+
+        Log::Comment(L"Adding or deleting the command of a key sequence updates the key sequence");
+        const auto lateMap = winrt::make_self<implementation::ActionMap>();
+        lateMap->LayerJson(VerifyParseSucceeded(R"([ { "keys": "ctrl+b x", "id": "Test.Late" } ])"), OriginTag::User);
+        VERIFY_IS_FALSE(lateMap->HasKeySequences());
+        lateMap->LayerJson(VerifyParseSucceeded(R"([ { "command": "closePane", "id": "Test.Late" } ])"), OriginTag::User);
+        VERIFY_IS_TRUE(lateMap->HasKeySequences());
+        lateMap->DeleteUserCommand(L"Test.Late");
+        VERIFY_IS_FALSE(lateMap->IsKeySequencePrefix(KeySequence{ ctrlB }));
+    }
+
+    void KeyBindingsTests::KeySequenceDispatch()
+    {
+        const auto json = VerifyParseSucceeded(R"([
+            { "command": "closePane", "id": "Test.ClosePane", "keys": "ctrl+b x" },
+            { "command": "nextTab", "id": "Test.NextTab", "keys": "ctrl+k ctrl+c n" },
+            { "command": "newTab", "id": "Test.NewTab", "keys": "ctrl+t" }
+        ])");
+        const auto actionMap = winrt::make_self<implementation::ActionMap>();
+        actionMap->LayerJson(json, OriginTag::User);
+        const auto view = actionMap.as<IActionMapView>();
+
+        const auto ctrlB = Chord(VirtualKeyModifiers::Control, 'B');
+        const auto ctrlK = Chord(VirtualKeyModifiers::Control, 'K');
+        const auto ctrlC = Chord(VirtualKeyModifiers::Control, 'C');
+        const auto ctrlT = Chord(VirtualKeyModifiers::Control, 'T');
+        const auto x = Chord(VirtualKeyModifiers::None, 'X');
+        const auto n = Chord(VirtualKeyModifiers::None, 'N');
+        const auto q = Chord(VirtualKeyModifiers::None, 'Q');
+        const auto esc = Chord(VirtualKeyModifiers::None, VK_ESCAPE);
+        const auto shift = Chord(VirtualKeyModifiers::Shift, VK_SHIFT);
+
+        KeySequenceMatcher matcher;
+        auto now = KeySequenceMatcher::Clock::now();
+
+        Log::Comment(L"The prefix is swallowed, a lone modifier passes through, and the next chord runs the action");
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlB, now).outcome);
+        VERIFY_IS_TRUE(matcher.IsPending());
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::PassThrough, matcher.Process(view, shift, now += 100ms).outcome);
+        VERIFY_IS_TRUE(matcher.IsPending());
+        auto result = matcher.Process(view, x, now += 100ms);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Matched, result.outcome);
+        VERIFY_ARE_EQUAL(L"Test.ClosePane", result.command.ID());
+        VERIFY_IS_FALSE(matcher.IsPending());
+
+        Log::Comment(L"Single key chords and keys after a finished sequence aren't affected");
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::NotASequence, matcher.Process(view, ctrlT, now).outcome);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::NotASequence, matcher.Process(view, x, now).outcome);
+
+        Log::Comment(L"Sequences can be longer than 2 chords");
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlK, now).outcome);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlC, now += 100ms).outcome);
+        result = matcher.Process(view, n, now += 100ms);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Matched, result.outcome);
+        VERIFY_ARE_EQUAL(L"Test.NextTab", result.command.ID());
+
+        Log::Comment(L"Esc cancels the sequence and is swallowed");
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlB, now).outcome);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, esc, now += 100ms).outcome);
+        VERIFY_IS_FALSE(matcher.IsPending());
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::NotASequence, matcher.Process(view, x, now).outcome);
+
+        Log::Comment(L"A key that doesn't continue the sequence cancels it and is swallowed");
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlB, now).outcome);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, q, now += 100ms).outcome);
+        VERIFY_IS_FALSE(matcher.IsPending());
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlK, now).outcome);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, x, now += 100ms).outcome);
+        VERIFY_IS_FALSE(matcher.IsPending());
+
+        Log::Comment(L"Pressing the prefix twice sends the prefix to the shell");
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlB, now).outcome);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::PassThrough, matcher.Process(view, ctrlB, now += 100ms).outcome);
+        VERIFY_IS_FALSE(matcher.IsPending());
+
+        Log::Comment(L"The next chord still matches right at the timeout");
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlB, now).outcome);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Matched, matcher.Process(view, x, now += KeySequenceMatcher::Timeout).outcome);
+
+        Log::Comment(L"After the timeout the sequence is forgotten and the next chord is handled normally");
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlB, now).outcome);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::NotASequence, matcher.Process(view, x, now += KeySequenceMatcher::Timeout + 1ms).outcome);
+        VERIFY_IS_FALSE(matcher.IsPending());
+
+        Log::Comment(L"After a timeout, the prefix starts a new sequence");
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlB, now).outcome);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlB, now += KeySequenceMatcher::Timeout + 1ms).outcome);
+        VERIFY_ARE_EQUAL(KeySequenceOutcome::Matched, matcher.Process(view, x, now += 100ms).outcome);
+    }
+
+    void KeyBindingsTests::KeySequenceConflicts()
+    {
+        const auto ctrlB = Chord(VirtualKeyModifiers::Control, 'B');
+        const auto x = Chord(VirtualKeyModifiers::None, 'X');
+        const auto y = Chord(VirtualKeyModifiers::None, 'Y');
+        const auto now = KeySequenceMatcher::Clock::now();
+
+        {
+            Log::Comment(L"A key chord that's also the start of a key sequence is shadowed: the sequence wins");
+            const auto actionMap = winrt::make_self<implementation::ActionMap>();
+            actionMap->LayerJson(VerifyParseSucceeded(R"([
+                { "command": "newTab", "id": "Test.NewTab", "keys": "ctrl+b" },
+                { "command": "closePane", "id": "Test.ClosePane", "keys": "ctrl+b x" }
+            ])"),
+                                 OriginTag::User);
+            VERIFY_IS_TRUE(actionMap->HasShadowedKeyBindings());
+
+            const auto view = actionMap.as<IActionMapView>();
+            KeySequenceMatcher matcher;
+            VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlB, now).outcome);
+            const auto result = matcher.Process(view, x, now);
+            VERIFY_ARE_EQUAL(KeySequenceOutcome::Matched, result.outcome);
+            VERIFY_ARE_EQUAL(L"Test.ClosePane", result.command.ID());
+
+            Log::Comment(L"Unbinding the key chord resolves the conflict");
+            actionMap->LayerJson(VerifyParseSucceeded(R"([ { "keys": "ctrl+b", "id": null } ])"), OriginTag::User);
+            VERIFY_IS_FALSE(actionMap->HasShadowedKeyBindings());
+        }
+        {
+            Log::Comment(L"A key chord of a parent layer is shadowed too");
+            const auto parent = winrt::make_self<implementation::ActionMap>();
+            parent->LayerJson(VerifyParseSucceeded(R"([ { "command": "newTab", "id": "Test.NewTab", "keys": "ctrl+b" } ])"), OriginTag::InBox);
+            const auto child = winrt::make_self<implementation::ActionMap>();
+            child->LayerJson(VerifyParseSucceeded(R"([ { "command": "closePane", "id": "Test.ClosePane", "keys": "ctrl+b x" } ])"), OriginTag::User);
+            child->AddLeastImportantParent(parent);
+            VERIFY_IS_TRUE(child->HasShadowedKeyBindings());
+        }
+        {
+            Log::Comment(L"A key sequence that's the start of a longer one is shadowed: the longer one wins");
+            const auto actionMap = winrt::make_self<implementation::ActionMap>();
+            actionMap->LayerJson(VerifyParseSucceeded(R"([
+                { "command": "newTab", "id": "Test.NewTab", "keys": "ctrl+b x" },
+                { "command": "closePane", "id": "Test.ClosePane", "keys": "ctrl+b x y" }
+            ])"),
+                                 OriginTag::User);
+            VERIFY_IS_TRUE(actionMap->HasShadowedKeyBindings());
+
+            const auto view = actionMap.as<IActionMapView>();
+            KeySequenceMatcher matcher;
+            VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, ctrlB, now).outcome);
+            VERIFY_ARE_EQUAL(KeySequenceOutcome::Consumed, matcher.Process(view, x, now).outcome);
+            const auto result = matcher.Process(view, y, now);
+            VERIFY_ARE_EQUAL(KeySequenceOutcome::Matched, result.outcome);
+            VERIFY_ARE_EQUAL(L"Test.ClosePane", result.command.ID());
+        }
+        {
+            Log::Comment(L"Unbound key sequences and ones whose command doesn't exist don't start a sequence");
+            const auto actionMap = winrt::make_self<implementation::ActionMap>();
+            actionMap->LayerJson(VerifyParseSucceeded(R"([
+                { "command": "newTab", "id": "Test.NewTab", "keys": "ctrl+b" },
+                { "command": "closePane", "id": "Test.ClosePane", "keys": "ctrl+b x" },
+                { "keys": "ctrl+b y", "id": "Test.DoesNotExist" },
+                { "keys": "ctrl+b x", "id": null }
+            ])"),
+                                 OriginTag::User);
+            VERIFY_IS_FALSE(actionMap->HasKeySequences());
+            VERIFY_IS_FALSE(actionMap->HasShadowedKeyBindings());
+            VERIFY_IS_FALSE(actionMap->IsKeySequencePrefix(KeySequence{ ctrlB }));
+
+            const auto view = actionMap.as<IActionMapView>();
+            KeySequenceMatcher matcher;
+            VERIFY_ARE_EQUAL(KeySequenceOutcome::NotASequence, matcher.Process(view, ctrlB, now).outcome);
+        }
+    }
+
+    void KeyBindingsTests::SingleChordsUnchangedWithoutKeySequences()
+    {
+        const auto json = VerifyParseSucceeded(R"([
+            { "command": "copy", "id": "Test.Copy", "keys": "ctrl+c" },
+            { "command": "paste", "id": "Test.Paste", "keys": ["ctrl+v"] },
+            { "command": { "action": "splitPane", "split": "right" }, "id": "Test.SplitRight", "keys": "alt+shift+plus" },
+            { "command": "nextTab", "id": "Test.NextTab", "keys": "ctrl+ " },
+            { "keys": "ctrl+shift+w", "id": null }
+        ])");
+        const auto actionMap = winrt::make_self<implementation::ActionMap>();
+        VERIFY_ARE_EQUAL(0u, actionMap->LayerJson(json, OriginTag::User).size());
+
+        VERIFY_ARE_EQUAL(5u, actionMap->_KeyMap.size());
+        VERIFY_ARE_EQUAL(0u, actionMap->_KeySequenceMap.size());
+        VERIFY_IS_FALSE(actionMap->HasKeySequences());
+        VERIFY_IS_FALSE(actionMap->HasShadowedKeyBindings());
+        VERIFY_ARE_EQUAL(actionMap->_KeyMap.size(), actionMap->KeyBindingsToJson().size());
+        VERIFY_ARE_EQUAL(L"Test.NextTab", actionMap->GetActionByKeyChord(Chord(VirtualKeyModifiers::Control, VK_SPACE)).ID());
+
+        const auto view = actionMap.as<IActionMapView>();
+        KeySequenceMatcher matcher;
+        for (const auto& [keys, cmdID] : actionMap->_KeyMap)
+        {
+            VERIFY_IS_FALSE(actionMap->IsKeySequencePrefix(KeySequence{ keys }));
+            VERIFY_ARE_EQUAL(KeySequenceOutcome::NotASequence, matcher.Process(view, keys, KeySequenceMatcher::Clock::now()).outcome);
+            VERIFY_IS_FALSE(matcher.IsPending());
+        }
     }
 }

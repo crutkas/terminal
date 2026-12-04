@@ -503,6 +503,12 @@ void SettingsLoader::FinalizeLayering()
         const auto globals = GlobalAppSettings::FromJson(json.root, OriginTag::InBox);
         userSettings.globals->AddLeastImportantParent(globals);
     }
+    if (userSettings.globals->EnableTmuxKeyBindings())
+    {
+        const auto json = _parseJson(LoadStringResource(IDR_TMUX_KEY_BINDINGS));
+        const auto globals = GlobalAppSettings::FromJson(json.root, OriginTag::InBox);
+        userSettings.globals->AddLeastImportantParent(globals);
+    }
 
     userSettings.globals->_FinalizeInheritance();
     // Layer default profile defaults -> user profile defaults

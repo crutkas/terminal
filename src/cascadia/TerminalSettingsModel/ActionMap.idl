@@ -34,6 +34,11 @@ namespace Microsoft.Terminal.Settings.Model
         IVector<Command> ExpandedCommands { get; };
 
         Windows.Foundation.IAsyncOperation<IVector<Command> > FilterToSnippets(String CurrentCommandline, String CurrentWorkingDirectory);
+
+        // Key sequences are 2 or more key chords pressed one after another, like "ctrl+b shift+5".
+        Boolean HasKeySequences();
+        Boolean IsKeySequencePrefix(Microsoft.Terminal.Control.KeyChord[] keys);
+        Command GetActionByKeySequence(Microsoft.Terminal.Control.KeyChord[] keys);
     };
 
     runtimeclass ActionMap : IActionMapView

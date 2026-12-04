@@ -1,0 +1,36 @@
+// The tmux-style key bindings that "experimental.enableTmuxKeyBindings" layers in.
+// They are key sequences: press ctrl+b, release it, then press the second key.
+// Pressing ctrl+b twice sends ctrl+b itself to the shell.
+// User key bindings override these. Keep doc/user-docs/KeySequences.md in sync.
+{
+    "actions":
+    [
+        { "command": { "action": "switchToTab", "index": 8 }, "id": "Terminal.SwitchToTab8" },
+        { "command": { "action": "switchToTab", "index": 9 }, "id": "Terminal.SwitchToTab9" }
+    ],
+    "keybindings":
+    [
+        { "keys": "ctrl+b \"", "id": "Terminal.SplitPaneDown" },
+        { "keys": "ctrl+b %", "id": "Terminal.SplitPaneRight" },
+        { "keys": "ctrl+b up", "id": "Terminal.MoveFocusUp" },
+        { "keys": "ctrl+b down", "id": "Terminal.MoveFocusDown" },
+        { "keys": "ctrl+b left", "id": "Terminal.MoveFocusLeft" },
+        { "keys": "ctrl+b right", "id": "Terminal.MoveFocusRight" },
+        { "keys": "ctrl+b z", "id": "Terminal.TogglePaneZoom" },
+        { "keys": "ctrl+b x", "id": "Terminal.ClosePane" },
+        { "keys": "ctrl+b c", "id": "Terminal.OpenNewTab" },
+        { "keys": "ctrl+b n", "id": "Terminal.NextTab" },
+        { "keys": "ctrl+b p", "id": "Terminal.PrevTab" },
+        { "keys": "ctrl+b ,", "id": "Terminal.OpenTabRenamer" },
+        { "keys": "ctrl+b 0", "id": "Terminal.SwitchToTab0" },
+        { "keys": "ctrl+b 1", "id": "Terminal.SwitchToTab1" },
+        { "keys": "ctrl+b 2", "id": "Terminal.SwitchToTab2" },
+        { "keys": "ctrl+b 3", "id": "Terminal.SwitchToTab3" },
+        { "keys": "ctrl+b 4", "id": "Terminal.SwitchToTab4" },
+        { "keys": "ctrl+b 5", "id": "Terminal.SwitchToTab5" },
+        { "keys": "ctrl+b 6", "id": "Terminal.SwitchToTab6" },
+        { "keys": "ctrl+b 7", "id": "Terminal.SwitchToTab7" },
+        { "keys": "ctrl+b 8", "id": "Terminal.SwitchToTab8" },
+        { "keys": "ctrl+b 9", "id": "Terminal.SwitchToTab9" }
+    ]
+}

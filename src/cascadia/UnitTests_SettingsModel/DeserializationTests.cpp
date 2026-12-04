@@ -5,6 +5,7 @@
 
 #include "../TerminalSettingsModel/ColorScheme.h"
 #include "../TerminalSettingsModel/CascadiaSettings.h"
+#include "../TerminalSettingsModel/KeySequenceMatcher.h"
 #include "../TerminalSettingsModel/resource.h"
 #include "JsonTestClass.h"
 #include "TestUtils.h"
@@ -45,6 +46,8 @@ namespace SettingsModelUnitTests
         TEST_METHOD(ValidateKeybindingsWarnings);
         TEST_METHOD(ValidateColorSchemeInCommands);
         TEST_METHOD(ValidateExecuteCommandlineWarning);
+        TEST_METHOD(ValidateShadowedKeyBindingWarning);
+        TEST_METHOD(TmuxKeyBindingsAreOptIn);
         TEST_METHOD(TestClampingOfStartupColumnAndViewProperties);
         TEST_METHOD(TestTrailingCommas);
         TEST_METHOD(TestCommandsAndKeybindings);
@@ -1261,6 +1264,127 @@ namespace SettingsModelUnitTests
         VERIFY_ARE_EQUAL(SettingsLoadWarnings::MissingRequiredParameter, settings->Warnings().GetAt(1));
         VERIFY_ARE_EQUAL(SettingsLoadWarnings::MissingRequiredParameter, settings->Warnings().GetAt(2));
         VERIFY_ARE_EQUAL(SettingsLoadWarnings::MissingRequiredParameter, settings->Warnings().GetAt(3));
+    }
+
+    static bool HasWarning(const winrt::com_ptr<implementation::CascadiaSettings>& settings, const SettingsLoadWarnings warning)
+    {
+        for (const auto w : settings->Warnings())
+        {
+            if (w == warning)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void DeserializationTests::ValidateShadowedKeyBindingWarning()
+    {
+        static constexpr std::string_view conflictingSettings{ R"(
+        {
+            "defaultProfile": "{6239a42c-2222-49a3-80bd-e8fdd045185c}",
+            "profiles": [
+                {
+                    "name" : "profile0",
+                    "guid": "{6239a42c-2222-49a3-80bd-e8fdd045185c}"
+                }
+            ],
+            "actions": [
+                { "command": "closePane", "id": "Test.ClosePane", "keys": "ctrl+b x" },
+                { "command": "nextTab", "id": "Test.NextTab", "keys": "ctrl+b" }
+            ]
+        })" };
+
+        const auto settings = createSettings(conflictingSettings);
+        VERIFY_IS_TRUE(HasWarning(settings, SettingsLoadWarnings::AtLeastOneKeybindingWarning));
+        VERIFY_IS_TRUE(HasWarning(settings, SettingsLoadWarnings::ShadowedKeyBinding));
+
+        static constexpr std::string_view unboundSettings{ R"(
+        {
+            "defaultProfile": "{6239a42c-2222-49a3-80bd-e8fdd045185c}",
+            "profiles": [
+                {
+                    "name" : "profile0",
+                    "guid": "{6239a42c-2222-49a3-80bd-e8fdd045185c}"
+                }
+            ],
+            "actions": [
+                { "command": "closePane", "id": "Test.ClosePane", "keys": "ctrl+b x" },
+                { "command": "nextTab", "id": "Test.NextTab", "keys": "ctrl+b" }
+            ],
+            "keybindings": [
+                { "keys": "ctrl+b", "id": null }
+            ]
+        })" };
+
+        Log::Comment(L"Unbinding the shadowed key chord removes the warning");
+        const auto unbound = createSettings(unboundSettings);
+        VERIFY_IS_FALSE(HasWarning(unbound, SettingsLoadWarnings::ShadowedKeyBinding));
+        VERIFY_IS_FALSE(HasWarning(unbound, SettingsLoadWarnings::AtLeastOneKeybindingWarning));
+    }
+
+    void DeserializationTests::TmuxKeyBindingsAreOptIn()
+    {
+        using KeySequenceMatcher = ::Microsoft::Terminal::Settings::Model::KeySequenceMatcher;
+        using KeySequence = std::vector<KeyChord>;
+
+        const auto inboxSettings = implementation::LoadStringResource(IDR_DEFAULTS);
+        const KeyChord ctrlB{ VirtualKeyModifiers::Control, static_cast<int32_t>('B'), 0 };
+        const KeyChord c{ VirtualKeyModifiers::None, static_cast<int32_t>('C'), 0 };
+        const KeyChord x{ VirtualKeyModifiers::None, static_cast<int32_t>('X'), 0 };
+        const KeyChord nine{ VirtualKeyModifiers::None, static_cast<int32_t>('9'), 0 };
+        const auto percent = KeyChordSerialization::FromString(L"%");
+
+        Log::Comment(L"With the default settings there are no key sequences, and every key chord resolves like before");
+        const auto settings = winrt::make_self<implementation::CascadiaSettings>(std::string_view{ "{}" }, inboxSettings);
+        const auto actionMap = winrt::get_self<implementation::ActionMap>(settings->GlobalSettings().ActionMap());
+        VERIFY_IS_FALSE(settings->GlobalSettings().EnableTmuxKeyBindings());
+        VERIFY_IS_FALSE(actionMap->HasKeySequences());
+        VERIFY_IS_FALSE(actionMap->HasShadowedKeyBindings());
+        VERIFY_IS_FALSE(HasWarning(settings, SettingsLoadWarnings::ShadowedKeyBinding));
+        VERIFY_IS_NULL(actionMap->GetActionByID(L"Terminal.SwitchToTab9"));
+        VERIFY_IS_NULL(actionMap->GetActionByKeyChord(ctrlB));
+
+        const auto defaultKeyBindings = actionMap->KeyBindings();
+        VERIFY_IS_GREATER_THAN(defaultKeyBindings.Size(), 0u);
+        const IActionMapView view = settings->GlobalSettings().ActionMap();
+        KeySequenceMatcher matcher;
+        for (const auto& pair : defaultKeyBindings)
+        {
+            VERIFY_IS_FALSE(actionMap->IsKeySequencePrefix(KeySequence{ pair.Key() }));
+            VERIFY_ARE_EQUAL(::Microsoft::Terminal::Settings::Model::KeySequenceMatcher::Outcome::NotASequence, matcher.Process(view, pair.Key(), KeySequenceMatcher::Clock::now()).outcome);
+            VERIFY_ARE_EQUAL(pair.Value().ID(), actionMap->GetActionByKeyChord(pair.Key()).ID());
+        }
+
+        Log::Comment(L"\"experimental.enableTmuxKeyBindings\": true layers in the tmux key sequences");
+        const auto tmuxSettings = winrt::make_self<implementation::CascadiaSettings>(std::string_view{ R"({ "experimental.enableTmuxKeyBindings": true })" }, inboxSettings);
+        const auto tmuxActionMap = winrt::get_self<implementation::ActionMap>(tmuxSettings->GlobalSettings().ActionMap());
+        VERIFY_IS_TRUE(tmuxActionMap->HasKeySequences());
+        VERIFY_IS_FALSE(tmuxActionMap->HasShadowedKeyBindings());
+        VERIFY_IS_FALSE(HasWarning(tmuxSettings, SettingsLoadWarnings::ShadowedKeyBinding));
+        VERIFY_IS_TRUE(tmuxActionMap->IsKeySequencePrefix(KeySequence{ ctrlB }));
+        VERIFY_ARE_EQUAL(L"Terminal.SplitPaneRight", tmuxActionMap->GetActionByKeySequence(KeySequence{ ctrlB, percent }).ID());
+        VERIFY_ARE_EQUAL(L"Terminal.OpenNewTab", tmuxActionMap->GetActionByKeySequence(KeySequence{ ctrlB, c }).ID());
+        const auto tab9 = tmuxActionMap->GetActionByKeySequence(KeySequence{ ctrlB, nine });
+        VERIFY_ARE_EQUAL(L"Terminal.SwitchToTab9", tab9.ID());
+        VERIFY_ARE_EQUAL(9u, tab9.ActionAndArgs().Args().as<SwitchToTabArgs>().TabIndex());
+
+        Log::Comment(L"The preset adds no single key chords and isn't written to the user's settings file");
+        VERIFY_ARE_EQUAL(defaultKeyBindings.Size(), tmuxActionMap->KeyBindings().Size());
+        VERIFY_ARE_EQUAL(0u, tmuxSettings->ToJson()["keybindings"].size());
+
+        Log::Comment(L"User key bindings override the preset");
+        const auto overrideSettings = winrt::make_self<implementation::CascadiaSettings>(std::string_view{ R"({
+            "experimental.enableTmuxKeyBindings": true,
+            "keybindings": [
+                { "keys": "ctrl+b c", "id": "Terminal.ClosePane" },
+                { "keys": "ctrl+b x", "id": null }
+            ]
+        })" },
+                                                                                         inboxSettings);
+        const auto overrideActionMap = winrt::get_self<implementation::ActionMap>(overrideSettings->GlobalSettings().ActionMap());
+        VERIFY_ARE_EQUAL(L"Terminal.ClosePane", overrideActionMap->GetActionByKeySequence(KeySequence{ ctrlB, c }).ID());
+        VERIFY_IS_NULL(overrideActionMap->GetActionByKeySequence(KeySequence{ ctrlB, x }));
     }
 
     void DeserializationTests::TestClampingOfStartupColumnAndViewProperties()

@@ -14,6 +14,11 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
         static winrt::Microsoft::Terminal::Control::KeyChord FromString(const winrt::hstring& str);
         static winrt::hstring ToString(const winrt::Microsoft::Terminal::Control::KeyChord& chord);
+
+        // A key sequence is 2 or more key chords separated by spaces, like "ctrl+b shift+5".
+        static std::vector<winrt::Microsoft::Terminal::Control::KeyChord> KeySequenceFromString(std::wstring_view str);
+        static std::vector<winrt::Microsoft::Terminal::Control::KeyChord> KeySequenceFromJson(const Json::Value& json);
+        static std::wstring KeySequenceToString(const std::vector<winrt::Microsoft::Terminal::Control::KeyChord>& keys);
     };
 }
 

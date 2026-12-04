@@ -936,7 +936,11 @@ Model::Profile CascadiaSettings::GetProfileByIndex(uint32_t index) const
 // - <none>
 void CascadiaSettings::_validateKeybindings() const
 {
-    const auto keybindingWarnings = _globals->KeybindingsWarnings();
+    auto keybindingWarnings = _globals->KeybindingsWarnings();
+    if (winrt::get_self<implementation::ActionMap>(_globals->ActionMap())->HasShadowedKeyBindings())
+    {
+        keybindingWarnings.push_back(SettingsLoadWarnings::ShadowedKeyBinding);
+    }
 
     if (!keybindingWarnings.empty())
     {
