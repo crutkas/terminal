@@ -5611,7 +5611,9 @@ ITermDispatch::StringHandler AdaptDispatch::_RestoreTabStops()
 void AdaptDispatch::_ReturnCsiResponse(const std::wstring_view response) const
 {
     const auto csi = _terminalInput.GetInputMode(TerminalInput::Mode::SendC1) ? L"\x9B" : L"\x1B[";
-    _api.ReturnResponse(fmt::format(FMT_COMPILE(L"{}{}"), csi, response));
+    fmt::basic_memory_buffer<wchar_t, 64> buffer;
+    fmt::format_to(std::back_inserter(buffer), FMT_COMPILE(L"{}{}"), csi, response);
+    _api.ReturnResponse({ buffer.data(), buffer.size() });
 }
 
 void AdaptDispatch::_ReturnDcsResponse(const std::wstring_view response) const

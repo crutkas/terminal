@@ -266,6 +266,7 @@ public:
     void ReturnResponse(const std::wstring_view response) override
     {
         Log::Comment(L"ReturnResponse MOCK called...");
+        ++_returnResponseCallCount;
 
         THROW_HR_IF(E_FAIL, !_returnResponseResult);
 
@@ -578,6 +579,7 @@ public:
 
         // APIs succeed by default
         _returnResponseResult = TRUE;
+        _returnResponseCallCount = 0;
 
         _textBuffer = std::make_unique<TextBuffer>(til::size{ 100, 600 }, TextAttribute{}, 0, false, &_renderer);
 
@@ -712,6 +714,7 @@ public:
     bool _isPty = false;
 
     bool _returnResponseResult = false;
+    size_t _returnResponseCallCount = 0;
 
     bool _decodeImageSucceeds = true;
     bool _decodeImageMismatched = false;
@@ -2184,24 +2187,59 @@ public:
 
     TEST_METHOD(DeviceAttributesTests)
     {
-        Log::Comment(L"Starting test...");
+        for (const auto sendC1 : { false, true })
+        {
+            _terminalInput.SetInputMode(TerminalInput::Mode::SendC1, sendC1);
+            const std::wstring prefix = sendC1 ? L"\x9b" : L"\x1b[";
 
-        Log::Comment(L"Test 1: Verify normal response.");
-        _testGetSet->PrepData();
-        _pDispatch->DeviceAttributes();
-        _testGetSet->ValidateInputEvent(L"\x1b[?61;4;6;7;14;21;22;23;24;28;32;42;52c");
+            Log::Comment(L"Verify normal response.");
+            _testGetSet->PrepData();
+            _pDispatch->SetOptionalFeatures({ ITermDispatch::OptionalFeature::ClipboardWrite });
+            _pDispatch->DeviceAttributes();
+            _testGetSet->ValidateInputEvent((prefix + L"?61;4;6;7;14;21;22;23;24;28;32;42;52c").c_str());
+            VERIFY_ARE_EQUAL(size_t{ 1 }, _testGetSet->_returnResponseCallCount);
 
-        Log::Comment(L"Test 2: Verify response with clipboard disabled.");
-        _testGetSet->PrepData();
-        _pDispatch->SetOptionalFeatures({});
-        _pDispatch->DeviceAttributes();
-        _testGetSet->ValidateInputEvent(L"\x1b[?61;4;6;7;14;21;22;23;24;28;32;42c");
+            Log::Comment(L"Verify response with clipboard disabled.");
+            _testGetSet->PrepData();
+            _pDispatch->SetOptionalFeatures({});
+            _pDispatch->DeviceAttributes();
+            _testGetSet->ValidateInputEvent((prefix + L"?61;4;6;7;14;21;22;23;24;28;32;42c").c_str());
+            VERIFY_ARE_EQUAL(size_t{ 1 }, _testGetSet->_returnResponseCallCount);
 
-        Log::Comment(L"Test 3: Verify failure when ReturnResponse doesn't work.");
-        _testGetSet->PrepData();
-        _testGetSet->_returnResponseResult = FALSE;
+            Log::Comment(L"Verify failure when ReturnResponse doesn't work.");
+            _testGetSet->PrepData();
+            _testGetSet->_returnResponseResult = FALSE;
+            VERIFY_THROWS(_pDispatch->DeviceAttributes(), std::exception);
+            VERIFY_ARE_EQUAL(size_t{ 1 }, _testGetSet->_returnResponseCallCount);
+        }
+    }
 
-        VERIFY_THROWS(_pDispatch->DeviceAttributes(), std::exception);
+    TEST_METHOD(ReturnCsiResponseTest)
+    {
+        for (const auto sendC1 : { false, true })
+        {
+            _terminalInput.SetInputMode(TerminalInput::Mode::SendC1, sendC1);
+            const std::wstring prefix = sendC1 ? L"\x9b" : L"\x1b[";
+
+            for (const auto length : { 0, 61, 62, 63, 64, 65, 4096 })
+            {
+                std::wstring response(length, L'1');
+                if (!response.empty())
+                {
+                    response[response.size() / 2] = L'\0';
+                }
+
+                _testGetSet->PrepData();
+                _pDispatch->_ReturnCsiResponse(response);
+                VERIFY_ARE_EQUAL(prefix + response, _testGetSet->_response);
+                VERIFY_ARE_EQUAL(size_t{ 1 }, _testGetSet->_returnResponseCallCount);
+
+                _testGetSet->PrepData();
+                _testGetSet->_returnResponseResult = FALSE;
+                VERIFY_THROWS(_pDispatch->_ReturnCsiResponse(response), std::exception);
+                VERIFY_ARE_EQUAL(size_t{ 1 }, _testGetSet->_returnResponseCallCount);
+            }
+        }
     }
 
     TEST_METHOD(SecondaryDeviceAttributesTests)
