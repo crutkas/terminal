@@ -3,7 +3,7 @@
 
 #include "pch.h"
 #include "ConptyConnection.h"
-
+#include "ConptyInputEncoding.h"
 #include <conpty-static.h>
 #include <winmeta.h>
 
@@ -662,7 +662,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             }
         }
 
-        if (FAILED_LOG(til::u16u8(data, _writeBuffer)))
+        if (FAILED_LOG(EncodeConptyInput(data, _writeBuffer)))
         {
             return;
         }
