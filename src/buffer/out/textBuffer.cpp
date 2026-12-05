@@ -1449,9 +1449,9 @@ void TextBuffer::ResizeTraditional(til::size newSize)
         CopyRow(srcRow, dstRow, newBuffer);
     }
     newBuffer._images.ClipArea({ 0, 0, newSize.width, newSize.height });
-
     // NOTE: Keep this in sync with _reserve().
     _images = std::move(newBuffer._images);
+    _destroy(_buffer.get()); // Run the old ROW destructors before releasing their arena.
     _buffer = std::move(newBuffer._buffer);
     _bufferEnd = newBuffer._bufferEnd;
     _commitWatermark = newBuffer._commitWatermark;
