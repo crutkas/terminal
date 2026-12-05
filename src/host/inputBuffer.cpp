@@ -97,7 +97,7 @@ void InputBuffer::Consume(bool isUnicode, std::wstring_view& source, std::span<c
                 std::string_view slice{ &buffer[0], gsl::narrow_cast<size_t>(length) };
                 til::bytes_transfer(target, slice);
 
-                ++read;
+                read += s.size();
 
                 // The _cached members store characters in `target`'s encoding that didn't fit into
                 // the client's buffer. So, if slice.empty() == false, then we'll store `slice` there.

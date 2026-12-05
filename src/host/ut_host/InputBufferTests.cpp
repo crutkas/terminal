@@ -487,6 +487,33 @@ class InputBufferTests
         VERIFY_IS_FALSE(waitEvent.is_signaled());
     }
 
+    TEST_METHOD(ConsumeUtf8SurrogatePairAcrossReads)
+    {
+        auto& codepage = ServiceLocator::LocateGlobals().getConsoleInformation().CP;
+        const auto restoreCP = wil::scope_exit([&, previous = codepage]() {
+            codepage = previous;
+        });
+        codepage = CP_UTF8;
+
+        constexpr std::string_view expected{ "\xf0\x9f\x9a\x80Z\r\n" };
+        for (const size_t firstRead : { 2u, 4u, 5u })
+        {
+            InputBuffer inputBuffer;
+            std::wstring_view source{ L"\U0001F680Z\r\n" };
+            std::array<char, expected.size()> bytes{};
+            auto target = std::span{ bytes }.first(firstRead);
+            inputBuffer.Consume(false, source, target);
+            VERIFY_IS_TRUE(target.empty());
+            VERIFY_ARE_EQUAL(std::wstring_view{ firstRead == 5 ? L"\r\n" : L"Z\r\n" }, source);
+
+            target = std::span{ bytes }.subspan(firstRead);
+            inputBuffer.Consume(false, source, target);
+            VERIFY_IS_TRUE(target.empty());
+            VERIFY_IS_TRUE(source.empty());
+            VERIFY_ARE_EQUAL(expected, std::string_view(bytes.data(), bytes.size()));
+        }
+    }
+
     TEST_METHOD(ReadingDbcsCharsPadsOutputArray)
     {
         Log::Comment(L"During a non-unicode read, the input buffer should count twice for each dbcs key event");
