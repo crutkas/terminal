@@ -349,14 +349,12 @@ try
         return S_FALSE;
     }
     _inprocResizes++;
-    const auto synchronizeImagePlacements = [&]() {
-        if (!_stateMachine)
-        {
-            return true;
-        }
-        auto& engine = reinterpret_cast<OutputStateMachineEngine&>(_stateMachine->Engine());
-        return static_cast<AdaptDispatch&>(engine.Dispatch()).SynchronizeImagePlacements();
-    };
+    const AdaptDispatch* dispatch = nullptr;
+    if (_stateMachine)
+    {
+        const auto& engine = static_cast<const OutputStateMachineEngine&>(_stateMachine->Engine());
+        dispatch = &static_cast<const AdaptDispatch&>(engine.Dispatch());
+    }
 
     if (_inAltBuffer())
     {
@@ -367,7 +365,9 @@ try
         const auto previousDeferredResize = _deferredResize;
         const auto previousAltBufferSize = _altBufferSize;
         const auto previousMutableViewport = _mutableViewport;
-        auto altSnapshot = _altBuffer->CreateResizeSnapshot();
+        // Only Kitty placement synchronization can require rolling back the resize.
+        const bool needsSync = dispatch && dispatch->HasKittyGraphicsParser();
+        const auto altSnapshot = needsSync ? _altBuffer->CreateResizeSnapshot() : nullptr;
 
         // GH#3494: We don't need to reflow the alt buffer. Apps that use the alt buffer will
         // redraw themselves. This prevents graphical artifacts and is consistent with VTE.
@@ -375,7 +375,7 @@ try
 
         _altBufferSize = viewportSize;
         _bufferStateChanged();
-        if (!synchronizeImagePlacements())
+        if (altSnapshot && !dispatch->SynchronizeImagePlacements())
         {
             _altBuffer->RestoreResizeSnapshot(*altSnapshot);
             _deferredResize = previousDeferredResize;
@@ -532,7 +532,7 @@ try
 
     _mainBuffer.swap(newTextBuffer);
     _bufferStateChanged();
-    if (!synchronizeImagePlacements())
+    if (dispatch && !dispatch->SynchronizeImagePlacements())
     {
         // Reflow is speculative until the relative image registry follows it.
         _mainBuffer.swap(newTextBuffer);

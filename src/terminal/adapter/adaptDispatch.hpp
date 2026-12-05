@@ -177,9 +177,9 @@ namespace Microsoft::Console::VirtualTerminal
                                        const VTParameter backgroundColor) override; // SIXEL
 
         StringHandler KittyGraphics() override; // Kitty graphics protocol (APC G)
+        bool HasKittyGraphicsParser() const noexcept { return _kittyParser != nullptr; }
         bool SynchronizeImagePlacements() const;
         void NotifyMainBufferRestored() noexcept;
-
         StringHandler DownloadDRCS(const VTInt fontNumber,
                                    const VTParameter startChar,
                                    const DispatchTypes::DrcsEraseControl eraseControl,
