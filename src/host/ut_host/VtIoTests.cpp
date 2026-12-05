@@ -1685,6 +1685,63 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
 
     // Prefix -> snapshot -> suffix, against the exact replay of the same chunks and against the uninterrupted text,
     // for every split point of S: inside CSI/ESC sequences, inside a surrogate pair, and at safe boundaries.
+    TEST_METHOD(DirectWriteSnapshotLegacyAttributes)
+    {
+        const TextAttribute::LegacyBytes legacy{
+            0x55, 0xaa, 0, 0, 0x12, 0x34, 0x56, 3, 0xfe, 0, 0, 2, 0x78, 0x9a, 0xbc, 3, 0, 0
+        };
+        TextAttribute attributes;
+        VERIFY_IS_TRUE(TextAttribute::FromLegacyBytes(legacy, attributes));
+        UINT8 wire[24]{};
+        VERIFY_IS_TRUE(InprocSnapshot::PackAttributes(attributes, wire));
+        VERIFY_ARE_EQUAL(0, memcmp(wire, legacy.data(), legacy.size()));
+        for (size_t i = legacy.size(); i < sizeof(wire); ++i)
+        {
+            VERIFY_ARE_EQUAL(UINT8{ 0 }, wire[i]);
+        }
+        VERIFY_ARE_EQUAL(attributes, InprocSnapshot::UnpackAttributes(wire));
+
+        InprocSnapshot::Data data;
+        data.width = data.height = 1;
+        memcpy(data.attributes, wire, sizeof(wire));
+        INPROC_CONPTY_SNAPSHOT_RUN run{};
+        memcpy(run.attributes, wire, sizeof(wire));
+        run.length = 1;
+        data.runs.push_back(run);
+        data.rows.push_back({ 0, 0, 1 });
+        data.cells.push_back({ 0, 1, 0, 0 });
+        data.text = L"x";
+        auto view = data.View();
+        VERIFY_ARE_EQUAL(UINT32{ 18 }, view.attributeSize);
+        InprocSnapshot::Data copy;
+        VERIFY_IS_TRUE(copy.Assign(view));
+        VERIFY_IS_TRUE(copy.SameScreen(data));
+        view.attributeSize = 14;
+        VERIFY_IS_FALSE(copy.Assign(view));
+        view = data.View();
+
+        for (const auto offset : { 2, 16 })
+        {
+            view.attributes[offset] = 1;
+            VERIFY_IS_FALSE(copy.Assign(view));
+            view.attributes[offset] = 0;
+            data.runs[0].attributes[offset] = 1;
+            VERIFY_IS_FALSE(copy.Assign(view));
+            data.runs[0].attributes[offset] = 0;
+        }
+        data.runs[0].attributes[7] = 4;
+        VERIFY_IS_FALSE(copy.Assign(view));
+
+        for (auto mark = 1; mark < 4; ++mark)
+        {
+            attributes.SetMarkAttributes(static_cast<MarkKind>(mark));
+            VERIFY_IS_FALSE(InprocSnapshot::PackAttributes(attributes, wire));
+        }
+        attributes.SetMarkAttributes(MarkKind::None);
+        attributes.SetHyperlinkId(0xffff);
+        VERIFY_IS_FALSE(InprocSnapshot::PackAttributes(attributes, wire));
+    }
+
     TEST_METHOD(DirectWriteSnapshotMatchesReplayAtEverySplit)
     {
         const auto cleanup = enableDirectWrite();

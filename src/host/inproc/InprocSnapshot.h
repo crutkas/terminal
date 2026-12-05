@@ -33,8 +33,7 @@ namespace InprocSnapshot
     // Flags that must agree between the terminal and conhost for their screens to be the same.
     constexpr UINT32 ScreenFlags = DelayedWrap | AltBuffer | ParserGround;
 
-    static_assert(sizeof(TextAttribute) <= sizeof(INPROC_CONPTY_SNAPSHOT_RUN::attributes));
-    static_assert(std::is_trivially_copyable_v<TextAttribute>);
+    static_assert(sizeof(TextAttribute::LegacyBytes) <= sizeof(INPROC_CONPTY_SNAPSHOT_RUN::attributes));
 
     // Hyperlink ids index a per-buffer table, and marks are terminal-only shell integration state,
     // so neither can be carried over: refuse (the caller then parses the text instead).
@@ -44,16 +43,24 @@ namespace InprocSnapshot
         {
             return false;
         }
+        const auto bytes = attributes.ToLegacyBytes();
         memset(&out[0], 0, sizeof(out));
-        memcpy(&out[0], &attributes, sizeof(TextAttribute));
+        memcpy(&out[0], bytes.data(), bytes.size());
         return true;
     }
 
     inline TextAttribute UnpackAttributes(const UINT8 (&in)[24]) noexcept
     {
         TextAttribute attributes;
-        memcpy(&attributes, &in[0], sizeof(TextAttribute));
+        FAIL_FAST_IF(!TextAttribute::FromLegacyBytes(std::span{ in }.first<18>(), attributes));
         return attributes;
+    }
+
+    inline bool ValidateAttributes(const UINT8 (&in)[24]) noexcept
+    {
+        TextAttribute attributes;
+        return TextAttribute::FromLegacyBytes(std::span{ in }.first<18>(), attributes) &&
+               attributes.GetHyperlinkId() == 0 && attributes.GetMarkAttributes() == MarkKind::None;
     }
 
     struct Data
@@ -79,7 +86,7 @@ namespace InprocSnapshot
             INPROC_CONPTY_SNAPSHOT s{};
             s.cbSize = sizeof(s);
             s.version = INPROC_CONPTY_SNAPSHOT_VERSION;
-            s.attributeSize = sizeof(TextAttribute);
+            s.attributeSize = sizeof(TextAttribute::LegacyBytes);
             s.width = width;
             s.height = height;
             s.cursorX = cursorX;
@@ -104,7 +111,8 @@ namespace InprocSnapshot
         // Copies and validates a snapshot from the other module. Everything Apply() indexes is bounds checked here.
         bool Assign(const INPROC_CONPTY_SNAPSHOT& s)
         {
-            if (s.cbSize != sizeof(s) || s.version != INPROC_CONPTY_SNAPSHOT_VERSION || s.attributeSize != sizeof(TextAttribute) ||
+            if (s.cbSize != sizeof(s) || s.version != INPROC_CONPTY_SNAPSHOT_VERSION || s.attributeSize != sizeof(TextAttribute::LegacyBytes) ||
+                !ValidateAttributes(s.attributes) ||
                 s.width <= 0 || s.height <= 0 || s.width > 0xFFFF || s.height > 0xFFFF ||
                 s.cursorX < 0 || s.cursorX >= s.width || s.cursorY < 0 || s.cursorY >= s.height ||
                 (s.stateLength && !s.state) || (s.runCount && !s.runs) || !s.rows || !s.cells || (s.textLength && !s.text))
@@ -123,6 +131,10 @@ namespace InprocSnapshot
                 size_t columns = 0;
                 for (UINT32 i = 0; i < row.runCount; i++)
                 {
+                    if (!ValidateAttributes(s.runs[row.runBegin + i].attributes))
+                    {
+                        return false;
+                    }
                     columns += s.runs[row.runBegin + i].length;
                 }
                 if (columns != w)

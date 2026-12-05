@@ -5,9 +5,8 @@
 #include "TextAttribute.hpp"
 #include "../../inc/conattrs.hpp"
 
-// Keeping TextColor compact helps us keeping TextAttribute compact,
-// which in turn ensures that our buffer memory usage is low.
-static_assert(sizeof(TextAttribute) == 18);
+// Three full color payloads share one byte of color/mark tags.
+static_assert(sizeof(TextAttribute) == 14);
 static_assert(alignof(TextAttribute) == 2);
 // Ensure that we can memcpy() and memmove() the struct for performance.
 static_assert(std::is_trivially_copyable_v<TextAttribute>);
@@ -73,16 +72,17 @@ void TextAttribute::SetLegacyDefaultAttributes(const WORD defaultAttributes) noe
 // - a WORD with legacy-style attributes for this textattribute.
 WORD TextAttribute::GetLegacyAttributes() const noexcept
 {
-    const auto fgIndex = _foreground.GetLegacyIndex(s_legacyDefaultForeground);
-    const auto bgIndex = _background.GetLegacyIndex(s_legacyDefaultBackground);
+    const auto foreground = GetForeground();
+    const auto fgIndex = foreground.GetLegacyIndex(s_legacyDefaultForeground);
+    const auto bgIndex = GetBackground().GetLegacyIndex(s_legacyDefaultBackground);
     const WORD metaAttrs = static_cast<WORD>(_attrs) & USED_META_ATTRS;
-    const auto brighten = IsIntense() && _foreground.CanBeBrightened();
+    const auto brighten = IsIntense() && foreground.CanBeBrightened();
     return fgIndex | (bgIndex << 4) | metaAttrs | (brighten ? FOREGROUND_INTENSITY : 0);
 }
 
 bool TextAttribute::IsLegacy() const noexcept
 {
-    return _foreground.IsLegacy() && _background.IsLegacy();
+    return GetForeground().IsLegacy() && GetBackground().IsLegacy();
 }
 
 // Method description:
@@ -98,12 +98,12 @@ bool TextAttribute::IsHyperlink() const noexcept
 
 TextColor TextAttribute::GetForeground() const noexcept
 {
-    return _foreground;
+    return _foreground.Unpack(_meta);
 }
 
 TextColor TextAttribute::GetBackground() const noexcept
 {
-    return _background;
+    return _background.Unpack(_meta >> 2);
 }
 
 // Method description:
@@ -117,7 +117,7 @@ uint16_t TextAttribute::GetHyperlinkId() const noexcept
 
 TextColor TextAttribute::GetUnderlineColor() const noexcept
 {
-    return _underlineColor;
+    return _underlineColor.Unpack(_meta >> 4);
 }
 
 // Method description:
@@ -136,49 +136,49 @@ UnderlineStyle TextAttribute::GetUnderlineStyle() const noexcept
 
 void TextAttribute::SetForeground(const TextColor foreground) noexcept
 {
-    _foreground = foreground;
+    _SetColor(_foreground, foreground, 0);
 }
 
 void TextAttribute::SetBackground(const TextColor background) noexcept
 {
-    _background = background;
+    _SetColor(_background, background, 2);
 }
 
 void TextAttribute::SetUnderlineColor(const TextColor color) noexcept
 {
     // Index16 colors are not supported for underline colors.
     assert(!color.IsIndex16());
-    _underlineColor = color;
+    _SetColor(_underlineColor, color, 4);
 }
 
 void TextAttribute::SetForeground(const COLORREF rgbForeground) noexcept
 {
-    _foreground = TextColor(rgbForeground);
+    SetForeground(TextColor(rgbForeground));
 }
 
 void TextAttribute::SetBackground(const COLORREF rgbBackground) noexcept
 {
-    _background = TextColor(rgbBackground);
+    SetBackground(TextColor(rgbBackground));
 }
 
 void TextAttribute::SetIndexedForeground(const BYTE fgIndex) noexcept
 {
-    _foreground = TextColor(fgIndex, false);
+    SetForeground(TextColor(fgIndex, false));
 }
 
 void TextAttribute::SetIndexedBackground(const BYTE bgIndex) noexcept
 {
-    _background = TextColor(bgIndex, false);
+    SetBackground(TextColor(bgIndex, false));
 }
 
 void TextAttribute::SetIndexedForeground256(const BYTE fgIndex) noexcept
 {
-    _foreground = TextColor(fgIndex, true);
+    SetForeground(TextColor(fgIndex, true));
 }
 
 void TextAttribute::SetIndexedBackground256(const BYTE bgIndex) noexcept
 {
-    _background = TextColor(bgIndex, true);
+    SetBackground(TextColor(bgIndex, true));
 }
 
 void TextAttribute::SetColor(const COLORREF rgbColor, const bool fIsForeground) noexcept
@@ -234,7 +234,7 @@ void TextAttribute::SetRightVerticalDisplayed(const bool isDisplayed) noexcept
 
 bool TextAttribute::IsBold(const bool intenseIsBold) const noexcept
 {
-    return IsIntense() && (intenseIsBold || !_foreground.CanBeBrightened());
+    return IsIntense() && (intenseIsBold || !GetForeground().CanBeBrightened());
 }
 
 bool TextAttribute::IsIntense() const noexcept
@@ -354,17 +354,17 @@ void TextAttribute::Invert() noexcept
 
 void TextAttribute::SetDefaultForeground() noexcept
 {
-    _foreground = TextColor();
+    SetForeground(TextColor());
 }
 
 void TextAttribute::SetDefaultBackground() noexcept
 {
-    _background = TextColor();
+    SetBackground(TextColor());
 }
 
 void TextAttribute::SetDefaultUnderlineColor() noexcept
 {
-    _underlineColor = TextColor{};
+    SetUnderlineColor(TextColor{});
 }
 
 // Method description:
@@ -387,7 +387,7 @@ void TextAttribute::SetDefaultRenditionAttributes() noexcept
 // - true iff this attribute indicates it's the "default" background color.
 bool TextAttribute::BackgroundIsDefault() const noexcept
 {
-    return _background.IsDefault();
+    return ((_meta >> 2) & 3) == static_cast<uint8_t>(ColorType::IsDefault);
 }
 
 // Routine Description:
@@ -398,5 +398,34 @@ void TextAttribute::SetStandardErase() noexcept
 {
     _attrs = CharacterAttributes::Normal;
     _hyperlinkId = 0;
-    _markKind = MarkKind::None;
+    SetMarkAttributes(MarkKind::None);
+}
+
+TextAttribute::LegacyBytes TextAttribute::ToLegacyBytes() const noexcept
+{
+    const auto attrs = static_cast<uint16_t>(_attrs);
+    return {
+        static_cast<uint8_t>(attrs), static_cast<uint8_t>(attrs >> 8),
+        static_cast<uint8_t>(_hyperlinkId), static_cast<uint8_t>(_hyperlinkId >> 8),
+        _foreground.red, _foreground.green, _foreground.blue, static_cast<uint8_t>(_meta & 3),
+        _background.red, _background.green, _background.blue, static_cast<uint8_t>((_meta >> 2) & 3),
+        _underlineColor.red, _underlineColor.green, _underlineColor.blue, static_cast<uint8_t>((_meta >> 4) & 3),
+        static_cast<uint8_t>(_meta >> 6), 0
+    };
+}
+
+bool TextAttribute::FromLegacyBytes(const std::span<const uint8_t, 18> bytes, TextAttribute& attributes) noexcept
+{
+    if (bytes[7] > 3 || bytes[11] > 3 || bytes[15] > 3 || bytes[16] > 3 || bytes[17] != 0)
+    {
+        return false;
+    }
+
+    attributes._attrs = static_cast<CharacterAttributes>(bytes[0] | (bytes[1] << 8));
+    attributes._hyperlinkId = static_cast<uint16_t>(bytes[2] | (bytes[3] << 8));
+    attributes._foreground = TextColor{ RGB(bytes[4], bytes[5], bytes[6]) };
+    attributes._background = TextColor{ RGB(bytes[8], bytes[9], bytes[10]) };
+    attributes._underlineColor = TextColor{ RGB(bytes[12], bytes[13], bytes[14]) };
+    attributes._meta = static_cast<uint8_t>(bytes[7] | (bytes[11] << 2) | (bytes[15] << 4) | (bytes[16] << 6));
+    return true;
 }
