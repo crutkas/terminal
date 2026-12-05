@@ -376,6 +376,20 @@ void ROW::SwapContents(ROW& other) noexcept
     _imageCellRefs.swap(other._imageCellRefs);
 }
 
+// Move only the arena-backed arrays. Heap text, attributes and image metadata stay with this row.
+void ROW::TakeBackingFrom(ROW& discarded) noexcept
+{
+    assert(_columnCount == discarded._columnCount);
+    std::copy_n(_charsBuffer, _columnCount, discarded._charsBuffer);
+    std::copy_n(_charOffsets.data(), _charOffsets.size(), discarded._charOffsets.data());
+    _charsBuffer = discarded._charsBuffer;
+    _charOffsets = discarded._charOffsets;
+    if (!_charsHeap)
+    {
+        _chars = { _charsBuffer, _columnCount };
+    }
+}
+
 void ROW::CopyFrom(const ROW& source)
 {
     _lineRendition = source._lineRendition;

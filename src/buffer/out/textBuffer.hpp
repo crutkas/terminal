@@ -350,8 +350,9 @@ private:
     void _reserve(til::size screenBufferSize, const TextAttribute& defaultAttributes);
     void _commit(const std::byte* row);
     void _decommit() noexcept;
+    void _decommitUnusedRows(til::CoordType rowsToKeep) noexcept;
     void _construct(const std::byte* until) noexcept;
-    void _destroy() const noexcept;
+    void _destroy(const std::byte* first) noexcept;
     ROW& _getRowByOffsetDirect(size_t offset);
     ROW& _getRow(til::CoordType y) const;
     til::CoordType _estimateOffsetOfLastCommittedRow() const noexcept;

@@ -167,6 +167,8 @@ public:
     void ClearText(const TextAttribute& attr) noexcept;
     void CopyFrom(const ROW& source);
     void SwapContents(ROW& other) noexcept;
+    bool HasBackingBefore(const void* end) const noexcept { return _charsBuffer < end; }
+    void TakeBackingFrom(ROW& discarded) noexcept;
 
     til::CoordType NavigateToPrevious(til::CoordType column) const noexcept;
     til::CoordType NavigateToNext(til::CoordType column) const noexcept;

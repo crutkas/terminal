@@ -94,7 +94,7 @@ TextBuffer::~TextBuffer()
 {
     if (_buffer)
     {
-        _destroy();
+        _destroy(_buffer.get());
     }
 }
 
@@ -171,9 +171,47 @@ __declspec(noinline) void TextBuffer::_commit(const std::byte* row)
 void TextBuffer::_decommit() noexcept
 {
     _images.Clear();
-    _destroy();
+    _destroy(_buffer.get());
     VirtualFree(_buffer.get(), 0, MEM_DECOMMIT);
-    _commitWatermark = _buffer.get();
+}
+
+void TextBuffer::_decommitUnusedRows(const til::CoordType rowsToKeep) noexcept
+{
+    // Slot 0 is the scratchpad. The watermark tracks ROW lifetimes, not page boundaries.
+    const auto keepBytes = (gsl::narrow_cast<size_t>(rowsToKeep) + 1) * _bufferRowStride;
+    const auto keepEnd = _buffer.get() + keepBytes;
+    if (keepEnd >= _commitWatermark)
+    {
+        return;
+    }
+
+    // SwapContents permutes the slots' inline storage. For every retained row backed by the
+    // tail, exactly one discarded row has backing in the prefix that we can reuse.
+    auto donor = keepEnd;
+    for (auto it = _buffer.get(); it < keepEnd; it += _bufferRowStride)
+    {
+        auto& row = *reinterpret_cast<ROW*>(it);
+        if (!row.HasBackingBefore(keepEnd))
+        {
+            while (!reinterpret_cast<ROW*>(donor)->HasBackingBefore(keepEnd))
+            {
+                donor += _bufferRowStride;
+                assert(donor < _commitWatermark);
+            }
+            row.TakeBackingFrom(*reinterpret_cast<ROW*>(donor));
+            donor += _bufferRowStride;
+        }
+    }
+
+    const auto tailBytes = gsl::narrow_cast<size_t>(_commitWatermark - keepEnd);
+    _destroy(keepEnd);
+    SYSTEM_INFO info{};
+    GetSystemInfo(&info);
+    const auto padding = (0u - keepBytes) & (info.dwPageSize - 1);
+    if (padding < tailBytes)
+    {
+        LOG_IF_WIN32_BOOL_FALSE(VirtualFree(keepEnd + padding, tailBytes - padding, MEM_DECOMMIT));
+    }
 }
 
 // Constructs ROWs between [_commitWatermark,until).
@@ -188,12 +226,13 @@ void TextBuffer::_construct(const std::byte* until) noexcept
     }
 }
 
-// Destructs ROWs between [_buffer,_commitWatermark).
-void TextBuffer::_destroy() const noexcept
+// Destructs ROWs between [first,_commitWatermark).
+void TextBuffer::_destroy(const std::byte* first) noexcept
 {
-    for (auto it = _buffer.get(); it < _commitWatermark; it += _bufferRowStride)
+    while (_commitWatermark != first)
     {
-        std::destroy_at(reinterpret_cast<ROW*>(it));
+        _commitWatermark -= _bufferRowStride;
+        std::destroy_at(reinterpret_cast<ROW*>(_commitWatermark));
     }
 }
 
@@ -1319,8 +1358,8 @@ void TextBuffer::ClearScrollback(const til::CoordType newFirstRow, const til::Co
     {
         return;
     }
-    // The new viewport should keep 0 rows? Then just reset everything.
-    if (rowsToKeep <= 0)
+    const auto keep = std::clamp(rowsToKeep, 0, std::max(0, _height - newFirstRow));
+    if (!keep && !_mutationJournal)
     {
         _decommit();
         return;
@@ -1328,27 +1367,56 @@ void TextBuffer::ClearScrollback(const til::CoordType newFirstRow, const til::Co
 
     ImageCollection retainedImages;
     _images.CopyArea(
-        { 0, newFirstRow, _width, newFirstRow + rowsToKeep },
+        { 0, newFirstRow, _width, newFirstRow + keep },
         {},
         retainedImages);
-    retainedImages.ClipArea({ 0, 0, _width, rowsToKeep });
+    retainedImages.ClipArea({ 0, 0, _width, keep });
 
-    ClearMarksInRange(til::point{ 0, 0 }, til::point{ _width, std::max(0, newFirstRow - 1) });
-
-    // Our goal is to move the viewport to the absolute start of the underlying memory buffer so that we can
-    // MEM_DECOMMIT the remaining memory. _firstRow is used to make the TextBuffer behave like a circular buffer.
-    // The newFirstRow parameter is relative to the _firstRow. The trick to get the content to the absolute start
-    // is to simply add _firstRow ourselves and then reset it to 0. This causes ScrollRows() to write into
-    // the absolute start while reading from relative coordinates. This works because GetRowByOffset()
-    // operates modulo the buffer height and so the possibly-too-large startAbsolute won't be an issue.
-    const auto startAbsolute = _firstRow + newFirstRow;
-    _firstRow = 0;
-    _scrollRows(startAbsolute, rowsToKeep, -startAbsolute, false);
-
-    const auto end = _estimateOffsetOfLastCommittedRow();
-    for (auto y = rowsToKeep; y <= end; ++y)
+    auto src = gsl::narrow_cast<til::CoordType>(physicalRowOffset(newFirstRow, _firstRow, _height) - 1);
+    // Commit before moving anything: on allocation failure the ring and its contents are still intact.
+    if (keep && src)
     {
-        GetMutableRowByOffset(y).Reset(_initialAttributes);
+        _getRowByOffsetDirect(gsl::narrow_cast<size_t>(std::min<til::CoordType>(src + keep, _height)));
+    }
+    _firstRow = 0;
+    ++_lastMutationId;
+    if (src)
+    {
+        // Forward rotate, stopping once the visible prefix is in place. If src wraps, the rows
+        // originally at the front are no longer there: resume at the first displaced row.
+        auto middle = src;
+        for (til::CoordType dst = 0; dst < keep;)
+        {
+            GetMutableRowByOffset(dst).SwapContents(GetMutableRowByOffset(src));
+            ++dst;
+            ++src;
+            if (src == _height)
+            {
+                if (dst == middle)
+                {
+                    break;
+                }
+                src = middle;
+            }
+            else if (dst == middle)
+            {
+                middle = src;
+            }
+        }
+    }
+
+    if (_mutationJournal)
+    {
+        // Rollback restores snapshots through physical ROW pointers; keep those objects alive.
+        const auto end = (_commitWatermark - _buffer.get()) / _bufferRowStride;
+        for (auto y = keep; static_cast<size_t>(y) + 1 < end; ++y)
+        {
+            GetMutableRowByOffset(y).Reset(_initialAttributes);
+        }
+    }
+    else
+    {
+        _decommitUnusedRows(keep);
     }
     _images = std::move(retainedImages);
 }

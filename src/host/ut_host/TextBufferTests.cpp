@@ -100,6 +100,7 @@ class TextBufferTests
 
     TEST_METHOD(TestIncrementCircularBuffer);
     TEST_METHOD(WidthQueriesKeepUntouchedLastRowUncommitted);
+    TEST_METHOD(ClearScrollbackReclaimsWrappedRows);
 
     TEST_METHOD(TestMixedRgbAndLegacyForeground);
     TEST_METHOD(TestMixedRgbAndLegacyBackground);
@@ -505,6 +506,65 @@ void TextBufferTests::WidthQueriesKeepUntouchedLastRowUncommitted()
     // With a nonzero first row, adding the ring origin before reducing this y would overflow.
     buffer.GetMutableRowByOffset(til::CoordTypeMax % height).ReplaceCharacters(2, 2, L"\x4e00");
     VERIFY_IS_TRUE(buffer.IsGlyphDoubleWidthAt({ 2, til::CoordTypeMax }));
+}
+
+void TextBufferTests::ClearScrollbackReclaimsWrappedRows()
+{
+    constexpr til::CoordType keep = 31;
+    for (const til::CoordType history : { 5, 9001 })
+    {
+        const auto height = history + keep;
+        TextBuffer buffer{ { 88, height }, TextAttribute{}, 12, false, &_renderer };
+        for (auto i = 0; i < 7; ++i)
+        {
+            buffer.IncrementCircularBuffer();
+        }
+        // Permute the inline backing independently of the ring origin.
+        buffer.ScrollRowsByRotation(history, keep - 1, 1);
+        const auto glyph = [](int i) {
+            return std::wstring(1, static_cast<wchar_t>(L'A' + i)) + std::wstring(i % 2 ? 100 : 0, L'\x0301');
+        };
+        for (auto i = 0; i < keep; ++i)
+        {
+            auto& row = buffer.GetMutableRowByOffset(history + i);
+            row.ReplaceCharacters(0, 1, glyph(i));
+            row.ReplaceAttributes(0, 1, TextAttribute{ static_cast<WORD>(i + 1) });
+            row.SetWrapForced(i % 2 != 0);
+            row.SetImageCellRef(1, { .column = static_cast<uint32_t>(i), .valid = true });
+        }
+
+        MEMORY_BASIC_INFORMATION info{};
+        const auto query = [&](const std::byte* address) {
+            VERIFY_ARE_EQUAL(sizeof(info), VirtualQuery(address, &info, sizeof(info)));
+            return info.State;
+        };
+        VERIFY_ARE_EQUAL(DWORD{ MEM_COMMIT }, query(buffer._bufferEnd - 1));
+        buffer.ClearScrollback(history, keep);
+        VERIFY_ARE_EQUAL(0, buffer.GetFirstRowIndex());
+        const auto keepBytes = (keep + 1) * buffer._bufferRowStride;
+        VERIFY_IS_TRUE(buffer._commitWatermark == buffer._buffer.get() + keepBytes);
+        SYSTEM_INFO systemInfo{};
+        GetSystemInfo(&systemInfo);
+        const auto pageSize = systemInfo.dwPageSize;
+        VERIFY_ARE_EQUAL(DWORD{ MEM_COMMIT }, query(buffer._buffer.get()));
+        VERIFY_ARE_EQUAL((keepBytes + pageSize - 1) / pageSize * pageSize, info.RegionSize);
+        if (history == 9001)
+        {
+            VERIFY_ARE_EQUAL(DWORD{ MEM_RESERVE }, query(buffer._bufferEnd - 1));
+        }
+
+        // Reconstructing even the rows that share a survivor's last page must not overwrite its text.
+        VERIFY_IS_FALSE(buffer.GetRowByOffset(height - 1).ContainsText());
+        for (auto i = 0; i < keep; ++i)
+        {
+            const auto& row = buffer.GetRowByOffset(i);
+            VERIFY_IS_TRUE(row.GlyphAt(0) == glyph(i));
+            VERIFY_ARE_EQUAL(TextAttribute{ static_cast<WORD>(i + 1) }, row.GetAttrByColumn(0));
+            VERIFY_ARE_EQUAL(i % 2 != 0, row.WasWrapForced());
+            const auto ref = row.GetImageCellRef(1);
+            VERIFY_IS_TRUE(ref && ref->column == static_cast<uint32_t>(i));
+        }
+    }
 }
 
 void TextBufferTests::TestMixedRgbAndLegacyForeground()
