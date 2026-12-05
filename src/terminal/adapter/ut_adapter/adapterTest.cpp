@@ -2192,16 +2192,21 @@ public:
             _terminalInput.SetInputMode(TerminalInput::Mode::SendC1, sendC1);
             const std::wstring prefix = sendC1 ? L"\x9b" : L"\x1b[";
 
-            Log::Comment(L"Verify normal response.");
+            Log::Comment(L"Verify default response with clipboard enabled.");
             _testGetSet->PrepData();
-            _pDispatch->SetOptionalFeatures({ ITermDispatch::OptionalFeature::ClipboardWrite });
             _pDispatch->DeviceAttributes();
             _testGetSet->ValidateInputEvent((prefix + L"?61;4;6;7;14;21;22;23;24;28;32;42;52c").c_str());
             VERIFY_ARE_EQUAL(size_t{ 1 }, _testGetSet->_returnResponseCallCount);
+        }
+
+        _pDispatch->SetOptionalFeatures({});
+        for (const auto sendC1 : { false, true })
+        {
+            _terminalInput.SetInputMode(TerminalInput::Mode::SendC1, sendC1);
+            const std::wstring prefix = sendC1 ? L"\x9b" : L"\x1b[";
 
             Log::Comment(L"Verify response with clipboard disabled.");
             _testGetSet->PrepData();
-            _pDispatch->SetOptionalFeatures({});
             _pDispatch->DeviceAttributes();
             _testGetSet->ValidateInputEvent((prefix + L"?61;4;6;7;14;21;22;23;24;28;32;42c").c_str());
             VERIFY_ARE_EQUAL(size_t{ 1 }, _testGetSet->_returnResponseCallCount);
