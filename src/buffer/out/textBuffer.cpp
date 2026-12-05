@@ -926,7 +926,7 @@ OutputCellIterator TextBuffer::WriteLine(const OutputCellIterator givenIt,
     auto columnBeginDirty = target.x;
     auto columnEndDirty = target.x;
     std::vector<RowTextDirtyRange> textDirtyRanges;
-    const auto newIt = row.WriteCells(givenIt, target.x, wrap, limitRight, &columnBeginDirty, &columnEndDirty, &textDirtyRanges);
+    const auto newIt = row.WriteCells(givenIt, target.x, wrap, limitRight, &columnBeginDirty, &columnEndDirty, _images.HasPlacements() ? &textDirtyRanges : nullptr);
 
     // Take the cell distance written and notify that it needs to be repainted.
     const auto paint = Viewport::FromExclusive({ columnBeginDirty, target.y, columnEndDirty, target.y + 1 });
