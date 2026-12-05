@@ -156,10 +156,10 @@ try
             _outputBuffer.shrink_to_fit();
         }
 
+        // Reserve before discarding any old contents; resizing from empty zeroes the entire reply.
+        _outputBuffer.reserve(cbWriteSize);
+        _outputBuffer.clear();
         _outputBuffer.resize(cbWriteSize);
-
-        // 0 it out.
-        std::fill_n(_outputBuffer.data(), _outputBuffer.size(), BYTE(0));
 
         State.OutputBuffer = _outputBuffer.data();
         State.OutputBufferSize = cbWriteSize;
