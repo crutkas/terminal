@@ -519,7 +519,7 @@ void ROW::ClearCell(const til::CoordType column)
 // - limitRight - right inclusive column ID for the last write in this row. (optional, will just write to the end of row if nullopt)
 // Return Value:
 // - iterator to first cell that was not written to this row.
-OutputCellIterator ROW::WriteCells(OutputCellIterator it, const til::CoordType columnBegin, const std::optional<bool> wrap, std::optional<til::CoordType> limitRight, til::CoordType* const columnBeginDirty, til::CoordType* const columnEndDirty, std::vector<RowTextDirtyRange>* const textDirtyRanges)
+OutputCellIterator ROW::WriteCells(OutputCellIterator it, const til::CoordType columnBegin, const std::optional<bool> wrap, std::optional<til::CoordType> limitRight, til::CoordType* const columnBeginDirty, til::CoordType* const columnEndDirty, til::small_vector<RowTextDirtyRange, 1>* const textDirtyRanges)
 {
     THROW_HR_IF(E_INVALIDARG, columnBegin >= size());
     THROW_HR_IF(E_INVALIDARG, limitRight.value_or(0) >= size());

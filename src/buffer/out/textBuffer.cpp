@@ -925,12 +925,12 @@ OutputCellIterator TextBuffer::WriteLine(const OutputCellIterator givenIt,
     auto& row = GetMutableRowByOffset(target.y);
     auto columnBeginDirty = target.x;
     auto columnEndDirty = target.x;
-    std::vector<RowTextDirtyRange> textDirtyRanges;
+    til::small_vector<RowTextDirtyRange, 1> textDirtyRanges;
     const auto newIt = row.WriteCells(givenIt, target.x, wrap, limitRight, &columnBeginDirty, &columnEndDirty, _images.HasPlacements() ? &textDirtyRanges : nullptr);
 
     // Take the cell distance written and notify that it needs to be repainted.
     const auto paint = Viewport::FromExclusive({ columnBeginDirty, target.y, columnEndDirty, target.y + 1 });
-    std::vector<til::rect> textDirtyAreas;
+    til::small_vector<til::rect, 1> textDirtyAreas;
     textDirtyAreas.reserve(textDirtyRanges.size());
     for (const auto range : textDirtyRanges)
     {
