@@ -29,6 +29,7 @@ class TextAttributeTests
     TEST_METHOD(TestPackedColorAndMarkTags);
     TEST_METHOD(TestPackedMutations);
     TEST_METHOD(TestLegacyByteCodec);
+    TEST_METHOD(TestPackedIndexedColorsConstantEvaluation);
 
     RenderSettings _renderSettings;
     const COLORREF _defaultFg = RGB(1, 2, 3);
@@ -188,7 +189,9 @@ void TextAttributeTests::TestLegacyByteCodec()
     VERIFY_ARE_EQUAL(ColorType::IsDefault, decoded.GetForeground().GetType());
     VERIFY_ARE_EQUAL(RGB(0x12, 0x34, 0x56), decoded.GetForeground().GetRGB());
     VERIFY_ARE_EQUAL(ColorType::IsIndex16, decoded.GetBackground().GetType());
-    VERIFY_ARE_EQUAL(RGB(0xfe, 0xff, 0x80), decoded.GetBackground().GetRGB());
+    VERIFY_ARE_EQUAL(BYTE{ 0xfe }, decoded.GetBackground().GetIndex());
+    VERIFY_ARE_EQUAL(BYTE{ 0xff }, decoded.GetBackground().GetG());
+    VERIFY_ARE_EQUAL(BYTE{ 0x80 }, decoded.GetBackground().GetB());
 
     for (const auto offset : { 7, 11, 15, 16, 17 })
     {
@@ -198,6 +201,31 @@ void TextAttributeTests::TestLegacyByteCodec()
         VERIFY_IS_FALSE(TextAttribute::FromLegacyBytes(invalid, decoded));
         VERIFY_ARE_EQUAL(before, decoded);
     }
+}
+
+void TextAttributeTests::TestPackedIndexedColorsConstantEvaluation()
+{
+    // Constant evaluation rejects reads of an inactive union member, so these only
+    // compile if unpacking makes TextColor::_index active for both indexed types.
+    constexpr auto unpackedIndexes = [](const TextColor color) {
+        const TextAttribute attributes{ CharacterAttributes::Normal, color, color, 0, color };
+        return std::array<BYTE, 3>{ attributes._foreground.Unpack(attributes._meta).GetIndex(),
+                                    attributes._background.Unpack(attributes._meta >> 2).GetIndex(),
+                                    attributes._underlineColor.Unpack(attributes._meta >> 4).GetIndex() };
+    };
+    static_assert(unpackedIndexes(TextColor{ BYTE{ 0x0c }, false }) == std::array<BYTE, 3>{ 0x0c, 0x0c, 0x0c });
+    static_assert(unpackedIndexes(TextColor{ BYTE{ 0xfe }, true }) == std::array<BYTE, 3>{ 0xfe, 0xfe, 0xfe });
+
+    // FromLegacyBytes stores an arbitrary payload under an indexed tag; keep all of it.
+    constexpr auto unpackedPayload = [](const ColorType type) {
+        TextAttribute attributes;
+        attributes._foreground = TextColor{ RGB(0x91, 0x23, 0x45) };
+        attributes._meta = static_cast<uint8_t>(type);
+        const auto color = attributes._foreground.Unpack(attributes._meta);
+        return std::array<BYTE, 3>{ color.GetIndex(), color.GetG(), color.GetB() };
+    };
+    static_assert(unpackedPayload(ColorType::IsIndex16) == std::array<BYTE, 3>{ 0x91, 0x23, 0x45 });
+    static_assert(unpackedPayload(ColorType::IsIndex256) == std::array<BYTE, 3>{ 0x91, 0x23, 0x45 });
 }
 
 void TextAttributeTests::TestRoundtripLegacy()

@@ -225,10 +225,16 @@ private:
 
         bool operator==(const Color&) const noexcept = default;
 
+        // Like TextColor itself, keep _index active for indexed colors.
+        // It aliases _red, so arbitrary payloads are preserved unchanged.
         constexpr TextColor Unpack(const uint8_t type) const noexcept
         {
             TextColor color{ RGB(red, green, blue) };
             color._meta = static_cast<ColorType>(type & 3);
+            if (color._meta == ColorType::IsIndex16 || color._meta == ColorType::IsIndex256)
+            {
+                color._index = red;
+            }
             return color;
         }
 
