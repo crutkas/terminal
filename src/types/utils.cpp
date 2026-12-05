@@ -685,13 +685,13 @@ std::wstring Utils::FilterStringForPaste(const std::wstring_view wstr, const Fil
         }
     }
 
-    // If we entered the while loop even once, begin would be non-zero
-    // (because we set begin = pos right after incrementing pos)
-    // So, if begin is still zero at this point it means we never found a newline
-    // and we can just write the original string
+    // begin advances only when a character is replaced or removed.
+    // If it is still zero, the entire input can be copied unchanged.
+    // Use the reserved buffer: constructing another string here would
+    // keep two paste-sized allocations alive until the return.
     if (begin == 0)
     {
-        return std::wstring{ wstr };
+        filtered.assign(wstr);
     }
     else
     {
@@ -699,8 +699,8 @@ std::wstring Utils::FilterStringForPaste(const std::wstring_view wstr, const Fil
         // we may have removed some characters, so we may not need as much space
         // as we reserved earlier
         filtered.shrink_to_fit();
-        return filtered;
     }
+    return filtered;
 }
 
 // Routine Description:
