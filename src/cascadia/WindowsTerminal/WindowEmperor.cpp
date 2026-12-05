@@ -861,7 +861,7 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
 
     WT_STARTUP_MARK("mutexAcquired");
     ensureWindowsAppRuntimeForUnpackagedRun();
-    WT_STARTUP_MARK("appRuntimeReady");
+    WT_STARTUP_MARK("appRuntimeReady"); WT_STARTUP_MARK([]() noexcept { try { return winrt::Microsoft::UI::Composition::CompositionEngine::TrySetProcessEngine(winrt::Microsoft::UI::Composition::CompositionEngineType::System) ? "sysEngineSet" : "sysEngineRefused"; } catch (...) { return "sysEngineThrew"; } }()); // Use the System composition engine when the OS supports it (before any XAML); otherwise this is a no-op.
     const auto prewarming = prewarmActivationFactories();
 
     // !! LOAD BEARING !!
