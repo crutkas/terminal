@@ -24,9 +24,25 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         // Preserve til::u16u8's input limit even when the text would fit as ASCII.
         RETURN_HR_IF(E_ABORT, input.size() > INT_MAX / 3);
 
-        const auto nonAscii = std::any_of(input.begin(), input.end(), [](wchar_t ch) { return ch > 0x7f; });
         const auto length = static_cast<int>(input.size());
-        const auto capacity = nonAscii ? length * 3 : length;
+        auto capacity = length;
+        const auto firstNonAscii = std::find_if(input.begin(), input.end(), [](wchar_t ch) { return ch > 0x7f; });
+        if (firstNonAscii != input.end())
+        {
+            const auto suffixLength = static_cast<int>(input.end() - firstNonAscii);
+            capacity += 2 * suffixLength; // Only the suffix may need up to three bytes per code unit.
+            if (static_cast<size_t>(capacity) > output.capacity())
+            {
+                // Measure before growing the reusable buffer. The ASCII prefix already has a known byte count.
+                const auto suffixBytes = WideCharToMultiByte(CP_UTF8, 0, &*firstNonAscii, suffixLength, nullptr, 0, nullptr, nullptr);
+                if (!suffixBytes)
+                {
+                    return E_UNEXPECTED;
+                }
+                capacity = (length - suffixLength) + suffixBytes;
+            }
+        }
+
         output.resize(capacity);
         const auto written = WideCharToMultiByte(CP_UTF8, 0, input.data(), length, output.data(), capacity, nullptr, nullptr);
         output.resize(written);

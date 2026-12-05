@@ -4,6 +4,7 @@
 // Standalone: cl /nologo /std:c++20 /EHsc /O2 /I <WIL-include> ConptyInputEncodingTests.cpp
 #include "ConptyInputEncoding.h"
 
+#include <algorithm>
 #include <cstdio>
 
 using winrt::Microsoft::Terminal::TerminalConnection::implementation::EncodeConptyInput;
@@ -25,6 +26,25 @@ int main()
     if (EncodeConptyInput(paste, output) != S_OK || output != expected || output.capacity() > expected.capacity())
     {
         std::puts("An ASCII paste should need only the capacity of its wire bytes.");
+        return 1;
+    }
+
+    std::string mixed;
+    paste.back() = L'\u754c';
+    expected.replace(expected.size() - 1, 1, "\xe7\x95\x8c");
+    if (EncodeConptyInput(paste, mixed) != S_OK || mixed != expected || mixed.capacity() > expected.capacity())
+    {
+        std::puts("One non-ASCII character should not triple the capacity of a paste.");
+        return 1;
+    }
+
+    // Move the same character to the start: the wire length still fits, but the suffix bound no longer does.
+    std::rotate(paste.begin(), paste.end() - 1, paste.end());
+    std::rotate(expected.begin(), expected.end() - 3, expected.end());
+    const auto storage = mixed.data();
+    if (EncodeConptyInput(paste, mixed) != S_OK || mixed != expected || mixed.data() != storage)
+    {
+        std::puts("A mixed paste that fits should reuse the existing buffer.");
         return 1;
     }
 
