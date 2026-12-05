@@ -868,6 +868,30 @@ class InputBufferTests
         }
     }
 
+    TEST_METHOD(WriteStringWrapsAcrossEndOfCharacterRing)
+    {
+        InputBuffer actual;
+        actual.WriteString(L"abcdefghijklmn");
+        InputEventQueue consumed;
+        VERIFY_NT_SUCCESS(actual.Read(consumed, 12, false, false, true, false));
+        VERIFY_ARE_EQUAL(12u, consumed.size());
+
+        // m and n remain in the 16-slot ring. x and y fit at the end; NUL and z wrap to the front.
+        actual.WriteString({ L"xy\0z", 4 });
+
+        const auto nulKey = OneCoreSafeVkKeyScanW(0);
+        DWORD nulState = 0;
+        WI_SetFlagIf(nulState, SHIFT_PRESSED, WI_IsFlagSet(nulKey, 0x100));
+        WI_SetFlagIf(nulState, LEFT_CTRL_PRESSED, WI_IsFlagSet(nulKey, 0x200));
+        WI_SetFlagIf(nulState, LEFT_ALT_PRESSED, WI_IsFlagSet(nulKey, 0x400));
+
+        InputBuffer expected;
+        const auto key = [](const wchar_t ch) { return SynthesizeKeyEvent(true, 1, 0, 0, ch, 0); };
+        expected.Write(std::array{ key(L'm'), key(L'n'), key(L'x'), key(L'y'),
+                                   SynthesizeKeyEvent(true, 1, LOBYTE(nulKey), 0, L'\0', nulState), key(L'z') });
+        VerifySameEvents(expected, actual, 3, true);
+    }
+
     TEST_METHOD(WriteStringCoalescesWithKeyEvents)
     {
         InputBuffer inputBuffer;
