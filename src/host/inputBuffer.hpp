@@ -143,7 +143,8 @@ private:
         }
 
         // Appends all values, or none of them if we run out of memory.
-        void append(const std::span<const T> values)
+        template<typename Range>
+        void append(const Range& values)
         {
             if (values.empty())
             {
@@ -307,7 +308,7 @@ private:
     void _writeRecord(CONSOLE_INFORMATION& gci, const INPUT_RECORD& inEvent, bool vtInputMode, bool coalesce, size_t& eventsWritten);
     bool _CoalesceEvent(const INPUT_RECORD& inEvent);
     void _writeString(const std::wstring_view& text);
-    void _pushRun(RunKind kind);
+    void _pushRun(RunKind kind, size_t count = 1);
     void _pushRecord(const INPUT_RECORD& record);
     void _pushRecords(std::span<const INPUT_RECORD> records);
     bool _isOutputControlKey(const CONSOLE_INFORMATION& gci, const INPUT_RECORD& record) const noexcept;

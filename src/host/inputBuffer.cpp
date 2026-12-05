@@ -4,6 +4,7 @@
 #include "precomp.h"
 #include "inputBuffer.hpp"
 
+#include <ranges>
 #include <til/bytes.h>
 #include <til/unicode.h>
 
@@ -1065,8 +1066,12 @@ bool InputBuffer::IsInVirtualTerminalInputMode() const
 
 void InputBuffer::_writeString(const std::wstring_view& text)
 {
-    for (const auto& wch : text)
+    if (text.empty())
     {
+        return;
+    }
+
+    const auto chars = std::views::transform(text, [](const wchar_t wch) {
         TypedChar ch{ wch, 0, 0, 0 };
         if (wch == UNICODE_NULL)
         {
@@ -1075,8 +1080,14 @@ void InputBuffer::_writeString(const std::wstring_view& text)
             ch.virtualKey = LOBYTE(zeroKey);
             ch.modifiers = HIBYTE(zeroKey);
         }
-        _pushChar(ch, RunKind::Raw);
-    }
+        return ch;
+    });
+
+    auto& s = _storage;
+    s.runs.reserve_one();
+    s.chars.append(chars);
+    _pushRun(RunKind::Raw, text.size());
+    s.events += text.size();
 }
 
 size_t InputBuffer::_charEventCount(const TypedChar& ch, const RunKind kind) noexcept
@@ -1100,15 +1111,15 @@ size_t InputBuffer::_charToEvents(const TypedChar& ch, const RunKind kind, std::
     return 1;
 }
 
-void InputBuffer::_pushRun(const RunKind kind)
+void InputBuffer::_pushRun(const RunKind kind, const size_t count)
 {
     auto& runs = _storage.runs;
     if (!runs.empty() && runs.back().kind == kind)
     {
-        runs.back().count++;
+        runs.back().count += count;
         return;
     }
-    runs.push_back({ 1, kind });
+    runs.push_back({ count, kind });
 }
 
 void InputBuffer::_pushRecord(const INPUT_RECORD& record)
@@ -1133,14 +1144,7 @@ void InputBuffer::_pushRecords(const std::span<const INPUT_RECORD> records)
     s.records.reserve(records.size());
     s.runs.reserve_one();
     s.records.append(records);
-    if (!s.runs.empty() && s.runs.back().kind == RunKind::Records)
-    {
-        s.runs.back().count += records.size();
-    }
-    else
-    {
-        s.runs.push_back({ records.size(), RunKind::Records });
-    }
+    _pushRun(RunKind::Records, records.size());
     s.events += records.size();
 }
 
