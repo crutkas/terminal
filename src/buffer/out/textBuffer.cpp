@@ -212,23 +212,28 @@ ROW& TextBuffer::_getRowByOffsetDirect(size_t offset)
     return *reinterpret_cast<ROW*>(row);
 }
 
+static size_t physicalRowOffset(til::CoordType y, const til::CoordType firstRow, const uint16_t height) noexcept
+{
+    // Reduce out-of-range coordinates before adding firstRow so the sum cannot overflow.
+    if (y < 0 || y >= height) [[unlikely]]
+    {
+        y %= height;
+        if (y < 0)
+        {
+            y += height;
+        }
+    }
+
+    const auto offset = firstRow + y;
+    // Wrap within the data rows before skipping physical slot 0 (the scratchpad).
+    return gsl::narrow_cast<size_t>(offset < height ? offset : offset - height) + 1;
+}
+
 // See GetRowByOffset().
 ROW& TextBuffer::_getRow(til::CoordType y) const
 {
-    // Rows are stored circularly, so the index you ask for is offset by the start position and mod the total of rows.
-    auto offset = (_firstRow + y) % _height;
-
-    // Support negative wrap around. This way an index of -1 will
-    // wrap to _rowCount-1 and make implementing scrolling easier.
-    if (offset < 0)
-    {
-        offset += _height;
-    }
-
-    // We add 1 to the row offset, because row "0" is the one returned by GetScratchpadRow().
-    // See GetScratchpadRow() for more explanation.
 #pragma warning(suppress : 26492) // Don't use const_cast to cast away const or volatile (type.3).
-    return const_cast<TextBuffer*>(this)->_getRowByOffsetDirect(gsl::narrow_cast<size_t>(offset) + 1);
+    return const_cast<TextBuffer*>(this)->_getRowByOffsetDirect(physicalRowOffset(y, _firstRow, _height));
 }
 
 // Returns the "user-visible" index of the last committed row, which can be used
@@ -246,12 +251,7 @@ til::CoordType TextBuffer::_estimateOffsetOfLastCommittedRow() const noexcept
 
 bool TextBuffer::_isRowCommitted(til::CoordType y) const noexcept
 {
-    auto offset = (_firstRow + y + 1 /* account for the scratch row */) % _height;
-    if (offset < 0)
-    {
-        offset += _height;
-    }
-    const auto row = _buffer.get() + _bufferRowStride * offset;
+    const auto row = _buffer.get() + _bufferRowStride * physicalRowOffset(y, _firstRow, _height);
     return row < _commitWatermark;
 }
 
