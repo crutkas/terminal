@@ -2270,6 +2270,10 @@
     <value>default</value>
     <comment>Text label displayed adjacent to a "color scheme" entry signifying that it is currently set as the default color scheme to be used.</comment>
   </data>
+  <data name="ColorScheme_InUseTag.Text" xml:space="preserve">
+    <value>In use</value>
+    <comment>Text label displayed next to a color scheme in the color scheme gallery when at least one profile uses that scheme.</comment>
+  </data>
   <data name="ColorScheme_SetAsDefaultButton.Content" xml:space="preserve">
     <value>Set as default</value>
     <comment>Text label for a button that, when invoked, sets the selected color scheme as the default scheme to use.</comment>
