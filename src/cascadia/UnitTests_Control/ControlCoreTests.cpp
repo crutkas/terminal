@@ -2,8 +2,12 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include <winrt/Microsoft.UI.Xaml.h>
+#include <winrt/Microsoft.UI.Xaml.Automation.Peers.h>
+#include <winrt/Microsoft.UI.Xaml.Automation.Provider.h>
 #include "../TerminalControl/EventArgs.h"
 #include "../TerminalControl/ControlCore.h"
+#include "../TerminalControl/XamlUiaTextRange.h"
 #include "MockControlSettings.h"
 #include "MockConnection.h"
 #include "../../inc/TestUtils.h"
@@ -37,6 +41,12 @@ namespace ControlUnitTests
         TEST_METHOD(TestClearScreen);
         TEST_METHOD(TestClearAll);
         TEST_METHOD(TestReadEntireBuffer);
+        TEST_METHOD(TestProjectedFindText);
+        TEST_METHOD(TestProjectedFindTextBounds);
+        TEST_METHOD(TestFindTextAtBufferEnd);
+        TEST_METHOD(TestFindTextAcrossHardBreak);
+        TEST_METHOD(TestFindTextDirection);
+        TEST_METHOD(TestFindTextClippedRange);
 
         TEST_METHOD(TestSelectCommandSimple);
         TEST_METHOD(TestSelectOutputSimple);
@@ -371,6 +381,264 @@ namespace ControlUnitTests
         Log::Comment(L"Check the buffer contents");
         VERIFY_ARE_EQUAL(L"This is some text\r\nwith varying amounts\r\nof whitespace\r\n",
                          core->ReadEntireBuffer());
+    }
+
+    void ControlCoreTests::TestProjectedFindText()
+    {
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        _standardInit(core);
+        conn->WriteInput(winrt_wstring_to_array_view(L"before needle after\r\n"));
+
+        // Text search does not need a XAML element or screen geometry.
+        ::Microsoft::WRL::ComPtr<::Microsoft::Terminal::TermControlUiaProvider> provider;
+        THROW_IF_FAILED(::Microsoft::WRL::MakeAndInitialize<::Microsoft::Terminal::TermControlUiaProvider>(&provider, core->GetRenderData(), nullptr));
+
+        wil::com_ptr<::ITextRangeProvider> nativeRange;
+        THROW_IF_FAILED(provider->get_DocumentRange(nativeRange.put()));
+        const auto documentRange = winrt::make<Control::implementation::XamlUiaTextRange>(nativeRange.get(), nullptr);
+        static_cast<void>(nativeRange.detach()); // the wrapper owns it now
+
+        // The native provider reports a miss as S_OK and no range.
+        {
+            wil::com_ptr<::ITextRangeProvider> nativeDocument, nativeHit;
+            THROW_IF_FAILED(provider->get_DocumentRange(nativeDocument.put()));
+            const auto query = wil::make_bstr(L"missing");
+            VERIFY_SUCCEEDED(nativeDocument->FindText(query.get(), FALSE, FALSE, nativeHit.put()));
+            VERIFY_IS_NULL(nativeHit.get());
+        }
+
+        // A miss must come back as a null range, not a wrapper around a null provider.
+        VERIFY_IS_FALSE(static_cast<bool>(documentRange.FindText(L"missing", false, false)));
+
+        const auto match = documentRange.FindText(L"needle", false, false);
+        VERIFY_IS_TRUE(static_cast<bool>(match));
+        VERIFY_ARE_EQUAL(L"needle", match.GetText(-1));
+
+        const auto backward = documentRange.FindText(L"needle", true, false);
+        VERIFY_IS_TRUE(static_cast<bool>(backward));
+        VERIFY_ARE_EQUAL(L"needle", backward.GetText(-1));
+
+        // A hit that exactly fills the range searched is found in both directions...
+        for (const auto searchBackward : { false, true })
+        {
+            const auto same = match.FindText(L"needle", searchBackward, false);
+            VERIFY_IS_TRUE(static_cast<bool>(same));
+            VERIFY_ARE_EQUAL(L"needle", same.GetText(-1));
+        }
+
+        // ...while text that only exists outside it is a miss (the native provider returns no range).
+        VERIFY_IS_FALSE(static_cast<bool>(match.FindText(L"before", false, false)));
+        VERIFY_IS_FALSE(static_cast<bool>(match.FindText(L"after", true, false)));
+    }
+
+    void ControlCoreTests::TestProjectedFindTextBounds()
+    {
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        _standardInit(core);
+        conn->WriteInput(winrt_wstring_to_array_view(L"needleXneedleY\r\n"));
+        conn->WriteInput(winrt_wstring_to_array_view(L"01234567890123456789012345678ZQ!"));
+
+        ::Microsoft::WRL::ComPtr<::Microsoft::Terminal::TermControlUiaProvider> provider;
+        THROW_IF_FAILED(::Microsoft::WRL::MakeAndInitialize<::Microsoft::Terminal::TermControlUiaProvider>(&provider, core->GetRenderData(), nullptr));
+        wil::com_ptr<::ITextRangeProvider> nativeRange;
+        THROW_IF_FAILED(provider->get_DocumentRange(nativeRange.put()));
+        const auto document = winrt::make<Control::implementation::XamlUiaTextRange>(nativeRange.get(), nullptr);
+        (void)nativeRange.detach();
+
+        const auto first = document.FindText(L"needle", false, false);
+        const auto last = document.FindText(L"needle", true, false);
+        const auto adjacent = document.FindText(L"X", false, false);
+        const auto wrap = document.FindText(L"ZQ", false, false);
+        const auto rowEnd = document.FindText(L"Z", false, false);
+        VERIFY_IS_TRUE(static_cast<bool>(first));
+        VERIFY_IS_TRUE(static_cast<bool>(last));
+        VERIFY_IS_TRUE(static_cast<bool>(adjacent));
+        VERIFY_IS_TRUE(static_cast<bool>(wrap));
+        VERIFY_IS_TRUE(static_cast<bool>(rowEnd));
+        using Endpoint = winrt::Microsoft::UI::Xaml::Automation::Text::TextPatternRangeEndpoint;
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"needle" }, std::wstring_view{ first.GetText(-1) });
+        VERIFY_ARE_EQUAL(0, first.CompareEndpoints(Endpoint::End, adjacent, Endpoint::Start));
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"needle" }, std::wstring_view{ last.GetText(-1) });
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"need" }, std::wstring_view{ first.GetText(4) });
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"X" }, std::wstring_view{ adjacent.GetText(-1) });
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"ZQ" }, std::wstring_view{ wrap.GetText(-1) });
+        VERIFY_ARE_EQUAL(std::wstring_view{ L"Z" }, std::wstring_view{ rowEnd.GetText(-1) });
+        VERIFY_IS_TRUE(static_cast<bool>(first.FindText(L"needle", false, false)));
+        VERIFY_IS_FALSE(static_cast<bool>(first.FindText(L"X", false, false)));
+        VERIFY_IS_TRUE(first.GetText(0).empty());
+        const auto empty = first.Clone();
+        empty.MoveEndpointByRange(Endpoint::End, empty, Endpoint::Start);
+        VERIFY_IS_TRUE(empty.GetText(-1).empty());
+    }
+
+    void ControlCoreTests::TestFindTextAtBufferEnd()
+    {
+        for (const auto wrapped : { false, true })
+        {
+            auto [settings, conn] = _createSettingsAndConnection();
+            settings->HistorySize(0);
+            auto core = createCore(*settings, *conn);
+            _standardInit(core);
+            auto& buffer = core->_terminal->GetTextBuffer();
+            const auto size = buffer.GetSize();
+            const auto row = size.BottomInclusive();
+            const auto width = size.Width();
+            const auto text = std::wstring(static_cast<size_t>(width - 4), L'x') + L"tail";
+            RowWriteState state{ .text = text };
+            buffer.Replace(row, TextAttribute{}, state);
+            buffer.GetMutableRowByOffset(row).SetWrapForced(wrapped);
+
+            ::Microsoft::WRL::ComPtr<::Microsoft::Terminal::TermControlUiaProvider> provider;
+            THROW_IF_FAILED(::Microsoft::WRL::MakeAndInitialize<::Microsoft::Terminal::TermControlUiaProvider>(&provider, core->GetRenderData(), nullptr));
+            wil::com_ptr<::ITextRangeProvider> range;
+            THROW_IF_FAILED(provider->get_DocumentRange(range.put()));
+            for (const auto backwards : { false, true })
+            {
+                for (const auto newline : { false, true })
+                {
+                    if (wrapped && newline)
+                    {
+                        continue;
+                    }
+                    Log::Comment(NoThrowString().Format(L"Final physical row: wrapped=%d, backwards=%d, newline=%d", wrapped, backwards, newline));
+                    wil::com_ptr<::ITextRangeProvider> hit;
+                    const auto query = wil::make_bstr(newline ? L"tail\n" : L"tail");
+                    VERIFY_SUCCEEDED(range->FindText(query.get(), backwards, FALSE, hit.put()));
+                    VERIFY_IS_NOT_NULL(hit.get());
+                    auto& found = static_cast<::Microsoft::Console::Types::UiaTextRangeBase&>(*hit.get());
+                    const auto expectedEnd = newline ? til::point{ 0, row + 1 } : til::point{ width, row };
+                    const std::wstring_view expectedText{ newline ? L"tail\r\n" : L"tail" };
+                    const WEX::TestExecution::DisableVerifyExceptions disableExceptionsScope;
+                    VERIFY_ARE_EQUAL((til::point{ width - 4, row }), found.GetEndpoint(TextPatternRangeEndpoint_Start));
+                    VERIFY_ARE_EQUAL(expectedEnd, found.GetEndpoint(TextPatternRangeEndpoint_End));
+                    wil::unique_bstr actual;
+                    VERIFY_SUCCEEDED(hit->GetText(-1, actual.put()));
+                    VERIFY_ARE_EQUAL(expectedText, (std::wstring_view{ actual.get(), SysStringLen(actual.get()) }));
+                    if (newline)
+                    {
+                        VERIFY_IS_FALSE(found.SetEndpoint(TextPatternRangeEndpoint_Start, { width, row }));
+                        VERIFY_ARE_EQUAL((til::point{ width, row }), found.GetEndpoint(TextPatternRangeEndpoint_Start));
+                        VERIFY_ARE_EQUAL((til::point{ 0, row + 1 }), found.GetEndpoint(TextPatternRangeEndpoint_End));
+                        wil::unique_bstr newlineText;
+                        VERIFY_SUCCEEDED(hit->GetText(-1, newlineText.put()));
+                        VERIFY_ARE_EQUAL(std::wstring_view{ L"\r\n" }, (std::wstring_view{ newlineText.get(), SysStringLen(newlineText.get()) }));
+                    }
+                }
+            }
+        }
+    }
+
+    void ControlCoreTests::TestFindTextAcrossHardBreak()
+    {
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        _standardInit(core);
+        auto& buffer = core->_terminal->GetTextBuffer();
+        const auto width = buffer.GetSize().Width();
+        constexpr til::CoordType row = 5;
+        const auto text = std::wstring(static_cast<size_t>(width - 1), L'x') + L"l";
+        RowWriteState first{ .text = text };
+        RowWriteState next{ .text = L"X" };
+        buffer.Replace(row, TextAttribute{}, first);
+        buffer.Replace(row + 1, TextAttribute{}, next);
+        buffer.GetMutableRowByOffset(row).SetWrapForced(false);
+
+        ::Microsoft::WRL::ComPtr<::Microsoft::Terminal::TermControlUiaProvider> provider;
+        THROW_IF_FAILED(::Microsoft::WRL::MakeAndInitialize<::Microsoft::Terminal::TermControlUiaProvider>(&provider, core->GetRenderData(), nullptr));
+        wil::com_ptr<::ITextRangeProvider> range;
+        THROW_IF_FAILED(provider->get_DocumentRange(range.put()));
+        for (const auto backwards : { false, true })
+        {
+            const auto query = wil::make_bstr(L"\nX");
+            wil::com_ptr<::ITextRangeProvider> hit;
+            VERIFY_SUCCEEDED(range->FindText(query.get(), backwards, FALSE, hit.put()));
+            VERIFY_IS_NOT_NULL(hit.get());
+            auto& found = static_cast<::Microsoft::Console::Types::UiaTextRangeBase&>(*hit.get());
+            const WEX::TestExecution::DisableVerifyExceptions disableExceptionsScope;
+            VERIFY_ARE_EQUAL((til::point{ width, row }), found.GetEndpoint(TextPatternRangeEndpoint_Start));
+            VERIFY_ARE_EQUAL((til::point{ 1, row + 1 }), found.GetEndpoint(TextPatternRangeEndpoint_End));
+            wil::unique_bstr actual;
+            VERIFY_SUCCEEDED(hit->GetText(-1, actual.put()));
+            VERIFY_ARE_EQUAL(std::wstring_view{ L"\r\nX" }, (std::wstring_view{ actual.get(), SysStringLen(actual.get()) }));
+
+            VERIFY_IS_FALSE(found.SetEndpoint(TextPatternRangeEndpoint_End, { 0, row + 1 }));
+            wil::unique_bstr newlineText;
+            VERIFY_SUCCEEDED(hit->GetText(-1, newlineText.put()));
+            VERIFY_ARE_EQUAL(std::wstring_view{ L"\r\n" }, (std::wstring_view{ newlineText.get(), SysStringLen(newlineText.get()) }));
+        }
+    }
+
+    void ControlCoreTests::TestFindTextDirection()
+    {
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        _standardInit(core);
+        conn->WriteInput(winrt_wstring_to_array_view(L"needle one needle two\r\n"));
+
+        ::Microsoft::WRL::ComPtr<::Microsoft::Terminal::TermControlUiaProvider> provider;
+        THROW_IF_FAILED(::Microsoft::WRL::MakeAndInitialize<::Microsoft::Terminal::TermControlUiaProvider>(&provider, core->GetRenderData(), nullptr));
+        const auto query = wil::make_bstr(L"needle");
+
+        // Searching the same range again with the same text reuses its cached results; each search must still start
+        // from its own direction's end of the range: forward finds the first needle, backward the last.
+        const auto expect = [&](::ITextRangeProvider* range, const bool backward, const til::point start, const til::point end) {
+            wil::com_ptr<::ITextRangeProvider> hit;
+            VERIFY_SUCCEEDED(range->FindText(query.get(), backward, FALSE, hit.put()));
+            VERIFY_IS_NOT_NULL(hit.get());
+            const auto& found = static_cast<const ::Microsoft::Console::Types::UiaTextRangeBase&>(*hit.get());
+            VERIFY_ARE_EQUAL(start, found.GetEndpoint(TextPatternRangeEndpoint_Start));
+            VERIFY_ARE_EQUAL(end, found.GetEndpoint(TextPatternRangeEndpoint_End));
+        };
+        const til::point firstStart{ 0, 0 }, firstEnd{ 6, 0 }, lastStart{ 11, 0 }, lastEnd{ 17, 0 };
+
+        wil::com_ptr<::ITextRangeProvider> forwardFirst;
+        THROW_IF_FAILED(provider->get_DocumentRange(forwardFirst.put()));
+        expect(forwardFirst.get(), false, firstStart, firstEnd);
+        expect(forwardFirst.get(), true, lastStart, lastEnd);
+        expect(forwardFirst.get(), false, firstStart, firstEnd);
+
+        wil::com_ptr<::ITextRangeProvider> backwardFirst;
+        THROW_IF_FAILED(provider->get_DocumentRange(backwardFirst.put()));
+        expect(backwardFirst.get(), true, lastStart, lastEnd);
+        expect(backwardFirst.get(), false, firstStart, firstEnd);
+        expect(backwardFirst.get(), true, lastStart, lastEnd);
+    }
+
+    void ControlCoreTests::TestFindTextClippedRange()
+    {
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        _standardInit(core);
+        conn->WriteInput(winrt_wstring_to_array_view(L"needleXneedleY\r\n"));
+
+        ::Microsoft::WRL::ComPtr<::Microsoft::Terminal::TermControlUiaProvider> provider;
+        THROW_IF_FAILED(::Microsoft::WRL::MakeAndInitialize<::Microsoft::Terminal::TermControlUiaProvider>(&provider, core->GetRenderData(), nullptr));
+        const auto query = wil::make_bstr(L"needle");
+
+        // The needles are [0,6) and [7,13). A range holding all of one and part of the other finds the whole one in
+        // either direction; the partial one never counts, even when it's the nearer one in the search direction.
+        const auto find = [&](const til::point start, const til::point end, const bool backward) {
+            ::Microsoft::WRL::ComPtr<::Microsoft::Terminal::TermControlUiaTextRange> range;
+            THROW_IF_FAILED(::Microsoft::WRL::MakeAndInitialize<::Microsoft::Terminal::TermControlUiaTextRange>(&range, core->GetRenderData(), provider.Get(), start, end));
+            wil::com_ptr<::ITextRangeProvider> hit;
+            VERIFY_SUCCEEDED(range->FindText(query.get(), backward, FALSE, hit.put()));
+            return hit;
+        };
+        const auto expect = [&](const til::point start, const til::point end, const bool backward, const til::point hitStart, const til::point hitEnd) {
+            const auto hit = find(start, end, backward);
+            VERIFY_IS_NOT_NULL(hit.get());
+            const auto& found = static_cast<const ::Microsoft::Console::Types::UiaTextRangeBase&>(*hit.get());
+            VERIFY_ARE_EQUAL(hitStart, found.GetEndpoint(TextPatternRangeEndpoint_Start));
+            VERIFY_ARE_EQUAL(hitEnd, found.GetEndpoint(TextPatternRangeEndpoint_End));
+        };
+        for (const auto backward : { false, true })
+        {
+            expect({ 0, 0 }, { 9, 0 }, backward, { 0, 0 }, { 6, 0 });
+            expect({ 4, 0 }, { 13, 0 }, backward, { 7, 0 }, { 13, 0 });
+            VERIFY_IS_NULL(find({ 3, 0 }, { 10, 0 }, backward).get());
+        }
     }
 
     static void _writePrompt(const winrt::com_ptr<MockConnection>& conn, const std::wstring_view& path)

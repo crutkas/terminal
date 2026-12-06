@@ -5,6 +5,7 @@
 
 #include "AppKeyBindings.g.h"
 #include "ShortcutActionDispatch.h"
+#include "../TerminalSettingsModel/KeySequenceMatcher.h"
 
 // fwdecl unittest classes
 namespace TerminalAppLocalTests
@@ -28,6 +29,10 @@ namespace winrt::TerminalApp::implementation
         winrt::Microsoft::Terminal::Settings::Model::IActionMapView _actionMap{ nullptr };
 
         winrt::TerminalApp::ShortcutActionDispatch _dispatch{ nullptr };
+
+        // Only exists if the settings bind any key sequences ("ctrl+b shift+5").
+        // Without them, TryKeyChord behaves exactly like before key sequences existed.
+        std::optional<::Microsoft::Terminal::Settings::Model::KeySequenceMatcher> _keySequences;
 
         friend class TerminalAppLocalTests::SettingsTests;
     };

@@ -284,11 +284,11 @@ static Handoff deserializeHandoffPayload(const uint8_t* beg, const uint8_t* end)
     return result;
 }
 
-// Unpackaged (portable/dev layout) runs only: WinUI 3 lives in the Windows App SDK framework package, which a
-// process without package identity must add to its package graph before touching any WinUI type.
-// Packaged runs (CascadiaPackage) already have it via the manifest, so this is a no-op for them.
-// Pins the exact framework the build was compiled against (2.6.4) and fails closed rather than picking another.
+// Unpackaged (portable/dev layout) runs only: WinUI 3 lives in the Windows App SDK framework package, which a process without
+// package identity must add to its package graph before touching any WinUI type; packaged runs already have it (no-op).
+// Pins the framework the build was compiled against (2.6.4) and fails closed. Self-contained portable builds use AppLocalRuntime.cpp.
 // Called only after acquiring the single-instance mutex: a process that just hands its command line off never needs it.
+#if !defined(MICROSOFT_WINDOWSAPPSDK_SELFCONTAINED)
 static void ensureWindowsAppRuntimeForUnpackagedRun()
 {
     UINT32 length = 0;
@@ -314,7 +314,7 @@ static void ensureWindowsAppRuntimeForUnpackagedRun()
         ExitProcess(static_cast<UINT>(hr));
     }
 }
-
+#endif
 // Either acquires unique ownership over the given `className` mutex,
 // or attempts to pass the commandline to the existing instance.
 static wil::unique_mutex acquireMutexOrAttemptHandoff(const wchar_t* className, int nCmdShow)

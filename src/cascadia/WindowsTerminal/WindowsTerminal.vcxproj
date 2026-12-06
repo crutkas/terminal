@@ -71,6 +71,7 @@
     <ClCompile Include="VirtualDesktopUtils.cpp" />
     <ClCompile Include="WindowEmperor.cpp" />
     <ClCompile Include="icon.cpp" />
+    <ClCompile Include="AppLocalRuntime.cpp" Condition="'$(WindowsAppSDKSelfContained)' == 'true'" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="WindowsTerminal.rc" />
@@ -182,9 +183,8 @@
 
   </Target>
 
-  <PropertyGroup>
-    <PrepareForRunDependsOn Condition="'$(BuildingInsideVisualStudio)'=='true' or '$(WTUnpackagedLayout)'=='true'">_WTPrepareUnpackagedLayoutForRun;$(PrepareForRunDependsOn)</PrepareForRunDependsOn>
-  </PropertyGroup>
+  <!-- Hooked in after common.nugetversions.targets (below), so it runs after the MSIX tooling's _GenerateProjectPriFile:
+       resources.pri must merge this build's $(TargetName).pri, not the previous build's. -->
 
   <!-- WinUI 2 only: WinUI 3 comes from the Windows App SDK framework package, added at runtime by main.cpp's bootstrap. -->
   <ItemGroup Condition="'$(TerminalWinAppSDK)' != 'true'">
@@ -214,7 +214,7 @@
       <DependencyExecutables Include="@(WTFullXamlAssets)" Condition="'%(WTFullXamlAssets.Extension)'=='.dll'" />
       <DependencyExecutables Include="$(OutDir)\..\OpenConsole.exe" />
       <DependencyExecutables Include="$(OutDir)\..\OpenConsoleInproc.dll" Condition="'$(EnableExperimentalInprocConpty)' == 'true'" />
-      <DependencyExecutables Include="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Foundation.$(TerminalWinAppSDKVersion)\runtimes\win-$(Platform)\native\Microsoft.WindowsAppRuntime.Bootstrap.dll" Condition="'$(TerminalWinAppSDK)' == 'true'" />
+      <DependencyExecutables Include="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Foundation.$(TerminalWinAppSDKVersion)\runtimes\win-$(Platform)\native\Microsoft.WindowsAppRuntime.Bootstrap.dll" Condition="'$(TerminalWinAppSDK)' == 'true' and '$(WindowsAppSDKSelfContained)' != 'true'" />
     </ItemGroup>
     <Delete Files="$(OutDir)\OpenConsoleInproc.dll" Condition="'$(EnableExperimentalInprocConpty)' != 'true' and Exists('$(OutDir)\OpenConsoleInproc.dll')" />
   </Target>
@@ -235,5 +235,9 @@
 
   <Import Project="$(OpenConsoleDir)\build\rules\GenerateSxsManifestsFromWinmds.targets" />
   <Import Project="$(OpenConsoleDir)src\common.nugetversions.targets" />
+
+  <PropertyGroup>
+    <PrepareForRunDependsOn Condition="'$(BuildingInsideVisualStudio)'=='true' or '$(WTUnpackagedLayout)'=='true'">$(PrepareForRunDependsOn);_WTPrepareUnpackagedLayoutForRun</PrepareForRunDependsOn>
+  </PropertyGroup>
 
 </Project>

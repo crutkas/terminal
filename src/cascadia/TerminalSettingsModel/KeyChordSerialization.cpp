@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "KeyChordSerialization.h"
 #include "KeyChordSerialization.g.cpp"
+#include "KeySequenceMatcher.h"
 
 #include <til/static_map.h>
 
@@ -372,4 +373,83 @@ Json::Value ConversionTrait<KeyChord>::ToJson(const KeyChord& val)
 std::string ConversionTrait<KeyChord>::TypeDescription() const
 {
     return "key chord";
+}
+
+// Function Description:
+// - Deserializes a key sequence: 2 or more key chords separated by spaces, like "ctrl+b shift+5".
+// - Strings with fewer than 2 chords aren't key sequences (that includes "ctrl+ ", which
+//   is ctrl+space), so that every string that was a valid key chord before stays one.
+// Return Value:
+// - the key chords, or an empty vector if the string isn't a valid key sequence
+std::vector<KeyChord> KeyChordSerialization::KeySequenceFromString(std::wstring_view str)
+{
+    std::vector<KeyChord> keys;
+    try
+    {
+        for (const auto& part : til::split_iterator{ str, L' ' })
+        {
+            if (part.empty())
+            {
+                continue;
+            }
+
+            // A chord made of modifiers only ("ctrl") has no key. Reject it before
+            // constructing a KeyChord, which asserts that it has a key.
+            auto hasKey = false;
+            for (const auto& name : til::split_iterator{ part, L'+' })
+            {
+                hasKey = hasKey || !(name.empty() || til::equals_insensitive_ascii(name, CTRL_KEY) || til::equals_insensitive_ascii(name, ALT_KEY) || til::equals_insensitive_ascii(name, SHIFT_KEY) || til::equals_insensitive_ascii(name, WIN_KEY));
+            }
+            if (!hasKey)
+            {
+                return {};
+            }
+
+            const auto chord = _fromString(part);
+            if (!chord || (!chord.Vkey() && !chord.ScanCode()) || ::Microsoft::Terminal::Settings::Model::IsModifierVkey(chord.Vkey()))
+            {
+                return {};
+            }
+            keys.emplace_back(chord);
+        }
+    }
+    catch (...)
+    {
+        return {};
+    }
+
+    if (keys.size() < 2)
+    {
+        return {};
+    }
+    return keys;
+}
+
+std::vector<KeyChord> KeyChordSerialization::KeySequenceFromJson(const Json::Value& json)
+{
+    if (json.isString())
+    {
+        // "keys": "ctrl+b shift+5"
+        return KeySequenceFromString(til::u8u16(json.asString()));
+    }
+    if (json.isArray() && json.size() == 1 && json[0].isString())
+    {
+        // "keys": [ "ctrl+b shift+5" ]
+        return KeySequenceFromString(til::u8u16(json[0].asString()));
+    }
+    return {};
+}
+
+std::wstring KeyChordSerialization::KeySequenceToString(const std::vector<KeyChord>& keys)
+{
+    std::wstring buffer;
+    for (const auto& chord : keys)
+    {
+        if (!buffer.empty())
+        {
+            buffer.push_back(L' ');
+        }
+        buffer.append(_toString(chord));
+    }
+    return buffer;
 }

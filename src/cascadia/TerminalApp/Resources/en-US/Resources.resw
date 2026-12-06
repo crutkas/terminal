@@ -1000,6 +1000,10 @@
   <data name="InvalidRegex" xml:space="preserve">
     <value>An invalid regular expression was found.</value>
   </data>
+  <data name="ShadowedKeyBinding" xml:space="preserve">
+    <value>• Found a key binding whose keys are also the start of a longer key sequence, like "ctrl+b" and "ctrl+b %". The key sequence wins, so the shorter key binding never runs. Remove one of them, or unbind the shorter one with "id": null.</value>
+    <comment>{Locked="\"ctrl+b\"","\"ctrl+b %\"","\"id\": null","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
   <data name="CmdAppHelpFooter" xml:space="preserve">
     <value>Note: Unrecognized arguments are automatically passed to the 'new-tab' subcommand.
 For example, 'wt -p "Ubuntu" -d C:\' is equivalent to 'wt new-tab -p "Ubuntu" -d C:\'.

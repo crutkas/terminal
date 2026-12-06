@@ -480,7 +480,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
             // GH#5098: Inform the engine of the opacity of the default text background.
             // GH#11315: Always do this, even if they don't have acrylic on.
-            _renderEngine->EnableTransparentBackground(_isBackgroundTransparent(), _defaultBackgroundOpacity());
+            _renderEngine->EnableTransparentBackground(_isBackgroundTransparent());
 
             _initializedTerminal.store(true, std::memory_order_relaxed);
         } // scope for TerminalLock
@@ -851,7 +851,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         if (_renderEngine)
         {
             const auto lock = _terminal->LockForWriting();
-            _renderEngine->EnableTransparentBackground(_isBackgroundTransparent(), _defaultBackgroundOpacity());
+            _renderEngine->EnableTransparentBackground(_isBackgroundTransparent());
             _renderer->NotifyPaintFrame();
         }
 
@@ -1012,7 +1012,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 _renderEngine->SetDisablePartialInvalidation(_settings.DisablePartialInvalidation());
                 _renderEngine->SetSoftwareRendering(_settings.SoftwareRendering());
                 // Inform the renderer of our opacity
-                _renderEngine->EnableTransparentBackground(_isBackgroundTransparent(), _defaultBackgroundOpacity());
+                _renderEngine->EnableTransparentBackground(_isBackgroundTransparent());
                 _renderFailures = 0; // We may have changed the engine; reset the failure counter.
 
                 // Trigger a redraw to repaint the window background and tab colors.
@@ -1068,7 +1068,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
             // Update the renderer as well. It might need to fall back from
             // cleartype -> grayscale if the BG is transparent / acrylic.
-            _renderEngine->EnableTransparentBackground(_isBackgroundTransparent(), _defaultBackgroundOpacity());
+            _renderEngine->EnableTransparentBackground(_isBackgroundTransparent());
             _renderer->NotifyPaintFrame();
 
             auto eventArgs = winrt::make_self<TransparencyChangedEventArgs>(Opacity());
@@ -2652,19 +2652,6 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // fully opaque background. Doing that would cover up our nice
         // transparency, or our acrylic, or our image.
         return Opacity() < 1.0f || !_settings.BackgroundImage().empty() || _settings.UseBackgroundImageForWindow();
-    }
-
-    // The opacity the renderer gives the "default background" when _isBackgroundTransparent() (B-06): WinUI 3
-    // doesn't show the RootGrid brush under the SwapChainPanel, so the profile tint at the profile's opacity has to
-    // be in the swap chain. A background image is drawn by XAML under the panel, so it keeps the fully transparent
-    // default background it had before.
-    float ControlCore::_defaultBackgroundOpacity()
-    {
-        if (!_settings.BackgroundImage().empty() || _settings.UseBackgroundImageForWindow())
-        {
-            return 0.0f;
-        }
-        return Opacity();
     }
 
     uint64_t ControlCore::OwningHwnd()

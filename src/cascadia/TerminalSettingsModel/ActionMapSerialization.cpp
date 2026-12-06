@@ -62,6 +62,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
             // if there are keys, extract them first
             Control::KeyChord keys{ nullptr };
+            KeySequence keySequence;
             if (withKeybindings && jsonBlock.isMember(JsonKey(KeysKey)))
             {
                 const auto keysJson{ jsonBlock[JsonKey(KeysKey)] };
@@ -71,7 +72,12 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
                 }
                 else
                 {
-                    JsonUtils::GetValueForKey(jsonBlock, KeysKey, keys);
+                    // "keys": "ctrl+b shift+5" is a key sequence. Anything else is parsed as a single key chord, like before.
+                    keySequence = KeyChordSerialization::KeySequenceFromJson(keysJson);
+                    if (keySequence.empty())
+                    {
+                        JsonUtils::GetValueForKey(jsonBlock, KeysKey, keys);
+                    }
                 }
             }
 
@@ -81,6 +87,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
                 auto command = Command::FromJson(jsonBlock, warnings, origin);
                 command->LogSettingChanges(_changeLog);
                 AddAction(*command, keys);
+                _TryUpdateKeySequence(*command, std::move(keySequence));
 
                 if (jsonBlock.isMember(JsonKey(ActionKey)) && !jsonBlock.isMember(JsonKey(IterateOnKey)) && origin == OriginTag::User &&
                     (!jsonBlock.isMember(JsonKey(IDKey)) || jsonBlock.isMember(JsonKey(KeysKey))))
@@ -124,6 +131,13 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
                         _changeLog.emplace(KeysKey);
                     }
                 }
+            }
+            else if (!keySequence.empty())
+            {
+                // this is a keybinding block for a key sequence
+                winrt::hstring idJson;
+                JsonUtils::GetValueForKey(jsonBlock, IDKey, idJson);
+                AddKeySequence(std::move(keySequence), idJson);
             }
         }
 
@@ -169,6 +183,15 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         {
             Json::Value keyIDPair{ Json::ValueType::objectValue };
             JsonUtils::SetValueForKey(keyIDPair, KeysKey, keys);
+            JsonUtils::SetValueForKey(keyIDPair, IDKey, cmdID);
+            keybindingsList.append(keyIDPair);
+        }
+
+        // Key sequences are serialized like key chords, as "keys": "ctrl+b shift+5"
+        for (const auto& [keys, cmdID] : _KeySequenceMap)
+        {
+            Json::Value keyIDPair{ Json::ValueType::objectValue };
+            keyIDPair[JsonKey(KeysKey)] = til::u16u8(KeyChordSerialization::KeySequenceToString(keys));
             JsonUtils::SetValueForKey(keyIDPair, IDKey, cmdID);
             keybindingsList.append(keyIDPair);
         }

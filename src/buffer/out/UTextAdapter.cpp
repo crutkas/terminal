@@ -414,7 +414,7 @@ til::point_span Microsoft::Console::ICU::BufferRangeFromMatch(UText* ut, URegula
     const auto& textBuffer = *static_cast<const TextBuffer*>(ut->context);
     til::point_span ret;
 
-    if (utextAccess(ut, nativeIndexBeg, true))
+    if (nativeIndexBeg != nativeIndexEnd && utextAccess(ut, nativeIndexBeg, true))
     {
         const auto y = accessCurrentRow(ut);
         ret.start.x = textBuffer.GetRowByOffset(y).GetLeadingColumnAtCharOffset(ut->chunkOffset);
@@ -425,15 +425,32 @@ til::point_span Microsoft::Console::ICU::BufferRangeFromMatch(UText* ut, URegula
         ret.start.y = accessRowRange(ut).begin;
     }
 
-    if (utextAccess(ut, nativeIndexEnd, true))
+    // The exclusive end is accessible from the preceding chunk, including at the UText's true end.
+    if (utextAccess(ut, nativeIndexEnd, false))
     {
         const auto y = accessCurrentRow(ut);
-        ret.end.x = textBuffer.GetRowByOffset(y).GetLeadingColumnAtCharOffset(ut->chunkOffset);
-        ret.end.y = y;
+        const auto& row = textBuffer.GetRowByOffset(y);
+        const auto textLength = row.GetText().size();
+        if (static_cast<size_t>(ut->chunkOffset) > textLength ||
+            (row.WasWrapForced() && static_cast<size_t>(ut->chunkOffset) == textLength && y + 1 < accessRowRange(ut).end))
+        {
+            ret.end = { 0, y + 1 };
+        }
+        else
+        {
+            ret.end.x = row.GetLeadingColumnAtCharOffset(ut->chunkOffset);
+            ret.end.y = y;
+        }
     }
     else
     {
         ret.end = ret.start;
+    }
+
+    // Forward access cannot resolve EOF. Map empty matches once, using their exclusive end.
+    if (nativeIndexBeg == nativeIndexEnd)
+    {
+        ret.start = ret.end;
     }
 
     return ret;

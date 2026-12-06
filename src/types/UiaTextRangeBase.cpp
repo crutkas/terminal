@@ -619,35 +619,35 @@ try
     RETURN_HR_IF(E_FAIL, !_pData->IsUiaDataInitialized());
 
     const std::wstring_view queryText{ text, SysStringLen(text) };
-    auto exclusiveBegin = _start;
+    const auto contained = [&](const til::point_span& span) noexcept { return span.start >= _start && span.end <= _end; };
 
-    // MovePastPoint() moves *past* the given point.
-    // -> We need to turn [_beg,_end) into (_beg,_end).
-    exclusiveBegin.x--;
+    // Search results are [start, end) spans in buffer order, like this range's [_start, _end). Forward finds the first
+    // one wholly inside the range, backward the last, whatever direction the cached results were made in. A span that
+    // only overlaps the range doesn't count. The cached results are reused; the buffer isn't searched again.
 
     if (_searcher.IsStale(*_pData, queryText, ignoreCase ? SearchFlag::CaseInsensitive : SearchFlag::None))
     {
         _searcher.Reset(*_pData, queryText, ignoreCase ? SearchFlag::CaseInsensitive : SearchFlag::None, searchBackward);
     }
-    _searcher.MovePastPoint(searchBackward ? _end : exclusiveBegin);
+    const auto& results = _searcher.Results();
 
-    til::point hitBeg{ til::CoordTypeMax, til::CoordTypeMax };
-    til::point hitEnd{ til::CoordTypeMin, til::CoordTypeMin };
-
-    if (const auto hit = _searcher.GetCurrent())
+    const til::point_span* hit = nullptr;
+    if (searchBackward)
     {
-        hitBeg = hit->start;
-        hitEnd = hit->end;
-        // we need to increment the position of end because it's exclusive
-        _pData->GetTextBuffer().GetSize().IncrementInBounds(hitEnd, true);
+        const auto it = std::find_if(results.rbegin(), results.rend(), contained);
+        hit = it != results.rend() ? &*it : nullptr;
     }
-
-    if (hitBeg >= _start && hitEnd <= _end)
+    else
+    {
+        const auto it = std::find_if(results.begin(), results.end(), contained);
+        hit = it != results.end() ? &*it : nullptr;
+    }
+    if (hit) // otherwise a miss: S_OK and no range
     {
         RETURN_IF_FAILED(Clone(ppRetVal));
         auto& range = static_cast<UiaTextRangeBase&>(**ppRetVal);
-        range._start = hitBeg;
-        range._end = hitEnd;
+        range._start = hit->start;
+        range._end = hit->end;
         UiaTracing::TextRange::FindText(*this, queryText, searchBackward, ignoreCase, range);
     }
 
@@ -992,8 +992,17 @@ std::wstring UiaTextRangeBase::_getTextValue(til::CoordType maxLength) const
         };
         THROW_HR_IF(E_FAIL, !isValid(_start) || !isValid(_end));
 
-        const auto req = TextBuffer::CopyRequest{ buffer, _start, _end, _blockRange, true, false, false, true };
+        auto req = TextBuffer::CopyRequest{ buffer, _start, _end, _blockRange, true, false, false, true };
+        // CopyRequest clamps to the last inclusive cell, but UIA endpoints are exclusive.
+        req.end = std::min(_end, til::point{ bufferSize.Width(), bufferSize.BottomInclusive() });
+        req.minX = std::min(req.beg.x, req.end.x);
+        req.maxX = std::max(req.beg.x, req.end.x);
         auto plainText = buffer.GetPlainText(req);
+
+        if (const auto endExclusive = bufferSize.EndExclusive(); _end.x == endExclusive.x && _end.y == endExclusive.y && !buffer.GetRowByOffset(bufferSize.BottomInclusive()).WasWrapForced())
+        {
+            plainText += L"\r\n";
+        }
 
         if (plainText.size() > maxLengthAsSize)
         {

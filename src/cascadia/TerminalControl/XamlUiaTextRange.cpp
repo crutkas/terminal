@@ -80,12 +80,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                                                   bool searchBackward,
                                                                   bool ignoreCase)
     {
-        UIA::ITextRangeProvider* pReturn;
+        wil::com_ptr<UIA::ITextRangeProvider> result; // a miss returns S_OK and no range
         const auto queryText = wil::make_bstr(text.c_str());
-
-        THROW_IF_FAILED(_uiaProvider->FindText(queryText.get(), searchBackward, ignoreCase, &pReturn));
-
-        auto xutr = winrt::make_self<XamlUiaTextRange>(pReturn, _parentProvider);
+        THROW_IF_FAILED(_uiaProvider->FindText(queryText.get(), searchBackward, ignoreCase, result.put()));
+        if (!result) { return nullptr; }
+        auto xutr = winrt::make_self<XamlUiaTextRange>(result.get(), _parentProvider);
+        static_cast<void>(result.detach()); // the wrapper owns the range once constructed
         return *xutr;
     }
 

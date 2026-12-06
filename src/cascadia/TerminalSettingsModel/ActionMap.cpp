@@ -337,7 +337,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
                             keysToReassign.insert_or_assign(key, inboxCmd->second.ID());
                         }
                     }
-
+                    _RedirectKeySequences(pair.first, inboxCmd->second.ID());
                     // remove this pair
                     return true;
                 }
@@ -622,7 +622,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         std::unordered_map<KeyChord, Model::Command, KeyChordHash, KeyChordEquality> globalHotkeys;
         std::unordered_map<KeyChord, Model::Command, KeyChordHash, KeyChordEquality> resolvedKeyToActionMap;
         std::vector<Model::Command> allCommandsVector;
-
+        _KeySequenceCachesValid = false;
         _PopulateCumulativeKeyMaps(_CumulativeKeyToActionMapCache, _CumulativeActionToKeyMapCache);
         _PopulateCumulativeActionMap(_CumulativeIDToActionMapCache);
 
@@ -657,7 +657,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
         // KeyChord --> ID
         actionMap->_KeyMap = _KeyMap;
-
+        actionMap->_KeySequenceMap = _KeySequenceMap;
         // ID --> Command
         actionMap->_ActionMap.reserve(_ActionMap.size());
         for (const auto& [actionID, cmd] : _ActionMap)
@@ -707,7 +707,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         _NameMapCache = nullptr;
         _GlobalHotkeysCache = nullptr;
         _ResolvedKeyToActionMapCache = nullptr;
-
+        _KeySequenceCachesValid = false;
         // Handle nested commands
         const auto cmdImpl{ get_self<Command>(cmd) };
         if (cmdImpl->IsNestedCommand())
@@ -1232,7 +1232,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
             // update _ActionMap with the ID change
             _ActionMap.erase(oldID);
             _ActionMap.emplace(newID, cmd);
-
+            _RedirectKeySequences(oldID, newID);
             // update _KeyMap so that all keys that pointed to the old ID now point to the new ID
             std::vector<KeyChord> keysToRemap;
             for (const auto& [keys, cmdID] : _KeyMap)
@@ -1375,6 +1375,145 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         co_return winrt::single_threaded_vector<Model::Command>(_filterToSnippets(NameMap(),
                                                                                   currentCommandline,
                                                                                   localSnippets));
+    }
+#pragma endregion
+
+#pragma region KeySequences
+    // Method Description:
+    // - Returns true if any layer binds a key sequence (like "ctrl+b shift+5") to a command.
+    bool ActionMap::HasKeySequences()
+    {
+        _RefreshKeySequenceCaches();
+        return !_CumulativeKeySequenceCache.empty();
+    }
+
+    // Method Description:
+    // - Returns true if the given chords are the start of a longer, bound key sequence.
+    //   The caller should then wait for the next chord instead of running a key binding.
+    bool ActionMap::IsKeySequencePrefix(winrt::array_view<const Control::KeyChord> keys)
+    {
+        _RefreshKeySequenceCaches();
+        return !_KeySequencePrefixCache.empty() && _KeySequencePrefixCache.contains(KeySequence{ keys.begin(), keys.end() });
+    }
+
+    // Method Description:
+    // - Retrieves the command bound to the given key sequence.
+    // Return Value:
+    // - the command, or nullptr if the key sequence isn't bound (or explicitly unbound)
+    Model::Command ActionMap::GetActionByKeySequence(winrt::array_view<const Control::KeyChord> keys)
+    {
+        _RefreshKeySequenceCaches();
+        if (const auto it = _CumulativeKeySequenceCache.find(KeySequence{ keys.begin(), keys.end() }); it != _CumulativeKeySequenceCache.end())
+        {
+            return _GetActionByID(it->second);
+        }
+        return nullptr;
+    }
+
+    // Method Description:
+    // - Returns true if a key binding can never run, because its keys are also the
+    //   start of a longer key sequence. For instance "ctrl+b" when "ctrl+b %" is bound:
+    //   pressing ctrl+b waits for the next chord of the sequence instead.
+    bool ActionMap::HasShadowedKeyBindings()
+    {
+        _RefreshKeySequenceCaches();
+        for (const auto& prefix : _KeySequencePrefixCache)
+        {
+            const auto shadowed = prefix.size() == 1 ? GetActionByKeyChord(prefix.front()) != nullptr : _CumulativeKeySequenceCache.contains(prefix);
+            if (shadowed)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Method Description:
+    // - Binds a key sequence to the given command ID in this layer.
+    //   An empty ID explicitly unbinds the sequence, like it does for _KeyMap.
+    void ActionMap::AddKeySequence(KeySequence keys, const winrt::hstring& cmdID)
+    {
+        _KeySequenceMap.insert_or_assign(std::move(keys), cmdID);
+        _KeySequenceCachesValid = false;
+        _changeLog.emplace(KeysKey);
+    }
+
+    // Method Description:
+    // - The key sequence counterpart to _TryUpdateKeyChord().
+    void ActionMap::_TryUpdateKeySequence(const Model::Command& cmd, KeySequence keys)
+    {
+        // Like AddAction(), nested and iterable commands can't be bound to keys.
+        const auto cmdImpl{ get_self<Command>(cmd) };
+        if (keys.empty() || cmdImpl->IsNestedCommand() || cmdImpl->IterateOn() != ExpandCommandType::None)
+        {
+            return;
+        }
+
+        const auto action = cmd.ActionAndArgs().Action();
+        AddKeySequence(std::move(keys), action == ShortcutAction::Invalid ? hstring{} : cmd.ID());
+    }
+
+    // Method Description:
+    // - Points all key sequences of this layer that run oldID at newID instead.
+    void ActionMap::_RedirectKeySequences(const winrt::hstring& oldID, const winrt::hstring& newID)
+    {
+        for (auto& [_, cmdID] : _KeySequenceMap)
+        {
+            if (cmdID == oldID)
+            {
+                cmdID = newID;
+            }
+        }
+        _KeySequenceCachesValid = false;
+    }
+
+    // Method Description:
+    // - Recursively populate keySequenceMap with ours and our parents' key sequence -> id pairs.
+    //   Child's pairs override parents' pairs.
+    void ActionMap::_PopulateCumulativeKeySequenceMap(KeySequenceMap& keySequenceMap) const
+    {
+        for (const auto& [keys, cmdID] : _KeySequenceMap)
+        {
+            keySequenceMap.try_emplace(keys, cmdID);
+        }
+
+        for (const auto& parent : _parents)
+        {
+            parent->_PopulateCumulativeKeySequenceMap(keySequenceMap);
+        }
+    }
+
+    // Method Description:
+    // - Builds the caches that key sequence lookups use. Like the other key binding caches
+    //   this assumes that the layering (our parents) is complete before the first lookup.
+    void ActionMap::_RefreshKeySequenceCaches()
+    {
+        if (_KeySequenceCachesValid)
+        {
+            return;
+        }
+
+        _CumulativeKeySequenceCache.clear();
+        _KeySequencePrefixCache.clear();
+
+        KeySequenceMap cumulativeKeySequences;
+        _PopulateCumulativeKeySequenceMap(cumulativeKeySequences);
+        for (auto& [keys, cmdID] : cumulativeKeySequences)
+        {
+            // Skip explicitly unbound key sequences and ones whose command doesn't exist,
+            // so that they don't swallow the keys typed after their prefix.
+            if (cmdID.empty() || !_GetActionByID(cmdID))
+            {
+                continue;
+            }
+            for (size_t length = 1; length < keys.size(); ++length)
+            {
+                _KeySequencePrefixCache.emplace(keys.begin(), keys.begin() + length);
+            }
+            _CumulativeKeySequenceCache.emplace(keys, cmdID);
+        }
+
+        _KeySequenceCachesValid = true;
     }
 #pragma endregion
 }

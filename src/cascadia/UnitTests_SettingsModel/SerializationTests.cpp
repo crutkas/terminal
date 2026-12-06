@@ -55,6 +55,7 @@ namespace SettingsModelUnitTests
         TEST_METHOD(GeneratedActionIDsEqualForIdenticalCommands);
         TEST_METHOD(RoundtripLegacyToModernActions);
         TEST_METHOD(RoundtripUserActionsSameAsInBoxAreRemoved);
+        TEST_METHOD(RoundtripLegacyKeySequenceToModern);
         TEST_METHOD(RoundtripActionsSameNameDifferentCommandsAreRetained);
         TEST_METHOD(MultipleActionsAreCollapsed);
 
@@ -1191,6 +1192,68 @@ namespace SettingsModelUnitTests
         const auto newResult{ newSettings->ToJson() };
 
         VERIFY_ARE_EQUAL(toString(newResult), toString(oldResult));
+    }
+
+    void SerializationTests::RoundtripLegacyKeySequenceToModern()
+    {
+        static constexpr std::string_view oldSettingsJson{ R"(
+        {
+            "actions": [
+                {
+                    "command": "paste",
+                    "keys": "ctrl+b x"
+                },
+                {
+                    "command": { "action": "sendInput", "input": "hello" },
+                    "id": "User.SayHello",
+                    "keys": "ctrl+b h"
+                }
+            ]
+        })" };
+
+        // The paste action is the same as the inbox one, so it's removed from the
+        // user's file and its key sequence is pointed at the inbox action instead.
+        static constexpr std::string_view newSettingsJson{ R"(
+        {
+            "actions": [
+                {
+                    "command": { "action": "sendInput", "input": "hello" },
+                    "id": "User.SayHello"
+                }
+            ],
+            "keybindings": [
+                {
+                    "id": "Terminal.PasteFromClipboard",
+                    "keys": "ctrl+b x"
+                },
+                {
+                    "id": "User.SayHello",
+                    "keys": "ctrl+b h"
+                }
+            ]
+        })" };
+
+        implementation::SettingsLoader loader{ oldSettingsJson, implementation::LoadStringResource(IDR_DEFAULTS) };
+        loader.MergeInboxIntoUserSettings();
+        loader.FinalizeLayering();
+        VERIFY_IS_TRUE(loader.FixupUserSettings(), L"Validate that this will indicate we need to write them back to disk");
+        const auto settings = winrt::make_self<implementation::CascadiaSettings>(std::move(loader));
+        const auto oldResult{ settings->ToJson() };
+
+        implementation::SettingsLoader newLoader{ newSettingsJson, implementation::LoadStringResource(IDR_DEFAULTS) };
+        newLoader.MergeInboxIntoUserSettings();
+        newLoader.FinalizeLayering();
+        VERIFY_IS_FALSE(newLoader.FixupUserSettings(), L"Validate that there is no need to write back to disk");
+        const auto newSettings = winrt::make_self<implementation::CascadiaSettings>(std::move(newLoader));
+        const auto newResult{ newSettings->ToJson() };
+
+        VERIFY_ARE_EQUAL(toString(newResult), toString(oldResult));
+
+        const auto actionMap = newSettings->GlobalSettings().ActionMap();
+        const KeyChord ctrlB{ winrt::Windows::System::VirtualKeyModifiers::Control, static_cast<int32_t>('B'), 0 };
+        const KeyChord x{ winrt::Windows::System::VirtualKeyModifiers::None, static_cast<int32_t>('X'), 0 };
+        const std::vector<KeyChord> pasteKeys{ ctrlB, x };
+        VERIFY_ARE_EQUAL(L"Terminal.PasteFromClipboard", actionMap.GetActionByKeySequence(pasteKeys).ID());
     }
 
     void SerializationTests::RoundtripActionsSameNameDifferentCommandsAreRetained()

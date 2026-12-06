@@ -129,3 +129,8 @@ private:
     DWORD _mainThreadId = GetCurrentThreadId();
 #endif
 };
+
+#if defined(MICROSOFT_WINDOWSAPPSDK_SELFCONTAINED)
+// Self-contained portable builds: AppLocalRuntime.cpp replaces WindowEmperor.cpp's framework bootstrap.
+void ensureWindowsAppRuntimeForUnpackagedRun();
+#endif

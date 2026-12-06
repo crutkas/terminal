@@ -48,6 +48,32 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         }
     };
 
+    // A key sequence is 2 or more key chords pressed one after another, like "ctrl+b shift+5".
+    using KeySequence = std::vector<Control::KeyChord>;
+
+    struct KeySequenceHash
+    {
+        inline std::size_t operator()(const KeySequence& keys) const
+        {
+            uint64_t hash = 0;
+            for (const auto& key : keys)
+            {
+                hash = (hash * UINT64_C(0x100000001b3)) ^ key.Hash();
+            }
+            return static_cast<size_t>(hash);
+        }
+    };
+
+    struct KeySequenceEquality
+    {
+        inline bool operator()(const KeySequence& lhs, const KeySequence& rhs) const
+        {
+            return std::equal(lhs.begin(), lhs.end(), rhs.begin(), rhs.end(), KeyChordEquality{});
+        }
+    };
+
+    using KeySequenceMap = std::unordered_map<KeySequence, winrt::hstring, KeySequenceHash, KeySequenceEquality>;
+
     struct ActionArgFactory
     {
         ActionArgFactory() = default;
@@ -76,6 +102,10 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         bool IsKeyChordExplicitlyUnbound(const Control::KeyChord& keys) const;
         Control::KeyChord GetKeyBindingForAction(const winrt::hstring& cmdID);
         winrt::Windows::Foundation::Collections::IVector<Control::KeyChord> AllKeyBindingsForAction(const winrt::hstring& cmdID);
+        bool HasKeySequences();
+        bool IsKeySequencePrefix(winrt::array_view<const Control::KeyChord> keys);
+        Model::Command GetActionByKeySequence(winrt::array_view<const Control::KeyChord> keys);
+        bool HasShadowedKeyBindings();
 
         // population
         void AddAction(const Model::Command& cmd, const Control::KeyChord& keys);
@@ -92,6 +122,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         bool RebindKeys(const Control::KeyChord& oldKeys, const Control::KeyChord& newKeys);
         void DeleteKeyBinding(const Control::KeyChord& keys);
         void AddKeyBinding(Control::KeyChord keys, const winrt::hstring& cmdID);
+        void AddKeySequence(KeySequence keys, const winrt::hstring& cmdID);
         void RegisterKeyBinding(Control::KeyChord keys, Model::ActionAndArgs action);
         void DeleteUserCommand(const winrt::hstring& cmdID);
         void AddSendInputAction(winrt::hstring name, winrt::hstring input, const Control::KeyChord keys);
@@ -120,6 +151,10 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
         void _TryUpdateActionMap(const Model::Command& cmd);
         void _TryUpdateKeyChord(const Model::Command& cmd, const Control::KeyChord& keys);
+        void _TryUpdateKeySequence(const Model::Command& cmd, KeySequence keys);
+        void _RedirectKeySequences(const winrt::hstring& oldID, const winrt::hstring& newID);
+        void _PopulateCumulativeKeySequenceMap(KeySequenceMap& keySequenceMap) const;
+        void _RefreshKeySequenceCaches();
 
         static std::unordered_map<hstring, Model::Command> _loadLocalSnippets(const std::filesystem::path& currentWorkingDirectory);
 
@@ -159,6 +194,15 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         til::shared_mutex<std::unordered_map<std::filesystem::path, std::unordered_map<hstring, Model::Command>>> _cwdLocalSnippetsCache{};
 
         std::set<std::string> _changeLog;
+
+        // _KeySequenceMap is the map of key sequences -> action IDs defined in this layer.
+        // It's kept apart from _KeyMap, because everything that consumes _KeyMap
+        // (the settings UI included) expects a single key chord per binding.
+        KeySequenceMap _KeySequenceMap;
+        // The key sequences of all layers that resolve to a command, and all of their proper prefixes.
+        KeySequenceMap _CumulativeKeySequenceCache;
+        std::unordered_set<KeySequence, KeySequenceHash, KeySequenceEquality> _KeySequencePrefixCache;
+        bool _KeySequenceCachesValid{ false };
 
         friend class SettingsModelUnitTests::KeyBindingsTests;
         friend class SettingsModelUnitTests::DeserializationTests;

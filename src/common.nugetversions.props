@@ -50,12 +50,25 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(TerminalWinAppSDK)' == 'true'">
     <UseWinUI>true</UseWinUI>
-    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
-    <!-- We are always packaged (CascadiaPackage); never use the unpackaged bootstrapper or auto-initializers. -->
+    <!-- WTSelfContained=true with WTUnpackagedLayout=true (the portable zip): only the WindowsTerminal app becomes self-contained.
+         It carries the Windows App SDK runtime next to the exe and declares its classes in the exe manifest (reg-free WinRT), so it
+         runs where no Windows App Runtime is installed. Libraries can't be self-contained, and every other build stays
+         framework-dependent. -->
+    <WindowsAppSDKSelfContained Condition="'$(WTSelfContained)' == 'true' and '$(WTUnpackagedLayout)' == 'true' and '$(ProjectName)' == 'WindowsTerminal'">true</WindowsAppSDKSelfContained>
+    <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)' != 'true'">false</WindowsAppSDKSelfContained>
+    <!-- Never use the bootstrapper or auto-initializers: WindowEmperor.cpp (framework) or AppLocalRuntime.cpp (self-contained)
+         prepares the runtime after the single-instance handoff. -->
     <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
     <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
     <WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
   </PropertyGroup>
+  <!-- The self-contained targets take their payload (runtimes-framework) and reg-free WinRT classes (package.appxfragment) from
+       these component packages; the metapackage would list them, but we consume the components directly. -->
+  <ItemGroup Condition="'$(TerminalWinAppSDK)' == 'true' and '$(WindowsAppSDKSelfContained)' == 'true'">
+    <WindowsAppSdkComponentPackages Include="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Foundation.$(TerminalWinAppSDKVersion)\" />
+    <WindowsAppSdkComponentPackages Include="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.InteractiveExperiences.$(TerminalWinAppSDKVersion)\" />
+    <WindowsAppSdkComponentPackages Include="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.WinUI.$(TerminalWinAppSDKVersion)\" />
+  </ItemGroup>
   <ImportGroup Condition="'$(TerminalWinAppSDK)' == 'true'">
     <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.Windows.SDK.BuildTools.MSIX.$(TerminalMsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.props" Condition="Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.Windows.SDK.BuildTools.MSIX.$(TerminalMsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.props')" />
     <Import Project="$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Base.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Base.props" Condition="Exists('$(TerminalWinAppSDKPackagesRoot)Microsoft.WindowsAppSDK.Base.$(TerminalWinAppSDKVersion)\build\native\Microsoft.WindowsAppSDK.Base.props')" />
