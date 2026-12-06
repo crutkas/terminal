@@ -384,6 +384,19 @@ void AtlasEngine::EnableTransparentBackground(const bool isTransparent) noexcept
     }
 }
 
+// B-06: the alpha the default background gets while the background is transparent. Kept separate from
+// EnableTransparentBackground() (inlined into ControlCore functions ahead of StateMachine::ProcessString in the
+// .135 PGO order) so those callers stay byte-identical.
+void AtlasEngine::SetDefaultBackgroundOpacity(const f32 opacity) noexcept
+{
+    const auto alpha = gsl::narrow_cast<u8>(lrintf(std::clamp(opacity, 0.0f, 1.0f) * 255.0f));
+    if (_api.defaultBackgroundAlpha != alpha)
+    {
+        _api.defaultBackgroundAlpha = alpha;
+        _resolveTransparencySettings();
+    }
+}
+
 [[nodiscard]] HRESULT AtlasEngine::SetHwnd(const HWND hwnd) noexcept
 {
     if (_api.s->target->hwnd != hwnd)
@@ -522,7 +535,19 @@ void AtlasEngine::_resolveTransparencySettings() noexcept
         const auto s = _api.s.write();
         s->font.write()->antialiasingMode = antialiasingMode;
         s->target.write()->useAlpha = useAlpha;
-        _api.backgroundOpaqueMixin = useAlpha ? 0x00000000 : 0xff000000;
+    }
+
+    // With a transparent background the default background is drawn at defaultBackgroundAlpha (premultiplied by
+    // the backends). Under WinUI 3 the swap chain replaces whatever XAML draws below the SwapChainPanel instead of
+    // blending over it, so the tint for opacity < 100 has to be in the swap chain itself (B-06). A configured pixel
+    // shader (custom or retro) keeps the fully transparent default background it always got as its input.
+    const auto hasShader = !_api.s->misc->customPixelShaderPath.empty() || _api.s->misc->useRetroTerminalEffect;
+    const u32 mixin = !useAlpha ? 0xff000000 : hasShader ? 0x00000000 : u32{ _api.defaultBackgroundAlpha } << 24;
+    if (_api.backgroundOpaqueMixin != mixin)
+    {
+        _api.backgroundOpaqueMixin = mixin;
+        // Every default-background cell has the mixin baked into its color.
+        _api.invalidatedRows = invalidatedRowsAll;
     }
 }
 

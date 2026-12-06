@@ -99,6 +99,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         void UpdateSettings(const Control::IControlSettings& settings, const IControlAppearance& newAppearance);
         void ApplyAppearance(const bool focused);
+        void SyncDefaultBackgroundOpacity();
         void SetHighContrastMode(const bool enabled);
         Control::IControlSettings Settings();
         Control::IControlAppearance FocusedAppearance() const;
@@ -373,6 +374,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         void _setOpacity(const float opacity, const bool focused = true);
 
         bool _isBackgroundTransparent();
+        float _defaultBackgroundOpacity();
         void _focusChanged(bool focused);
 
         void _selectSpan(til::point_span s);

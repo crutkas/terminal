@@ -73,6 +73,7 @@ namespace Microsoft::Console::Render::Atlas
         void SetAntialiasingMode(D2D1_TEXT_ANTIALIAS_MODE antialiasingMode) noexcept;
         void SetCallback(std::function<void(HANDLE)> pfn) noexcept;
         void EnableTransparentBackground(const bool isTransparent) noexcept;
+        void SetDefaultBackgroundOpacity(const f32 opacity) noexcept;
         [[nodiscard]] HRESULT SetHwnd(HWND hwnd) noexcept;
         void SetPixelShaderPath(std::wstring_view value) noexcept;
         void SetPixelShaderImagePath(std::wstring_view value) noexcept;
@@ -145,6 +146,9 @@ namespace Microsoft::Console::Render::Atlas
             // turns the given settings into potentially different actual settings (which are then written into the Settings).
             bool enableTransparentBackground = false;
             AntialiasingMode antialiasingMode = DefaultAntialiasingMode;
+            // Alpha of the default background while enableTransparentBackground (B-06). Sits in existing padding, so no
+            // other member moves.
+            u8 defaultBackgroundAlpha = 0;
 
             std::vector<wchar_t> bufferLine;
             std::vector<u16> bufferLineColumn;

@@ -1160,6 +1160,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         }
 
         _renderEngine->SetAntialiasingMode(mode);
+
+        // B-06: Initialize() and UpdateSettings() both call this under the lock, so it's also where the default
+        // background opacity reaches the renderer (keeps ControlCore functions ahead of ProcessString in the .135
+        // PGO order unchanged). Runtime opacity changes go through SyncDefaultBackgroundOpacity().
+        _renderEngine->SetDefaultBackgroundOpacity(_defaultBackgroundOpacity());
     }
 
     // Method Description:
@@ -2652,6 +2657,31 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // fully opaque background. Doing that would cover up our nice
         // transparency, or our acrylic, or our image.
         return Opacity() < 1.0f || !_settings.BackgroundImage().empty() || _settings.UseBackgroundImageForWindow();
+    }
+
+    // The opacity the renderer gives the "default background" when _isBackgroundTransparent() (B-06): WinUI 3
+    // doesn't show the RootGrid brush under the SwapChainPanel, so the profile tint at the profile's opacity has to
+    // be in the swap chain. A background image is drawn by XAML under the panel, so it keeps the fully transparent
+    // default background it had before.
+    float ControlCore::_defaultBackgroundOpacity()
+    {
+        if (!_settings.BackgroundImage().empty() || _settings.UseBackgroundImageForWindow())
+        {
+            return 0.0f;
+        }
+        return Opacity();
+    }
+
+    // Called by TermControl for every TransparencyChanged (runtime opacity changes from _setOpacity() and
+    // ApplyAppearance(); both may already hold the recursive terminal lock).
+    void ControlCore::SyncDefaultBackgroundOpacity()
+    {
+        if (_renderEngine)
+        {
+            const auto lock = _terminal->LockForWriting();
+            _renderEngine->SetDefaultBackgroundOpacity(_defaultBackgroundOpacity());
+            _renderer->NotifyPaintFrame();
+        }
     }
 
     uint64_t ControlCore::OwningHwnd()

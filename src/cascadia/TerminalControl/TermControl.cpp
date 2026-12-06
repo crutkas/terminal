@@ -2107,6 +2107,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     {
         try
         {
+            _core->SyncDefaultBackgroundOpacity();
             _changeBackgroundOpacity();
         }
         CATCH_LOG();
