@@ -147,16 +147,13 @@
                             <TextBlock VerticalAlignment="Center"
                                        Text="{x:Bind Name, Mode=OneWay}"
                                        TextTrimming="CharacterEllipsis" />
-                            <Border Grid.Column="1"
-                                    Padding="6,1"
-                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
-                                    CornerRadius="8"
-                                    Visibility="{x:Bind IsInUse, Mode=OneWay}">
-                                <TextBlock AutomationProperties.AccessibilityView="Raw"
-                                           FontSize="11"
-                                           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
-                                           Text="In use" />
-                            </Border>
+                            <TextBlock x:Uid="ColorScheme_InUseTag"
+                                       Grid.Column="1"
+                                       VerticalAlignment="Center"
+                                       AutomationProperties.AccessibilityView="Raw"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Visibility="{x:Bind IsInUse, Mode=OneWay}" />
                         </Grid>
                     </StackPanel>
                 </DataTemplate>
