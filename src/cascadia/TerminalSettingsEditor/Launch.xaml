@@ -73,7 +73,6 @@
                                     <StackPanel Spacing="8">
                                         <FontIcon HorizontalAlignment="Left"
                                                   FontSize="24"
-                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                                   Glyph="{x:Bind local:LaunchViewModel.FirstWindowGlyph(IntValue)}" />
                                         <TextBlock Text="{x:Bind EnumName}"
                                                    TextWrapping="WrapWholeWords" />
@@ -161,7 +160,6 @@
                                     <StackPanel Spacing="8">
                                         <FontIcon HorizontalAlignment="Left"
                                                   FontSize="24"
-                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                                   Glyph="{x:Bind local:LaunchViewModel.LaunchModeGlyph(IntValue)}" />
                                         <TextBlock Text="{x:Bind EnumName}"
                                                    TextWrapping="Wrap" />
