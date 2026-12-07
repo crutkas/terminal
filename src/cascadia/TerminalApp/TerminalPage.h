@@ -221,6 +221,7 @@ namespace winrt::TerminalApp::implementation
 
         void IdentifyWindow();
         void OpenCommandPalette();
+        static winrt::hstring KeyChordDisplayText(const winrt::Microsoft::Terminal::Control::KeyChord& keyChord);
         void ActionSaved(winrt::hstring input, winrt::hstring name, winrt::hstring keyChord);
         void ActionSaveFailed(winrt::hstring message);
         void ShowTerminalWorkingDirectory();

@@ -63,16 +63,14 @@
         XAML input like any other control.
     -->
     <Button x:Name="CommandSearchButton"
+            x:Uid="CommandSearchButton"
             Grid.Column="3"
             Width="248"
             Height="30"
             Margin="0,2,6,0"
             Padding="10,0,5,0"
             HorizontalContentAlignment="Stretch"
-            VerticalAlignment="Center"
-            AutomationProperties.AcceleratorKey="Control+Shift+P"
-            AutomationProperties.Name="Search commands"
-            ToolTipService.ToolTip="Command palette (Ctrl+Shift+P)">
+            VerticalAlignment="Center">
         <Button.Resources>
             <ResourceDictionary>
                 <ResourceDictionary.ThemeDictionaries>
@@ -110,21 +108,23 @@
                       FontSize="13"
                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                       Glyph="&#xE721;" />
-            <TextBlock Grid.Column="1"
+            <TextBlock x:Uid="CommandSearchLabel"
+                       Grid.Column="1"
                        VerticalAlignment="Center"
                        FontSize="12"
-                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                       Text="Search commands" />
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            <!--  Shows the command palette's current key binding (set from code); hidden when it has none.  -->
             <Border x:Name="CommandSearchShortcut"
                     Grid.Column="2"
                     Padding="5,1,5,2"
                     VerticalAlignment="Center"
                     BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
                     BorderThickness="1"
-                    CornerRadius="3">
-                <TextBlock FontSize="10.5"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                           Text="Ctrl+Shift+P" />
+                    CornerRadius="3"
+                    Visibility="Collapsed">
+                <TextBlock x:Name="CommandSearchShortcutText"
+                           FontSize="10.5"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             </Border>
         </Grid>
     </Button>

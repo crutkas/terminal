@@ -26,6 +26,7 @@ namespace winrt::TerminalApp::implementation
         void SetWindowVisualState(WindowVisualState visualState);
         void Root_SizeChanged(const IInspectable& sender, const Microsoft::UI::Xaml::SizeChangedEventArgs& e);
         void FullscreenChanged(const bool fullscreen);
+        void SetCommandPaletteShortcut(const winrt::hstring& keyChord);
 
         void Minimize_Click(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
         void Maximize_Click(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
@@ -46,6 +47,11 @@ namespace winrt::TerminalApp::implementation
         };
         safe_void_coroutine _LoadAppIcon();
         static DecodedIcon _DecodeIcon(const std::wstring& path);
+
+        void _SetCompactSearch(bool compact);
+        void _UpdateCommandSearchHint();
+        winrt::hstring _commandPaletteShortcut;
+        bool _compactSearch{ false };
     };
 }
 
