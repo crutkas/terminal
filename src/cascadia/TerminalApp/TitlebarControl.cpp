@@ -180,7 +180,7 @@ namespace winrt::TerminalApp::implementation
         if (CommandSearchButton().Width() != searchWidth)
         {
             CommandSearchButton().Width(searchWidth);
-            CommandSearchShortcut().Visibility(compactSearch ? Visibility::Collapsed : Visibility::Visible);
+            _SetCompactSearch(compactSearch);
         }
 
         const auto minMaxCloseWidth = MinMaxCloseControl().ActualWidth();
@@ -320,4 +320,26 @@ namespace winrt::TerminalApp::implementation
                                                             winrt::Microsoft::UI::Xaml::ElementTheme::Dark);
     }
 
+    // The command search shows the command palette's actual key binding: on the chip when there's room,
+    // otherwise as the tooltip, never both, and nowhere when the palette has no binding.
+    void TitlebarControl::SetCommandPaletteShortcut(const winrt::hstring& keyChord)
+    {
+        _commandPaletteShortcut = keyChord;
+        _UpdateCommandSearchHint();
+    }
+
+    void TitlebarControl::_SetCompactSearch(const bool compact)
+    {
+        _compactSearch = compact;
+        _UpdateCommandSearchHint();
+    }
+
+    void TitlebarControl::_UpdateCommandSearchHint()
+    {
+        const auto hasKey = !_commandPaletteShortcut.empty();
+        CommandSearchShortcutText().Text(_commandPaletteShortcut);
+        CommandSearchShortcut().Visibility(hasKey && !_compactSearch ? Visibility::Visible : Visibility::Collapsed);
+        Controls::ToolTipService::SetToolTip(CommandSearchButton(), hasKey && _compactSearch ? winrt::box_value(_commandPaletteShortcut) : winrt::Windows::Foundation::IInspectable{ nullptr });
+        Automation::AutomationProperties::SetAcceleratorKey(CommandSearchButton(), _commandPaletteShortcut);
+    }
 }

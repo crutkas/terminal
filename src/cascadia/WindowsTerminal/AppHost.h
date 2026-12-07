@@ -144,6 +144,7 @@ private:
     WindowThemeState _windowThemeState() const;
     void _updateTheme();
     void _updateThemeIfChanged();
+    void _updateCommandSearchHint();
     std::optional<WindowThemeState> _appliedWindowTheme;
 
     void _PropertyChangedHandler(const winrt::Windows::Foundation::IInspectable& sender,
