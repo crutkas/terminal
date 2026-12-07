@@ -1494,7 +1494,20 @@ namespace winrt::TerminalApp::implementation
         {
             return {};
         }
-        const auto keyChord{ _settings.ActionMap().GetKeyBindingForAction(L"Terminal.ToggleCommandPalette") };
+        static constexpr std::wstring_view id{ L"Terminal.ToggleCommandPalette" };
+        const auto actionMap{ _settings.ActionMap() };
+        // GetKeyBindingForAction still returns a default key that the user unbound ("id": null) or gave to
+        // another action, so only show it if it still runs the palette; otherwise use any key that does.
+        auto keyChord{ actionMap.GetKeyBindingForAction(id) };
+        if (keyChord)
+        {
+            const auto cmd{ actionMap.GetActionByKeyChord(keyChord) };
+            if (!cmd || cmd.ID() != id)
+            {
+                const auto all{ actionMap.AllKeyBindingsForAction(id) };
+                keyChord = all.Size() ? all.GetAt(0) : nullptr;
+            }
+        }
         return keyChord ? TerminalPage::KeyChordDisplayText(keyChord) : winrt::hstring{};
     }
 
