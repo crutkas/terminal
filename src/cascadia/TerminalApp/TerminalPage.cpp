@@ -8249,4 +8249,15 @@ namespace winrt::TerminalApp::implementation
 
         return profileMenuItemFlyout;
     }
+
+    // A key chord the way the menus show it ("Ctrl+Shift+P"). Keys without a character, such as F1, use the settings-file form.
+    winrt::hstring TerminalPage::KeyChordDisplayText(const KeyChord& keyChord)
+    {
+        const auto mappedCh = MapVirtualKeyW(keyChord.Vkey(), MAPVK_VK_TO_CHAR);
+        if (mappedCh == 0)
+        {
+            return KeyChordSerialization::ToString(keyChord);
+        }
+        return winrt::hstring{ _FormatOverrideShortcutText(keyChord.Modifiers()) + gsl::narrow_cast<wchar_t>(mappedCh) };
+    }
 }

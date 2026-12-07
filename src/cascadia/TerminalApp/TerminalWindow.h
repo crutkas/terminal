@@ -97,6 +97,7 @@ namespace winrt::TerminalApp::implementation
         bool AutoHideWindow();
         void IdentifyWindow();
         void OpenCommandPalette();
+        winrt::hstring CommandPaletteKeyChordText() const;
         bool FocusTab(const winrt::TerminalApp::Tab& tab);
 
         std::optional<uint32_t> LoadPersistedLayoutIdx() const;

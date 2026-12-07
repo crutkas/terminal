@@ -759,7 +759,7 @@ void AppHost::_UpdateTitleBarContent(const winrt::Windows::Foundation::IInspecta
             });
         }
     }
-
+    _updateCommandSearchHint();
     _updateTheme();
 }
 
@@ -1161,7 +1161,7 @@ void AppHost::_HandleSettingsChanged(const winrt::Windows::Foundation::IInspecta
                                      const winrt::TerminalApp::SettingsLoadEventArgs& /*args*/)
 {
     // We don't need to call in to windowLogic here - it has its own SettingsChanged handler
-
+    _updateCommandSearchHint();
     _window->SetMinimizeToNotificationAreaBehavior(_windowLogic.GetMinimizeToNotificationArea());
     _window->SetAutoHideWindow(_windowLogic.AutoHideWindow());
     _window->SetShowTabsFullscreen(_windowLogic.ShowTabsFullscreen());
@@ -1662,5 +1662,14 @@ void AppHost::_handleReceiveContent(const winrt::Windows::Foundation::IInspectab
     if (const auto target = _windowManager->GetWindowById(args.SourceWindow()))
     {
         target->_windowLogic.SendContentToOther(winrt::TerminalApp::RequestReceiveContentArgs{ args.SourceWindow(), args.TargetWindow(), args.TabIndex() });
+    }
+}
+
+// The title bar's command search shows the command palette's current key binding (none when it's unbound).
+void AppHost::_updateCommandSearchHint()
+{
+    if (_useNonClientArea)
+    {
+        static_cast<NonClientIslandWindow*>(_window.get())->SetCommandPaletteShortcut(_windowLogic.CommandPaletteKeyChordText());
     }
 }

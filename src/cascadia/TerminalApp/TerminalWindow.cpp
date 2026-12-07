@@ -1487,4 +1487,15 @@ namespace winrt::TerminalApp::implementation
         return _WindowName == L"_quake";
     }
 
+    // The command palette's key binding as the menus show it ("Ctrl+Shift+P"), or empty when it has none.
+    winrt::hstring TerminalWindow::CommandPaletteKeyChordText() const
+    {
+        if (!_settings)
+        {
+            return {};
+        }
+        const auto keyChord{ _settings.ActionMap().GetKeyBindingForAction(L"Terminal.ToggleCommandPalette") };
+        return keyChord ? TerminalPage::KeyChordDisplayText(keyChord) : winrt::hstring{};
+    }
+
 };

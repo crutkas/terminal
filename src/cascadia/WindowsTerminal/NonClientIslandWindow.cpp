@@ -1236,3 +1236,11 @@ void NonClientIslandWindow::UseMica(const bool newValue, const double titlebarOp
 
     _UpdateFrameMargins();
 }
+
+void NonClientIslandWindow::SetCommandPaletteShortcut(const winrt::hstring& keyChord)
+{
+    if (_titlebar)
+    {
+        _titlebar.SetCommandPaletteShortcut(keyChord);
+    }
+}

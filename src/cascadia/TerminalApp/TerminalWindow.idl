@@ -83,6 +83,7 @@ namespace TerminalApp
 
         void IdentifyWindow();
         void OpenCommandPalette();
+        String CommandPaletteKeyChordText { get; };
         Boolean FocusTab(TerminalApp.Tab tab);
         void SetPersistedLayoutIdx(UInt32 idx);
         void RequestExitFullscreen();
