@@ -161,42 +161,19 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
+                    <!--
+                        The sidebar toggle lives in the title bar, which also holds
+                        the new tab button. This header only shows when the title
+                        bar can't (tabs not in the title bar, focus mode, fullscreen).
+                    -->
                     <Grid x:Name="VerticalTabsPaneHeader"
                           Padding="8,4,4,2"
-                          ColumnSpacing="2">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <!--
-                            The sidebar toggle lives in the title bar. This one is
-                            only shown when the tabs aren't in the title bar.
-                        -->
+                          Visibility="Collapsed">
                         <ToggleButton x:Name="VerticalTabsPaneToggle"
                                       x:Uid="VerticalTabsPaneToggle"
                                       AllowFocusOnInteraction="False"
                                       Click="_VerticalTabsPaneToggleClick"
-                                      Style="{StaticResource SidebarToggleButtonStyle}"
-                                      Visibility="Collapsed" />
-                        <TextBlock x:Name="VerticalTabsPaneTitle"
-                                   x:Uid="VerticalTabsPaneTitle"
-                                   Grid.Column="1"
-                                   Margin="6,0,0,0"
-                                   VerticalAlignment="Center"
-                                   Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <Button x:Name="VerticalTabsNewTabButton"
-                                x:Uid="VerticalTabsNewTabButton"
-                                Grid.Column="2"
-                                Width="36"
-                                Height="32"
-                                Padding="0"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                Click="_VerticalTabsNewTabClick">
-                            <FontIcon FontSize="14"
-                                      Glyph="&#xE710;" />
-                        </Button>
+                                      Style="{StaticResource SidebarToggleButtonStyle}" />
                     </Grid>
                     <ListView x:Name="VerticalTabsList"
                               Grid.Row="1"

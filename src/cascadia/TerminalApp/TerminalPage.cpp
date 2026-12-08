@@ -6774,6 +6774,13 @@ namespace winrt::TerminalApp::implementation
                 list.AddHandler(UIElement::PointerPressedEvent(),
                                 winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ get_weak(), &TerminalPage::_VerticalTabsPointerPressed }),
                                 true);
+                // The title bar lines its buttons up with the pane's right edge.
+                VerticalTabsPane().SizeChanged([weakThis = get_weak()](auto&&, const SizeChangedEventArgs& args) {
+                    if (const auto page = weakThis.get(); page && args.NewSize().Width != args.PreviousSize().Width)
+                    {
+                        page->VerticalTabsPaneChanged.raise(*page, nullptr);
+                    }
+                });
             }
             _RefreshVerticalTabs();
             _UpdateVerticalTabsPaneToggle(false);
@@ -6856,11 +6863,6 @@ namespace winrt::TerminalApp::implementation
         ToggleVerticalTabsPane();
         // Resync the check mark in case the toggle did nothing.
         _UpdateVerticalTabsPaneToggle(false);
-    }
-
-    void TerminalPage::_VerticalTabsNewTabClick(const IInspectable& /*sender*/, const RoutedEventArgs& /*e*/)
-    {
-        _OpenNewTerminalViaDropdown(NewTerminalArgs());
     }
 
     void TerminalPage::_VerticalTabCloseClick(const IInspectable& sender, const RoutedEventArgs& /*e*/)
@@ -8288,6 +8290,18 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
+    // The pane's width as set (it changes before layout catches up), or as laid out.
+    double TerminalPage::VerticalTabsPaneWidth()
+    {
+        const auto pane = _verticalTabsEnabled ? VerticalTabsPane() : nullptr;
+        if (!pane)
+        {
+            return 0.0;
+        }
+        const auto width = pane.Width();
+        return std::isnan(width) ? pane.ActualWidth() : width;
+    }
+
     void TerminalPage::_HandleToggleVerticalTabsPane(const IInspectable& /*sender*/, const ActionEventArgs& args)
     {
         // Without vertical tabs there's no sidebar, so let the key reach the shell.
@@ -8304,11 +8318,8 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_SetVerticalTabsPaneCollapsed(const bool collapsed)
     {
         _verticalTabsPaneCollapsed = collapsed;
-        const auto hiddenWhenCollapsed = collapsed ? Visibility::Collapsed : Visibility::Visible;
 
         VerticalTabsPane().Width(collapsed ? 56 : 240);
-        VerticalTabsPaneTitle().Visibility(hiddenWhenCollapsed);
-        VerticalTabsNewTabButton().Visibility(hiddenWhenCollapsed);
 
         const auto resources = Resources();
         const auto templateKey = collapsed ? L"VerticalTabCompactTemplate" : L"VerticalTabTemplate";
@@ -8342,9 +8353,8 @@ namespace winrt::TerminalApp::implementation
             return;
         }
         const auto inPane = !_currentWindowSettings().ShowTabsInTitlebar() || _isInFocusMode || (_isFullscreen && !_showTabsFullscreen);
-        toggle.Visibility(inPane ? Visibility::Visible : Visibility::Collapsed);
-        // Nothing is left in the rail's header once the toggle lives in the title bar.
-        VerticalTabsPaneHeader().Visibility(_verticalTabsPaneCollapsed && !inPane ? Visibility::Collapsed : Visibility::Visible);
+        // The header holds only this toggle.
+        VerticalTabsPaneHeader().Visibility(inPane ? Visibility::Visible : Visibility::Collapsed);
         if (!inPane)
         {
             return;

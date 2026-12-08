@@ -1695,6 +1695,6 @@ void AppHost::_updateSidebarToggle()
 {
     if (_useNonClientArea && _windowLogic)
     {
-        static_cast<NonClientIslandWindow*>(_window.get())->SetSidebarToggleState(_windowLogic.VerticalTabsEnabled(), _windowLogic.VerticalTabsPaneOpen(), _windowLogic.VerticalTabsPaneKeyChordText());
+        static_cast<NonClientIslandWindow*>(_window.get())->SetSidebarToggleState(_windowLogic.VerticalTabsEnabled(), _windowLogic.VerticalTabsPaneOpen(), _windowLogic.VerticalTabsPaneKeyChordText(), _windowLogic.VerticalTabsPaneWidth());
     }
 }

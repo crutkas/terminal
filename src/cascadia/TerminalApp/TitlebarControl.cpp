@@ -186,7 +186,8 @@ namespace winrt::TerminalApp::implementation
         const auto minMaxCloseWidth = MinMaxCloseControl().ActualWidth();
         const auto dragBarMinWidth = DragBar().MinWidth();
         const auto toggle = SidebarToggleButton();
-        const auto chromeWidth = AppIcon().ActualWidth() + AppIcon().Margin().Left + AppIcon().Margin().Right +
+        const auto icon = AppIcon();
+        const auto chromeWidth = (icon.Visibility() == Visibility::Visible ? icon.ActualWidth() + icon.Margin().Left + icon.Margin().Right : 0.0) +
                                  (toggle.Visibility() == Visibility::Visible ? toggle.Width() + toggle.Margin().Left : 0.0) +
                                  (CommandSearchButton().Visibility() == Visibility::Visible ? searchWidth + CommandSearchButton().Margin().Right : 0.0);
         const auto maxWidth = windowWidth - minMaxCloseWidth - dragBarMinWidth - chromeWidth;
@@ -348,17 +349,38 @@ namespace winrt::TerminalApp::implementation
     // The sidebar toggle mirrors the vertical tabs pane: hidden without vertical
     // tabs, checked while the pane is open. Its divider animates between the two
     // states unless the system has animations turned off.
-    void TitlebarControl::SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord)
+    void TitlebarControl::SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord, const double sidebarWidth)
     {
         const auto toggle = SidebarToggleButton();
         const auto wasVisible = toggle.Visibility() == Visibility::Visible;
         if (wasVisible != visible)
         {
             toggle.Visibility(visible ? Visibility::Visible : Visibility::Collapsed);
-            // The toggle takes the window's left edge; the app icon moves in beside it.
-            AppIcon().Margin(visible ? Thickness{ 8, 0, 6, 0 } : Thickness{ 14, 0, 6, 0 });
-            Root_SizeChanged(nullptr, nullptr);
+            // With vertical tabs the toggle takes the app icon's place at the window's left edge.
+            AppIcon().Visibility(visible ? Visibility::Collapsed : Visibility::Visible);
         }
+
+        // Over an open sidebar the title bar reads as the sidebar's top: the tab
+        // row's buttons (workspaces, new tab) line up with its right edge, and its
+        // divider runs up to the top of the window. Over the collapsed rail they
+        // sit next to the toggle.
+        const auto toggleRight = toggle.Margin().Left + toggle.Width();
+        const auto overSidebar = visible && open && sidebarWidth > toggleRight;
+        const auto content = ContentRoot();
+        if (overSidebar)
+        {
+            // The same 4 px inset as the tab list's items.
+            content.MinWidth(sidebarWidth - 4 - toggleRight);
+            content.HorizontalContentAlignment(HorizontalAlignment::Right);
+            SidebarDivider().Margin({ sidebarWidth - 1, 0, 0, 0 });
+        }
+        else
+        {
+            content.ClearValue(FrameworkElement::MinWidthProperty());
+            content.ClearValue(Controls::ContentPresenter::HorizontalContentAlignmentProperty());
+        }
+        SidebarDivider().Visibility(overSidebar ? Visibility::Visible : Visibility::Collapsed);
+        Root_SizeChanged(nullptr, nullptr);
 
         toggle.IsChecked(open);
         const auto animate = wasVisible && visible && open != _sidebarOpen && winrt::Windows::UI::ViewManagement::UISettings{}.AnimationsEnabled();

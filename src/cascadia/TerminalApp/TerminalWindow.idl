@@ -87,6 +87,7 @@ namespace TerminalApp
         void ToggleVerticalTabsPane();
         Boolean VerticalTabsEnabled { get; };
         Boolean VerticalTabsPaneOpen { get; };
+        Double VerticalTabsPaneWidth { get; };
         String VerticalTabsPaneKeyChordText { get; };
         Boolean FocusTab(TerminalApp.Tab tab);
         void SetPersistedLayoutIdx(UInt32 idx);

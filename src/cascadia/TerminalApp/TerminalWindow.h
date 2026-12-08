@@ -101,6 +101,7 @@ namespace winrt::TerminalApp::implementation
         void ToggleVerticalTabsPane();
         bool VerticalTabsEnabled() const;
         bool VerticalTabsPaneOpen() const;
+        double VerticalTabsPaneWidth() const;
         winrt::hstring VerticalTabsPaneKeyChordText() const;
         bool FocusTab(const winrt::TerminalApp::Tab& tab);
 

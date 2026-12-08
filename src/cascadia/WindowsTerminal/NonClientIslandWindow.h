@@ -46,7 +46,7 @@ public:
     winrt::Microsoft::UI::Xaml::Controls::Button CommandSearchButton() const;
     void SetCommandPaletteShortcut(const winrt::hstring& keyChord);
     winrt::Microsoft::UI::Xaml::Controls::Primitives::ToggleButton SidebarToggleButton() const;
-    void SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord);
+    void SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord, const double sidebarWidth);
     void OnApplicationThemeChanged(const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme) override;
 
     void SetTitlebarBackground(winrt::Microsoft::UI::Xaml::Media::Brush brush);

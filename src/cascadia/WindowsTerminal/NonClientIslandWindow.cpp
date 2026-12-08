@@ -1250,10 +1250,10 @@ winrt::Microsoft::UI::Xaml::Controls::Primitives::ToggleButton NonClientIslandWi
     return _titlebar ? _titlebar.SidebarToggleButton() : nullptr;
 }
 
-void NonClientIslandWindow::SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord)
+void NonClientIslandWindow::SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord, const double sidebarWidth)
 {
     if (_titlebar)
     {
-        _titlebar.SetSidebarToggleState(visible, open, keyChord);
+        _titlebar.SetSidebarToggleState(visible, open, keyChord, sidebarWidth);
     }
 }

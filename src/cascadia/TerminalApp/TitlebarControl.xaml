@@ -47,6 +47,15 @@
                   Style="{StaticResource SidebarToggleButtonStyle}"
                   Visibility="Collapsed" />
 
+    <!--  While the sidebar is open, its right edge continues up through the title bar.  -->
+    <Border x:Name="SidebarDivider"
+            Grid.ColumnSpan="6"
+            Width="1"
+            HorizontalAlignment="Left"
+            Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+            IsHitTestVisible="False"
+            Visibility="Collapsed" />
+
     <!--  The app icon anchors the window, like other Windows 11 apps.  -->
     <Image x:Name="AppIcon"
            Grid.Column="1"
