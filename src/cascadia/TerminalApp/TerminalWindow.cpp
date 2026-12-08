@@ -1511,6 +1511,11 @@ namespace winrt::TerminalApp::implementation
         return _root ? _root->VerticalTabsPaneOpen() : false;
     }
 
+    double TerminalWindow::VerticalTabsPaneWidth() const
+    {
+        return _root ? _root->VerticalTabsPaneWidth() : 0.0;
+    }
+
     winrt::hstring TerminalWindow::VerticalTabsPaneKeyChordText() const
     {
         return _settings ? TerminalPage::BoundKeyChordText(_settings.ActionMap(), L"Terminal.ToggleVerticalTabsPane") : winrt::hstring{};

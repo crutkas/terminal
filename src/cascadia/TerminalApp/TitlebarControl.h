@@ -27,7 +27,7 @@ namespace winrt::TerminalApp::implementation
         void Root_SizeChanged(const IInspectable& sender, const Microsoft::UI::Xaml::SizeChangedEventArgs& e);
         void FullscreenChanged(const bool fullscreen);
         void SetCommandPaletteShortcut(const winrt::hstring& keyChord);
-        void SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord);
+        void SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord, const double sidebarWidth);
 
         void Minimize_Click(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
         void Maximize_Click(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);

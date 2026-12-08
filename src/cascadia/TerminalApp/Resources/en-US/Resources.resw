@@ -1034,18 +1034,6 @@ For all available options, run 'wt new-tab --help'.</value>
     <value>Close pane</value>
     <comment>Accessible name for the button, in a pane's corner hover pill, that closes the pane.</comment>
   </data>
-  <data name="VerticalTabsPaneTitle.Text" xml:space="preserve">
-    <value>Tabs</value>
-    <comment>Title shown at the top of the vertical tabs pane.</comment>
-  </data>
-  <data name="VerticalTabsNewTabButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>New tab</value>
-    <comment>Accessible name for the new tab button in the vertical tabs pane.</comment>
-  </data>
-  <data name="VerticalTabsNewTabButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>New tab</value>
-    <comment>Tooltip for the new tab button in the vertical tabs pane.</comment>
-  </data>
   <data name="VerticalTabCloseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Close tab</value>
     <comment>Accessible name for the close button on a tab in the vertical tabs pane.</comment>
