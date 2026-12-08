@@ -332,6 +332,7 @@ namespace winrt::TerminalApp::implementation
         void _UpdateTabIndices();
 
         TerminalApp::Tab _settingsTab{ nullptr };
+        winrt::Microsoft::Terminal::Settings::Editor::MainPage _settingsSheet{ nullptr };
 
         bool _isInFocusMode{ false };
         bool _isFullscreen{ false };
@@ -719,6 +720,9 @@ namespace winrt::TerminalApp::implementation
         winrt::Microsoft::Terminal::Control::TermControl _AttachControlToContent(const uint64_t& contentGuid);
 
         TerminalApp::IPaneContent _makeSettingsContent();
+        void _hookUpSettingsUI(const winrt::Microsoft::Terminal::Settings::Editor::MainPage& sui);
+        void _OpenSettingsSheet();
+        void _CloseSettingsSheet();
         std::shared_ptr<Pane> _MakeTerminalPane(const Microsoft::Terminal::Settings::Model::NewTerminalArgs& newTerminalArgs = nullptr,
                                                 const winrt::TerminalApp::Tab& sourceTab = nullptr,
                                                 winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection existingConnection = nullptr);

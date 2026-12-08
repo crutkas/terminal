@@ -4574,6 +4574,21 @@ namespace winrt::TerminalApp::implementation
             tabImpl->SetActionMap(_settings.ActionMap());
         }
 
+        // An open settings sheet follows the new settings. If the style changed back to
+        // the default, Settings moves into a tab, like it opens in that style.
+        if (_settingsSheet)
+        {
+            if (_settings.GlobalSettings().SettingsUiStyle() == SettingsUiStyle::GitHub)
+            {
+                _settingsSheet.UpdateSettings(_settings, windowSettings);
+            }
+            else
+            {
+                _CloseSettingsSheet();
+                OpenSettingsUI();
+            }
+        }
+
         if (const auto focusedTab{ _GetFocusedTabImpl() })
         {
             if (const auto profile{ focusedTab->GetFocusedProfile() })
@@ -5095,8 +5110,12 @@ namespace winrt::TerminalApp::implementation
 
         // Create the SUI pane content
         auto settingsContent{ winrt::make_self<SettingsPaneContent>(_settings, _currentWindowSettings()) };
-        auto sui = settingsContent->SettingsUI();
+        _hookUpSettingsUI(settingsContent->SettingsUI());
+        return *settingsContent;
+    }
 
+    void TerminalPage::_hookUpSettingsUI(const winrt::Microsoft::Terminal::Settings::Editor::MainPage& sui)
+    {
         if (_hostingHwnd)
         {
             sui.SetHostingWindow(reinterpret_cast<uint64_t>(*_hostingHwnd));
@@ -5118,8 +5137,48 @@ namespace winrt::TerminalApp::implementation
                 page->ShowLoadWarningsDialog.raise(*page, warnings);
             }
         });
+    }
 
-        return *settingsContent;
+    // GitHub settings style: Settings opens as a sheet over the current tab, with a
+    // scrim around it, instead of in its own tab. X or Esc closes it and focus goes
+    // back to the terminal.
+    void TerminalPage::_OpenSettingsSheet()
+    {
+        if (!_settingsSheet)
+        {
+            if (const auto app{ Application::Current().try_as<winrt::TerminalApp::App>() })
+            {
+                winrt::get_self<implementation::App>(app)->PrepareForSettingsUI();
+            }
+            _settingsSheet = winrt::Microsoft::Terminal::Settings::Editor::MainPage{ _settings, _currentWindowSettings() };
+            _hookUpSettingsUI(_settingsSheet);
+            _settingsSheet.CloseRequested([weakThis{ get_weak() }](auto&&, auto&&) {
+                if (const auto page{ weakThis.get() })
+                {
+                    page->_CloseSettingsSheet();
+                }
+            });
+            // Focus it once it's live (at startup that can be after this returns).
+            _settingsSheet.Loaded([](const auto& sender, auto&&) {
+                sender.template as<Controls::Page>().Focus(FocusState::Programmatic);
+            });
+            SettingsSheetHost().Visibility(Visibility::Visible);
+            SettingsSheetHost().Children().Append(_settingsSheet);
+            return;
+        }
+        _settingsSheet.Focus(FocusState::Programmatic);
+    }
+
+    void TerminalPage::_CloseSettingsSheet()
+    {
+        if (!_settingsSheet)
+        {
+            return;
+        }
+        SettingsSheetHost().Visibility(Visibility::Collapsed);
+        SettingsSheetHost().Children().Clear();
+        _settingsSheet = nullptr;
+        _FocusCurrentTab(false);
     }
 
     // Method Description:
@@ -5132,6 +5191,12 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::OpenSettingsUI()
     {
         WT_STARTUP_MARK("sui.open.begin");
+        // (A Settings tab opened before the style changed stays in use.)
+        if (!_settingsTab && _settings.GlobalSettings().SettingsUiStyle() == SettingsUiStyle::GitHub)
+        {
+            _OpenSettingsSheet();
+            return;
+        }
         // If we're holding the settings tab's switch command, don't create a new one, switch to the existing one.
         if (!_settingsTab)
         {

@@ -331,6 +331,11 @@
             </Canvas>
         </Grid>
 
+        <!--  GitHub settings style: Settings opens as a sheet over the current tab, not in a tab of its own.  -->
+        <Grid x:Name="SettingsSheetHost"
+              Grid.Row="2"
+              Visibility="Collapsed" />
+
         <!--
             GH#12775 et. al: After switching to ControlsV2, it seems that
             delay-loading a dialog causes the ContentDialog to be assigned a

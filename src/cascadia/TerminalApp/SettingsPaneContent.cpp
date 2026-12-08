@@ -17,6 +17,14 @@ namespace winrt::TerminalApp::implementation
     {
         _sui = winrt::Microsoft::Terminal::Settings::Editor::MainPage{ settings, windowSettings };
 
+        // The GitHub settings style has its own close button (and Esc); it closes this pane.
+        _sui.CloseRequested([weakThis = get_weak()](auto&&, auto&&) {
+            if (const auto self = weakThis.get())
+            {
+                self->CloseRequested.raise(*self, nullptr);
+            }
+        });
+
         // Stash away the current requested theme of the app. We'll need that in
         // _BackgroundBrush() to do a theme-aware resource lookup
         _requestedTheme = settings.GlobalSettings().CurrentTheme(windowSettings).RequestedTheme();

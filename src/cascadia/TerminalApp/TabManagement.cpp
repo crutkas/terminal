@@ -1339,7 +1339,7 @@ namespace winrt::TerminalApp::implementation
             {
                 if (!_deferStartupFocus && _isHostingWindowForeground())
                 {
-                    tab.Focus(FocusState::Programmatic);
+                    _settingsSheet ? (void)_settingsSheet.Focus(FocusState::Programmatic) : tab.Focus(FocusState::Programmatic); // an open settings sheet keeps focus
                 }
                 _UpdateMRUTab(tab);
                 _updateAllTabCloseButtons();
