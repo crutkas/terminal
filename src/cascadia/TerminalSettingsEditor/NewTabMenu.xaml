@@ -334,7 +334,8 @@
                             Padding="8"
                             BorderBrush="{ThemeResource SystemControlForegroundBaseMediumLowBrush}"
                             BorderThickness="0,1,0,0">
-                        <Grid ColumnSpacing="8">
+                        <Grid x:Name="SelectionButtonsGrid"
+                              ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />

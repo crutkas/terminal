@@ -137,6 +137,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         SettingsStyleResources::CurrentStyle(_settingsUiStyle);
         InitializeComponent();
         WT_STARTUP_MARK("sui.ctor.initComponent");
+        SheetRoot().SizeChanged([weakThis = get_weak()](auto&&, auto&&) {
+            if (const auto self = weakThis.get())
+            {
+                self->_UpdateSheetMargins();
+            }
+        });
         _ApplySheetChrome();
         _UpdateBackgroundForMica();
 
@@ -791,7 +797,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
             else if (*clickedItemTag == colorSchemesTag)
             {
-                _AppendProfilesRootCrumb();
+                // The GitHub sheet lists Color schemes as its own nav item, so it has no Profiles parent.
+                if (_settingsUiStyle != Model::SettingsUiStyle::GitHub)
+                {
+                    _AppendProfilesRootCrumb();
+                }
                 selectedNavTag = profilesTag;
 
                 _breadcrumbs.Append(winrt::make<Breadcrumb>(vm, RS_(L"Nav_ColorSchemes/Content"), BreadcrumbSubPage::None));
@@ -841,7 +851,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             // Suppress the handler to avoid double-navigation
             _colorSchemesPageViewModelChangedRevoker.revoke();
 
-            _AppendProfilesRootCrumb();
+            if (_settingsUiStyle != Model::SettingsUiStyle::GitHub)
+            {
+                _AppendProfilesRootCrumb();
+            }
             selectedNavTag = profilesTag;
 
             _breadcrumbs.Append(winrt::make<Breadcrumb>(boxedColorSchemesTag, RS_(L"Nav_ColorSchemes/Content"), BreadcrumbSubPage::None));
@@ -1334,6 +1347,37 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
+    // GitHub style: keep the sheet centered and inside the window at any size. It's at most
+    // SettingsSheetMaxWidth wide; the margins around it shrink to 12px in small windows, and
+    // a narrow sheet gets a narrower left column so the page keeps room for its rows.
+    void MainPage::_UpdateSheetMargins()
+    {
+        const auto paneLength = winrt::unbox_value_or<double>(Resources().TryLookup(box_value(L"SettingsNavOpenPaneLength")), 280.0);
+        if (_settingsUiStyle != Model::SettingsUiStyle::GitHub)
+        {
+            SheetCard().ClearValue(FrameworkElement::MarginProperty());
+            if (SettingsNav().OpenPaneLength() != paneLength)
+            {
+                SettingsNav().OpenPaneLength(paneLength);
+            }
+            return;
+        }
+        static constexpr double minMargin{ 12 };
+        const auto maxSheetWidth = SheetCard().MaxWidth();
+        const auto width = SheetRoot().ActualWidth();
+        const auto height = SheetRoot().ActualHeight();
+        const auto horizontal = std::clamp((width - maxSheetWidth) / 2, minMargin, 60.0);
+        const auto vertical = height >= 600 ? 40.0 : minMargin;
+        SheetCard().Margin(ThicknessHelper::FromLengths(horizontal, vertical, horizontal, vertical));
+
+        const auto sheetWidth = std::min(width - 2 * horizontal, maxSheetWidth);
+        const auto sheetPaneLength = sheetWidth > 0 && sheetWidth < 760 ? 220.0 : paneLength;
+        if (SettingsNav().OpenPaneLength() != sheetPaneLength)
+        {
+            SettingsNav().OpenPaneLength(sheetPaneLength);
+        }
+    }
+
     // "1.2.3.4", or "Development build" for a build without a version stamp, plus "· Portable".
     hstring MainPage::_SheetVersionText()
     {
@@ -1360,6 +1404,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         const auto sheet = _settingsUiStyle == Model::SettingsUiStyle::GitHub;
         SheetCloseButton().Visibility(sheet ? Visibility::Visible : Visibility::Collapsed);
+        _UpdateSheetMargins();
         if (!sheet)
         {
             SettingsNav().PaneHeader(nullptr);

@@ -1961,7 +1961,8 @@
         <Setter Property="HorizontalContentAlignment" Value="Right" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="BackgroundSizing" Value="InnerBorderEdge" />
-        <Setter Property="Padding" Value="0,18,0,18" />
+        <!--  The same padding on every row, so rows size to their content with an even 28px between them.  -->
+        <Setter Property="Padding" Value="0,14,0,14" />
         <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="FontSize" Value="13" />

@@ -99,6 +99,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void _ApplySheetChrome();
         void _UpdateSheetNavItems();
         void _UpdateSheetNavIcons();
+        void _UpdateSheetMargins();
         winrt::Microsoft::UI::Xaml::FrameworkElement _MakeSheetProfilesHeader();
         static winrt::hstring _SheetVersionText();
         winrt::Microsoft::UI::Xaml::Media::SolidColorBrush _sheetNavIconBrush{};

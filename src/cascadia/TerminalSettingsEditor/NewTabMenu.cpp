@@ -6,6 +6,7 @@
 #include "NewTabMenu.g.cpp"
 #include "NewTabMenuEntryTemplateSelector.g.cpp"
 #include "EnumEntry.h"
+#include "SettingsStyleResources.h"
 
 #include "NewTabMenuViewModel.h"
 
@@ -19,6 +20,23 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     NewTabMenu::NewTabMenu()
     {
         InitializeComponent();
+
+        // The GitHub sheet's preview column is too narrow for these two buttons side by side
+        // (their labels wrap to three lines), so stack them and let each label fit on one line.
+        if (SettingsStyleResources::IsGitHub())
+        {
+            const auto buttons = SelectionButtonsGrid();
+            buttons.ColumnDefinitions().Clear();
+            for (auto i = 0; i < 2; ++i)
+            {
+                Controls::RowDefinition row;
+                row.Height(GridLengthHelper::Auto());
+                buttons.RowDefinitions().Append(row);
+            }
+            buttons.RowSpacing(8);
+            Controls::Grid::SetColumn(DeleteMultipleButton(), 0);
+            Controls::Grid::SetRow(DeleteMultipleButton(), 1);
+        }
 
         // Ideally, we'd bind IsEnabled to something like mtu:Converters.isEmpty(NewTabMenuListView.SelectedItems.Size) in the XAML,
         //   but the XAML compiler can't find NewTabMenuListView when we try that. Rather than copying the list of selected items over
