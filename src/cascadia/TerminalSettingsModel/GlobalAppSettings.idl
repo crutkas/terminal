@@ -57,6 +57,13 @@ namespace Microsoft.Terminal.Settings.Model
         Always = 2,
     };
 
+    // How the Settings UI itself is presented. Only changes styling, never behavior.
+    enum SettingsUiStyle
+    {
+        Default,
+        GitHub,
+    };
+
     [default_interface] runtimeclass GlobalAppSettings {
         // ---- Global-only settings (not per-window) ----
         INHERITABLE_SETTING(String, Language);
@@ -69,6 +76,7 @@ namespace Microsoft.Terminal.Settings.Model
         INHERITABLE_SETTING(Boolean, EnableColorSelection);
         INHERITABLE_SETTING(Boolean, EnableTmuxKeyBindings);
         INHERITABLE_SETTING(Boolean, EnableTabDragDrop);
+        INHERITABLE_SETTING(SettingsUiStyle, SettingsUiStyle);
         INHERITABLE_SETTING(ConfirmOnClose, ConfirmOnClose);
 
         // ---- Color schemes ----

@@ -29,7 +29,8 @@ Author(s):
     X(bool, AllowHeadless, "compatibility.allowHeadless", false)                                                                   \
     X(bool, EnableColorSelection, "experimental.enableColorSelection", false)                                                      \
     X(bool, EnableTmuxKeyBindings, "experimental.enableTmuxKeyBindings", false)                                                    \
-    X(bool, EnableTabDragDrop, "enableTabDragDrop", true)
+    X(bool, EnableTabDragDrop, "enableTabDragDrop", true)                                                                          \
+    X(Model::SettingsUiStyle, SettingsUiStyle, "settingsUiStyle", Model::SettingsUiStyle::Default)
 
 // Settings that are per-window (may vary by window name in the future)
 #define MTSM_WINDOW_SETTINGS(X)                                                                                                                                                                       \

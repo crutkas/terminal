@@ -2443,6 +2443,15 @@
           "description": "When set to true, tabs can be reordered and torn out into new windows by dragging them. When set to false, dragging tabs is disabled (they can still be moved with the \"moveTab\" actions). Dragging is always disabled when running as administrator.",
           "type": "boolean"
         },
+        "settingsUiStyle": {
+          "default": "default",
+          "description": "How the Settings UI is presented. \"default\" uses the standard Windows look. \"github\" uses flat rows styled like GitHub. Only the look changes; every setting works the same.",
+          "enum": [
+            "default",
+            "github"
+          ],
+          "type": "string"
+        },
         "compatibility.enableUnfocusedAcrylic": {
           "default": true,
           "description": "When set to true, unfocused windows can have acrylic instead of opaque.",

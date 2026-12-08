@@ -127,6 +127,7 @@ namespace SettingsModelUnitTests
                 "tabSwitcherMode": "mru",
 
                 "theme": "system",
+                "settingsUiStyle": "github",
                 "snapToGridOnResize": true,
                 "disableAnimations": false,
 
