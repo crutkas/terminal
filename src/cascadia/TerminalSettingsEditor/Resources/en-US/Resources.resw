@@ -2956,8 +2956,72 @@ This action is applied immediately and cannot be undone.</value>
     <comment>Header for a toggle that restyles this Settings UI to look like GitHub. "GitHub" is a product name and should not be translated.</comment>
   </data>
   <data name="Globals_SettingsUiStyle.Description" xml:space="preserve">
-    <value>Show these settings as flat rows in GitHub colors. Only the look changes. Takes effect when you save.</value>
-    <comment>Description for a toggle that restyles this Settings UI to look like GitHub. "GitHub" is a product name and should not be translated.</comment>
+    <value>Open Settings as a sheet over the terminal, with flat rows. Changes apply as you make them, without Save.</value>
+    <comment>Description for a toggle that switches this Settings UI to a GitHub-style sheet shown over the terminal, where changes are saved immediately.</comment>
+  </data>
+  <data name="Globals_Note_DefaultProfileRestored" xml:space="preserve">
+    <value>Restored tabs keep their saved profiles. This applies to new tabs only.</value>
+    <comment>Note under the default profile setting (GitHub settings style) when Terminal restores the previous layout at startup.</comment>
+  </data>
+  <data name="Globals_Note_LaunchModeRestored" xml:space="preserve">
+    <value>Restored windows reopen with their saved size and position. This applies to new windows.</value>
+    <comment>Note under the launch mode setting (GitHub settings style) when Terminal restores the previous layout at startup.</comment>
+  </data>
+  <data name="Globals_Note_NoEffectInMode" xml:space="preserve">
+    <value>No effect while launch mode is {}.</value>
+    <comment>Note under the center on launch setting (GitHub settings style). {} is the name of the current launch mode, for example &quot;Maximized&quot;.</comment>
+  </data>
+  <data name="Globals_Note_PositionPicksDisplay" xml:space="preserve">
+    <value>Only picks the display. {} fills it.</value>
+    <comment>Note under the launch position setting (GitHub settings style). {} is the name of the current launch mode, for example &quot;Maximized&quot;.</comment>
+  </data>
+  <data name="Globals_Note_PositionCentered" xml:space="preserve">
+    <value>Centers on the display that contains this point.</value>
+    <comment>Note under the launch position setting (GitHub settings style) when &quot;Center on launch&quot; is on.</comment>
+  </data>
+  <data name="Globals_Note_SizeNoEffect" xml:space="preserve">
+    <value>No effect while launch mode is {}. The window fills the display.</value>
+    <comment>Note under the launch size setting (GitHub settings style). {} is the name of the current launch mode, for example &quot;Maximized&quot;.</comment>
+  </data>
+  <data name="Globals_Note_LanguageRestart" xml:space="preserve">
+    <value>Takes effect after Terminal restarts.</value>
+    <comment>Note under the language setting (GitHub settings style) when a language is chosen.</comment>
+  </data>
+  <data name="Globals_Note_StartOnLogin" xml:space="preserve">
+    <value>Windows can still turn this off in Settings &gt; Apps &gt; Startup.</value>
+    <comment>Note under the launch at login setting (GitHub settings style) when it is on.</comment>
+  </data>
+  <data name="Globals_Note_WindowingNewWindow" xml:space="preserve">
+    <value>wt -w new still forces a new window.</value>
+    <comment>Note under the new instance behavior setting (GitHub settings style). &quot;wt -w new&quot; is a command line and should not be translated.</comment>
+  </data>
+  <data name="Globals_DefaultLaunchPositionToggle.Header" xml:space="preserve">
+    <value>Let Windows position the window</value>
+    <comment>Header for a switch (GitHub settings style) that lets Windows choose where new windows open.</comment>
+  </data>
+  <data name="Globals_DefaultLaunchPositionToggle.Description" xml:space="preserve">
+    <value>Turn off to set the exact top-left corner.</value>
+    <comment>Description for the switch that lets Windows choose where new windows open.</comment>
+  </data>
+  <data name="Globals_CenterOnLaunchToggle.Header" xml:space="preserve">
+    <value>Center on launch</value>
+    <comment>Header for a switch (GitHub settings style) that centers new windows on their display.</comment>
+  </data>
+  <data name="Globals_CenterOnLaunchToggle.Description" xml:space="preserve">
+    <value>Center the window on its display when it opens.</value>
+    <comment>Description for the switch that centers new windows on their display.</comment>
+  </data>
+  <data name="Settings_SheetCloseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Close settings</value>
+    <comment>Accessible name of the button that closes the settings sheet (GitHub settings style).</comment>
+  </data>
+  <data name="Settings_SheetCloseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Close (Esc)</value>
+    <comment>Tooltip of the button that closes the settings sheet (GitHub settings style).</comment>
+  </data>
+  <data name="Nav_PreviewBadge.Text" xml:space="preserve">
+    <value>Preview</value>
+    <comment>Badge next to a navigation item for a feature in preview (GitHub settings style).</comment>
   </data>
   <data name="Globals_ThemeMoreComboBox.PlaceholderText" xml:space="preserve">
     <value>Choose a theme</value>
@@ -3051,4 +3115,19 @@ This action is applied immediately and cannot be undone.</value>
     <value>Show tabs in a collapsible pane on the left side of the window</value>
     <comment>Description for the vertical tabs setting.</comment>
   </data>
-</root>
+  <data name="Settings_SheetProductName" xml:space="preserve">
+    <value>Windows Terminal</value>
+    <comment>Product name shown at the top of the settings sheet. {Locked="Windows Terminal"}</comment>
+  </data>
+  <data name="Settings_SheetDevBuild" xml:space="preserve">
+    <value>Development build</value>
+    <comment>Shown under the product name when the build has no version number.</comment>
+  </data>
+  <data name="Settings_SheetVersionPortable" xml:space="preserve">
+    <value>{} · Portable</value>
+    <comment>{Locked="{}"} Shown under the product name for a portable install. {} is the version, e.g. "1.25.0.0".</comment>
+  </data>
+  <data name="Settings_SheetAddProfile" xml:space="preserve">
+    <value>Add new profile</value>
+    <comment>Name and tooltip of the "+" button next to the Profiles label in the settings sheet's navigation.</comment>
+  </data></root>

@@ -52,11 +52,19 @@
         <local:SettingsExpander x:Name="FirstWindowPreference"
                                 x:Uid="Globals_FirstWindowPreference"
                                 IsExpanded="True">
+            <!--  GitHub style: a combo box instead of the tiles below  -->
+            <ComboBox AutomationProperties.AccessibilityView="Content"
+                      ItemTemplate="{StaticResource EnumComboBoxTemplate}"
+                      ItemsSource="{x:Bind ViewModel.FirstWindowPreferenceList, Mode=OneWay}"
+                      SelectedItem="{x:Bind ViewModel.CurrentFirstWindowPreference, Mode=TwoWay}"
+                      Style="{StaticResource ComboBoxSettingStyle}"
+                      Visibility="{x:Bind ViewModel.IsGitHubStyle}" />
             <local:SettingsExpander.HeaderIcon>
                 <FontIcon Glyph="&#xF71C;" />
             </local:SettingsExpander.HeaderIcon>
             <local:SettingsExpander.Items>
-                <local:SettingsCard ContentAlignment="Left">
+                <local:SettingsCard ContentAlignment="Left"
+                                    Visibility="{x:Bind ViewModel.IsDefaultStyle}">
                     <GridView x:Name="FirstWindowTiles"
                               ItemsSource="{x:Bind ViewModel.FirstWindowPreferenceList, Mode=OneWay}"
                               SelectedItem="{x:Bind ViewModel.CurrentFirstWindowPreference, Mode=TwoWay}"
@@ -85,7 +93,8 @@
 
                 <!--  Default Profile  -->
                 <local:SettingsCard x:Name="DefaultProfile"
-                                    x:Uid="Globals_DefaultProfile">
+                                    x:Uid="Globals_DefaultProfile"
+                                    Note="{x:Bind ViewModel.DefaultProfileNote, Mode=OneWay}">
                     <ComboBox ItemsSource="{x:Bind ViewModel.DefaultProfiles}"
                               SelectedItem="{x:Bind ViewModel.CurrentDefaultProfile, Mode=TwoWay}"
                               Style="{StaticResource ComboBoxSettingStyle}">
@@ -115,7 +124,8 @@
 
                 <!--  Windowing Behavior  -->
                 <local:SettingsCard x:Name="WindowingBehavior"
-                                    x:Uid="Globals_WindowingBehavior">
+                                    x:Uid="Globals_WindowingBehavior"
+                                    Note="{x:Bind ViewModel.WindowingBehaviorNote, Mode=OneWay}">
                     <ComboBox AutomationProperties.AccessibilityView="Content"
                               ItemTemplate="{StaticResource EnumComboBoxTemplate}"
                               ItemsSource="{x:Bind ViewModel.WindowingBehaviorList}"
@@ -127,6 +137,7 @@
                 <local:SettingsCard x:Name="StartOnUserLogin"
                                     x:Uid="Globals_StartOnUserLogin"
                                     Description="{x:Bind ViewModel.StartOnUserLoginStatefulHelpText, Mode=OneWay}"
+                                    Note="{x:Bind ViewModel.StartOnUserLoginNote, Mode=OneWay}"
                                     Visibility="{x:Bind ViewModel.StartOnUserLoginAvailable, Mode=OneTime}">
                     <ToggleSwitch IsEnabled="{x:Bind ViewModel.StartOnUserLoginConfigurable, Mode=OneWay}"
                                   IsOn="{x:Bind ViewModel.StartOnUserLogin, Mode=TwoWay}"
@@ -138,12 +149,21 @@
         <!--  Launch Mode (parameters)  -->
         <local:SettingsExpander x:Name="LaunchParameters"
                                 x:Uid="Globals_LaunchParameters"
-                                IsExpanded="True">
+                                IsExpanded="True"
+                                Note="{x:Bind ViewModel.LaunchModeNote, Mode=OneWay}">
+            <!--  GitHub style: a combo box instead of the tiles below  -->
+            <ComboBox AutomationProperties.AccessibilityView="Content"
+                      ItemTemplate="{StaticResource EnumComboBoxTemplate}"
+                      ItemsSource="{x:Bind ViewModel.LaunchModeList, Mode=OneWay}"
+                      SelectedItem="{x:Bind ViewModel.CurrentLaunchMode, Mode=TwoWay}"
+                      Style="{StaticResource ComboBoxSettingStyle}"
+                      Visibility="{x:Bind ViewModel.IsGitHubStyle}" />
             <local:SettingsExpander.HeaderIcon>
                 <FontIcon Glyph="&#xE737;" />
             </local:SettingsExpander.HeaderIcon>
             <local:SettingsExpander.Items>
-                <local:SettingsCard ContentAlignment="Left">
+                <local:SettingsCard ContentAlignment="Left"
+                                    Visibility="{x:Bind ViewModel.IsDefaultStyle}">
                     <GridView x:Name="LaunchModeTiles"
                               ItemsSource="{x:Bind ViewModel.LaunchModeList, Mode=OneWay}"
                               SelectedItem="{x:Bind ViewModel.CurrentLaunchMode, Mode=TwoWay}"
@@ -169,18 +189,29 @@
                         </GridView.ItemTemplate>
                     </GridView>
                 </local:SettingsCard>
-                <local:SettingsCard ContentAlignment="Left">
+                <local:SettingsCard ContentAlignment="Left"
+                                    Visibility="{x:Bind ViewModel.IsDefaultStyle}">
                     <CheckBox x:Name="CenterOnLaunchToggle"
                               x:Uid="Globals_CenterOnLaunch_Checkbox"
                               IsChecked="{x:Bind ViewModel.CenterOnLaunch, Mode=TwoWay}" />
                 </local:SettingsCard>
-                <local:SettingsCard ContentAlignment="Left">
+                <local:SettingsCard ContentAlignment="Left"
+                                    Visibility="{x:Bind ViewModel.IsDefaultStyle}">
                     <CheckBox x:Name="UseDefaultLaunchPositionCheckbox"
                               x:Uid="Globals_DefaultLaunchPositionCheckbox"
                               IsChecked="{x:Bind ViewModel.UseDefaultLaunchPosition, Mode=TwoWay}" />
                 </local:SettingsCard>
+                <!--  GitHub style: the two check boxes above become switch rows, in this order  -->
+                <local:SettingsCard x:Uid="Globals_DefaultLaunchPositionToggle"
+                                    search:Ignore="True"
+                                    Visibility="{x:Bind ViewModel.IsGitHubStyle}">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.UseDefaultLaunchPosition, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+                </local:SettingsCard>
                 <local:SettingsCard x:Uid="Globals_LaunchPosition"
-                                    IsEnabled="{x:Bind mtu:Converters.InvertBoolean(ViewModel.UseDefaultLaunchPosition), Mode=OneWay}">
+                                    IsEnabled="{x:Bind mtu:Converters.InvertBoolean(ViewModel.UseDefaultLaunchPosition), Mode=OneWay}"
+                                    Note="{x:Bind ViewModel.LaunchPositionNote, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.ShowLaunchPosition, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal"
                                 Spacing="4">
                         <muxc:NumberBox x:Name="PosXBox"
@@ -196,9 +227,18 @@
                     </StackPanel>
                 </local:SettingsCard>
 
+                <local:SettingsCard x:Uid="Globals_CenterOnLaunchToggle"
+                                    search:Ignore="True"
+                                    Note="{x:Bind ViewModel.CenterOnLaunchNote, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.IsGitHubStyle}">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.CenterOnLaunch, Mode=TwoWay}"
+                                  Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+                </local:SettingsCard>
+
                 <!--  Launch Size  -->
                 <local:SettingsCard x:Name="LaunchSize"
-                                    x:Uid="Globals_LaunchSize">
+                                    x:Uid="Globals_LaunchSize"
+                                    Note="{x:Bind ViewModel.LaunchSizeNote, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal"
                                 Spacing="12">
                         <FontIcon VerticalAlignment="Center"
@@ -310,7 +350,8 @@
         <!--  Language  -->
         <local:SettingsExpander x:Name="Language"
                                 x:Uid="Globals_Language"
-                                IsExpanded="True">
+                                IsExpanded="True"
+                                Note="{x:Bind ViewModel.LanguageNote, Mode=OneWay}">
             <ComboBox ItemsSource="{x:Bind ViewModel.LanguageList}"
                       SelectedItem="{x:Bind ViewModel.CurrentLanguage, Mode=TwoWay}"
                       Style="{StaticResource ComboBoxSettingStyle}">

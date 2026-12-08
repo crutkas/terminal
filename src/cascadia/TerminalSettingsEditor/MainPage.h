@@ -62,6 +62,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void SaveButton_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
         void ResetButton_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
         void BreadcrumbBar_ItemClicked(const Microsoft::UI::Xaml::Controls::BreadcrumbBar& sender, const Microsoft::UI::Xaml::Controls::BreadcrumbBarItemClickedEventArgs& args);
+        void SheetCloseButton_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
 
         void SetHostingWindow(uint64_t hostingWindow) noexcept;
         bool TryPropagateHostingWindow(IInspectable object) noexcept;
@@ -75,6 +76,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         til::typed_event<winrt::Windows::Foundation::IInspectable, Model::SettingsTarget> OpenJson;
         til::typed_event<winrt::Windows::Foundation::IInspectable, winrt::Windows::Foundation::Collections::IVectorView<Model::SettingsLoadWarnings>> ShowLoadWarningsDialog;
+        til::typed_event<winrt::Windows::Foundation::IInspectable, winrt::Windows::Foundation::IInspectable> CloseRequested;
 
     private:
         winrt::Windows::Foundation::Collections::IObservableVector<IInspectable> _breadcrumbs;
@@ -86,6 +88,24 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::hstring _savedJson;
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer _dirtyTimer{ nullptr };
         void _updateSaveBar();
+
+        // Instant apply (GitHub style): _pendingJson is the last unsaved state seen by the
+        // timer; _lastWrittenJson lets UpdateSettings recognize the reload of our own save.
+        winrt::hstring _pendingJson;
+        winrt::hstring _lastWrittenJson;
+        void _saveNow(const winrt::hstring& json);
+        void _flushPendingChanges();
+        void _RequestClose();
+        void _ApplySheetChrome();
+        void _UpdateSheetNavItems();
+        void _UpdateSheetNavIcons();
+        winrt::Microsoft::UI::Xaml::FrameworkElement _MakeSheetProfilesHeader();
+        static winrt::hstring _SheetVersionText();
+        winrt::Microsoft::UI::Xaml::Media::SolidColorBrush _sheetNavIconBrush{};
+        winrt::Microsoft::UI::Xaml::Style _defaultSearchTextBoxStyle{ nullptr };
+        winrt::Microsoft::UI::Xaml::Controls::IconElement _defaultSearchQueryIcon{ nullptr };
+        winrt::Microsoft::UI::Xaml::Controls::InfoBadge _defaultActionsBadge{ nullptr };
+        double _defaultCompactPaneLength{ 48 };
         Model::WindowSettings _windowSettingsSource{ nullptr };
         Model::WindowSettings _windowSettingsClone{ nullptr };
 

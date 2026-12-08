@@ -37,6 +37,37 @@
                     <Thickness x:Key="SettingsBreadcrumbMargin">0</Thickness>
                     <x:Double x:Key="SettingsBreadcrumbMaxWidth">1000</x:Double>
 
+                    <!--  The GitHub style draws Settings as a sheet: a scrim and a rounded card. These defaults draw neither.  -->
+                    <x:Double x:Key="SettingsSheetMaxWidth">Infinity</x:Double>
+                    <Thickness x:Key="SettingsSheetMargin">0</Thickness>
+                    <Thickness x:Key="SettingsSheetBorderThickness">0</Thickness>
+                    <CornerRadius x:Key="SettingsSheetCornerRadius">0</CornerRadius>
+                    <x:Double x:Key="SettingsNavOpenPaneLength">280</x:Double>
+                    <Thickness x:Key="SettingsContentFramePadding">16,0,16,48</Thickness>
+                    <Thickness x:Key="SettingsHeaderPadding">16,0</Thickness>
+                    <Thickness x:Key="SettingsHeaderMargin">0,0,0,-12</Thickness>
+
+                    <Style x:Key="SettingsSheetPreviewBadgeStyle"
+                           TargetType="muxc:InfoBadge">
+                        <!--  The default InfoBadge style caps the height at a dot's size, which would clip the text.  -->
+                        <Setter Property="MaxHeight" Value="24" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="muxc:InfoBadge">
+                                    <Border Padding="7,1,7,2"
+                                            Background="{ThemeResource SettingsSheetPreviewBadgeBackground}"
+                                            BorderBrush="{ThemeResource SettingsSheetPreviewBadgeBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="10">
+                                        <TextBlock x:Uid="Nav_PreviewBadge"
+                                                   FontSize="11"
+                                                   Foreground="{ThemeResource SettingsSheetPreviewBadgeForeground}" />
+                                    </Border>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+
                     <ResourceDictionary.ThemeDictionaries>
 
                         <!--
@@ -52,11 +83,37 @@
                         <ResourceDictionary x:Key="Dark">
                             <Color x:Key="SettingsPageBackground">#282828</Color>
                             <Color x:Key="SettingsPageMicaBackground">#00000000</Color>
+                            <SolidColorBrush x:Key="SettingsSheetScrimBrush"
+                                             Color="Transparent" />
+                            <SolidColorBrush x:Key="SettingsSheetBorderBrush"
+                                             Color="Transparent" />
+                            <LinearGradientBrush x:Key="SettingsSheetPreviewBadgeBorderBrush" StartPoint="0,0" EndPoint="1,0.5">
+                                <GradientStop Offset="0.15" Color="#E36A1F" />
+                                <GradientStop Offset="0.42" Color="#3FB950" />
+                                <GradientStop Offset="0.78" Color="#2F81F7" />
+                                <GradientStop Offset="1" Color="#A371F7" />
+                            </LinearGradientBrush>                            <SolidColorBrush x:Key="SettingsSheetPreviewBadgeBackground"
+                                             Color="#101112" />
+                            <SolidColorBrush x:Key="SettingsSheetPreviewBadgeForeground"
+                                             Color="#9A9D9F" />
                         </ResourceDictionary>
 
                         <ResourceDictionary x:Key="Light">
                             <Color x:Key="SettingsPageBackground">#F9F9F9</Color>
                             <Color x:Key="SettingsPageMicaBackground">#00000000</Color>
+                            <SolidColorBrush x:Key="SettingsSheetScrimBrush"
+                                             Color="Transparent" />
+                            <SolidColorBrush x:Key="SettingsSheetBorderBrush"
+                                             Color="Transparent" />
+                            <LinearGradientBrush x:Key="SettingsSheetPreviewBadgeBorderBrush" StartPoint="0,0" EndPoint="1,0.5">
+                                <GradientStop Offset="0.15" Color="#E36A1F" />
+                                <GradientStop Offset="0.42" Color="#3FB950" />
+                                <GradientStop Offset="0.78" Color="#2F81F7" />
+                                <GradientStop Offset="1" Color="#A371F7" />
+                            </LinearGradientBrush>                            <SolidColorBrush x:Key="SettingsSheetPreviewBadgeBackground"
+                                             Color="#FFFFFF" />
+                            <SolidColorBrush x:Key="SettingsSheetPreviewBadgeForeground"
+                                             Color="#59636E" />
                         </ResourceDictionary>
 
                         <ResourceDictionary x:Key="HighContrast">
@@ -65,6 +122,16 @@
                                             ResourceKey="SystemColorWindowBrush" />
                             <StaticResource x:Key="SettingsPageMicaBackground"
                                             ResourceKey="SystemColorWindowBrush" />
+                            <SolidColorBrush x:Key="SettingsSheetScrimBrush"
+                                             Color="Transparent" />
+                            <StaticResource x:Key="SettingsSheetBorderBrush"
+                                            ResourceKey="SystemColorWindowTextColorBrush" />
+                            <StaticResource x:Key="SettingsSheetPreviewBadgeBorderBrush"
+                                            ResourceKey="SystemColorWindowTextColorBrush" />
+                            <StaticResource x:Key="SettingsSheetPreviewBadgeBackground"
+                                            ResourceKey="SystemColorWindowColorBrush" />
+                            <StaticResource x:Key="SettingsSheetPreviewBadgeForeground"
+                                            ResourceKey="SystemColorWindowTextColorBrush" />
                         </ResourceDictionary>
                     </ResourceDictionary.ThemeDictionaries>
                 </ResourceDictionary>
@@ -73,209 +140,272 @@
         </ResourceDictionary>
     </Page.Resources>
 
-    <muxc:NavigationView x:Name="SettingsNav"
-                         Background="{ThemeResource SettingsPageBackground}"
-                         IsBackButtonVisible="Collapsed"
-                         IsPaneToggleButtonVisible="False"
-                         OpenPaneLength="280"
-                         PaneDisplayMode="Left"
-                         IsSettingsVisible="False"
-                         ItemInvoked="SettingsNav_ItemInvoked"
-                         Loaded="SettingsNav_Loaded"
-                         PaneClosed="SettingsNav_PaneClosed"
-                         PaneOpened="SettingsNav_PaneOpened"
-                         TabFocusNavigation="Cycle">
-        <muxc:NavigationView.Resources>
-            <ResourceDictionary>
-                <Thickness x:Key="NavigationViewHeaderMargin">0,4,0,0</Thickness>
-            </ResourceDictionary>
-        </muxc:NavigationView.Resources>
-        <muxc:NavigationView.Header>
-            <Grid Margin="0,0,0,-12"
-                  Padding="16,0">
-                <!--  Wrapping the BreadcrumbBar in a Grid to avoid the title to drift (and no longer being aligned with the content of the page) when resizing the window. It's weird, I know. I believe it has to do with https://github.com/microsoft/microsoft-ui-xaml/issues/3842 doing funky things when setting a MaxWidth  -->
-                <!--  The BreadcrumbBar* sizes live in Page.Resources so the GitHub style can override them  -->
-                <muxc:BreadcrumbBar x:Name="NavigationBreadcrumbBar"
-                                    MaxWidth="{ThemeResource SettingsBreadcrumbMaxWidth}"
-                                    Margin="{ThemeResource SettingsBreadcrumbMargin}"
-                                    ItemClicked="BreadcrumbBar_ItemClicked"
-                                    ItemsSource="{x:Bind Breadcrumbs}">
-                    <muxc:BreadcrumbBar.ItemTemplate>
-                        <DataTemplate x:DataType="local:Breadcrumb">
-                            <TextBlock Text="{x:Bind Label}" />
-                        </DataTemplate>
-                    </muxc:BreadcrumbBar.ItemTemplate>
-                </muxc:BreadcrumbBar>
+    <!--  Scrim and card for the GitHub style's settings sheet; both draw nothing in the default style.  -->
+    <Grid x:Name="SheetRoot"
+          Background="{ThemeResource SettingsSheetScrimBrush}">
+        <Border x:Name="SheetCard"
+                MaxWidth="{ThemeResource SettingsSheetMaxWidth}"
+                Margin="{ThemeResource SettingsSheetMargin}"
+                BorderBrush="{ThemeResource SettingsSheetBorderBrush}"
+                BorderThickness="{ThemeResource SettingsSheetBorderThickness}"
+                CornerRadius="{ThemeResource SettingsSheetCornerRadius}">
+            <Grid>
+                <muxc:NavigationView x:Name="SettingsNav"
+                                     Background="{ThemeResource SettingsPageBackground}"
+                                     IsBackButtonVisible="Collapsed"
+                                     IsPaneToggleButtonVisible="False"
+                                     OpenPaneLength="{ThemeResource SettingsNavOpenPaneLength}"
+                                     PaneDisplayMode="Left"
+                                     IsSettingsVisible="False"
+                                     ItemInvoked="SettingsNav_ItemInvoked"
+                                     Loaded="SettingsNav_Loaded"
+                                     PaneClosed="SettingsNav_PaneClosed"
+                                     PaneOpened="SettingsNav_PaneOpened"
+                                     TabFocusNavigation="Cycle">
+                    <muxc:NavigationView.Resources>
+                        <ResourceDictionary>
+                            <Thickness x:Key="NavigationViewHeaderMargin">0,4,0,0</Thickness>
+                        </ResourceDictionary>
+                    </muxc:NavigationView.Resources>
+                    <muxc:NavigationView.Header>
+                        <Grid Margin="{ThemeResource SettingsHeaderMargin}"
+                              Padding="{ThemeResource SettingsHeaderPadding}">
+                            <!--  Wrapping the BreadcrumbBar in a Grid to avoid the title to drift (and no longer being aligned with the content of the page) when resizing the window. It's weird, I know. I believe it has to do with https://github.com/microsoft/microsoft-ui-xaml/issues/3842 doing funky things when setting a MaxWidth  -->
+                            <!--  The BreadcrumbBar* sizes live in Page.Resources so the GitHub style can override them  -->
+                            <muxc:BreadcrumbBar x:Name="NavigationBreadcrumbBar"
+                                                MaxWidth="{ThemeResource SettingsBreadcrumbMaxWidth}"
+                                                Margin="{ThemeResource SettingsBreadcrumbMargin}"
+                                                ItemClicked="BreadcrumbBar_ItemClicked"
+                                                ItemsSource="{x:Bind Breadcrumbs}">
+                                <muxc:BreadcrumbBar.ItemTemplate>
+                                    <DataTemplate x:DataType="local:Breadcrumb">
+                                        <TextBlock Text="{x:Bind Label}" />
+                                    </DataTemplate>
+                                </muxc:BreadcrumbBar.ItemTemplate>
+                            </muxc:BreadcrumbBar>
 
-            </Grid>
-        </muxc:NavigationView.Header>
 
-        <muxc:NavigationView.AutoSuggestBox>
-            <AutoSuggestBox x:Name="SettingsSearchBox"
-                            x:Uid="Nav_SearchBox"
-                            QueryIcon="Find"
-                            QuerySubmitted="SettingsSearchBox_QuerySubmitted"
-                            SuggestionChosen="SettingsSearchBox_SuggestionChosen"
-                            TextChanged="SettingsSearchBox_TextChanged">
-                <AutoSuggestBox.ItemTemplate>
-                    <DataTemplate x:DataType="local:FilteredSearchResult">
-                        <Grid HorizontalAlignment="Stretch"
-                              ColumnSpacing="8">
+                        </Grid>
+                    </muxc:NavigationView.Header>
+
+                    <muxc:NavigationView.AutoSuggestBox>
+                        <AutoSuggestBox x:Name="SettingsSearchBox"
+                                        x:Uid="Nav_SearchBox"
+                                        QueryIcon="Find"
+                                        QuerySubmitted="SettingsSearchBox_QuerySubmitted"
+                                        SuggestionChosen="SettingsSearchBox_SuggestionChosen"
+                                        TextChanged="SettingsSearchBox_TextChanged">
+                            <AutoSuggestBox.ItemTemplate>
+                                <DataTemplate x:DataType="local:FilteredSearchResult">
+                                    <Grid HorizontalAlignment="Stretch"
+                                          ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <ContentPresenter Grid.Column="0"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center"
+                                                          Content="{x:Bind Icon}" />
+                                        <StackPanel Grid.Column="1"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock FontSize="{ThemeResource CaptionTextBlockFontSize}"
+                                                       Foreground="{ThemeResource TextFillColorSecondary}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Visibility="{x:Bind mtu:Converters.StringNotEmptyToVisibility(SecondaryLabel)}">
+                                                <Run Text="{x:Bind SecondaryLabel}" /><Run Text=" &#x203A;" />
+                                            </TextBlock>
+                                            <TextBlock FontSize="{ThemeResource BodyTextBlockFontSize}"
+                                                       Foreground="{ThemeResource TextFillColorPrimary}"
+                                                       Text="{x:Bind Label}"
+                                                       MaxLines="2"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       TextWrapping="WrapWholeWords" />
+                                        </StackPanel>
+
+                                        <ToolTipService.ToolTip>
+                                            <StackPanel>
+                                                <TextBlock FontSize="{ThemeResource CaptionTextBlockFontSize}"
+                                                           Foreground="{ThemeResource TextFillColorPrimary}"
+                                                           Text="{x:Bind Label}" />
+                                                <TextBlock FontSize="{ThemeResource CaptionTextBlockFontSize}"
+                                                           Foreground="{ThemeResource TextFillColorSecondary}"
+                                                           Text="{x:Bind SecondaryLabel}"
+                                                           Visibility="{x:Bind mtu:Converters.StringNotEmptyToVisibility(SecondaryLabel)}" />
+                                            </StackPanel>
+                                        </ToolTipService.ToolTip>
+                                    </Grid>
+                                </DataTemplate>
+                            </AutoSuggestBox.ItemTemplate>
+                        </AutoSuggestBox>
+                    </muxc:NavigationView.AutoSuggestBox>
+
+                    <muxc:NavigationView.MenuItems>
+                        <muxc:NavigationViewItem x:Name="LaunchNavItem"
+                                                 x:Uid="Nav_Launch"
+                                                 Tag="Launch_Nav" />
+
+                        <muxc:NavigationViewItem x:Name="InteractionNavItem"
+                                                 x:Uid="Nav_Interaction"
+                                                 Tag="Interaction_Nav" />
+
+                        <muxc:NavigationViewItem x:Name="AppearanceNavItem"
+                                                 x:Uid="Nav_Appearance"
+                                                 Tag="GlobalAppearance_Nav" />
+
+                        <muxc:NavigationViewItem x:Name="CompatibilityNavItem"
+                                                 x:Uid="Nav_Compatibility"
+                                                 Tag="Compatibility_Nav" />
+
+                        <muxc:NavigationViewItem x:Name="ActionsNavItem"
+                                                 x:Uid="Nav_Actions"
+                                                 Tag="Actions_Nav">
+                            <muxc:NavigationViewItem.InfoBadge>
+                                <muxc:InfoBadge Style="{StaticResource NewInfoBadge}"
+                                                Visibility="{x:Bind ActionsVM.DisplayBadge, Mode=OneWay}" />
+                            </muxc:NavigationViewItem.InfoBadge>
+                        </muxc:NavigationViewItem>
+
+                        <muxc:NavigationViewItem x:Name="NewTabMenuNavItem"
+                                                 x:Uid="Nav_NewTabMenu"
+                                                 Tag="NewTabMenu_Nav" />
+
+                        <muxc:NavigationViewItem x:Name="ExtensionsNavItem"
+                                                 x:Uid="Nav_Extensions"
+                                                 Tag="Extensions_Nav" />
+
+                        <muxc:NavigationViewItem x:Name="ProfilesNavItem"
+                                                 x:Uid="Nav_Profiles"
+                                                 Tag="Profiles_Nav" />
+                    </muxc:NavigationView.MenuItems>
+
+                    <muxc:NavigationView.FooterMenuItems>
+                        <muxc:NavigationViewItem x:Name="OpenJsonNavItem"
+                                                 x:Uid="Nav_OpenJSON"
+                                                 SelectsOnInvoked="False"
+                                                 Tag="OpenJson_Nav" />
+                    </muxc:NavigationView.FooterMenuItems>
+
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <ScrollViewer x:Name="SettingsMainPage_ScrollViewer"
+                                      Grid.Row="0">
+                            <Frame x:Name="contentFrame"
+                                   Grid.Row="0"
+                                   Padding="{ThemeResource SettingsContentFramePadding}">
+                                <Frame.ContentTransitions>
+                                    <TransitionCollection>
+                                        <NavigationThemeTransition>
+                                            <NavigationThemeTransition.DefaultNavigationTransitionInfo>
+                                                <DrillInNavigationTransitionInfo />
+                                            </NavigationThemeTransition.DefaultNavigationTransitionInfo>
+                                        </NavigationThemeTransition>
+                                    </TransitionCollection>
+                                </Frame.ContentTransitions>
+                            </Frame>
+                        </ScrollViewer>
+                        <!--  Explicitly set the background color on grid to prevent the navigation animation from overflowing it  -->
+                        <Grid x:Name="SaveBar"
+                              Grid.Row="1"
+                              Height="56"
+                              Visibility="Collapsed"
+                              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                              BorderThickness="0,1,0,0">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-
-                            <ContentPresenter Grid.Column="0"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"
-                                              Content="{x:Bind Icon}" />
-                            <StackPanel Grid.Column="1"
-                                        VerticalAlignment="Center">
-                                <TextBlock FontSize="{ThemeResource CaptionTextBlockFontSize}"
-                                           Foreground="{ThemeResource TextFillColorSecondary}"
-                                           TextTrimming="CharacterEllipsis"
-                                           Visibility="{x:Bind mtu:Converters.StringNotEmptyToVisibility(SecondaryLabel)}">
-                                    <Run Text="{x:Bind SecondaryLabel}" /><Run Text=" &#x203A;" />
-                                </TextBlock>
-                                <TextBlock FontSize="{ThemeResource BodyTextBlockFontSize}"
-                                           Foreground="{ThemeResource TextFillColorPrimary}"
-                                           Text="{x:Bind Label}"
-                                           MaxLines="2"
-                                           TextTrimming="CharacterEllipsis"
-                                           TextWrapping="WrapWholeWords" />
-                            </StackPanel>
-
-                            <ToolTipService.ToolTip>
-                                <StackPanel>
-                                    <TextBlock FontSize="{ThemeResource CaptionTextBlockFontSize}"
-                                               Foreground="{ThemeResource TextFillColorPrimary}"
-                                               Text="{x:Bind Label}" />
-                                    <TextBlock FontSize="{ThemeResource CaptionTextBlockFontSize}"
-                                               Foreground="{ThemeResource TextFillColorSecondary}"
-                                               Text="{x:Bind SecondaryLabel}"
-                                               Visibility="{x:Bind mtu:Converters.StringNotEmptyToVisibility(SecondaryLabel)}" />
+                            <StackPanel Margin="32,0,0,0"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
+                                        Orientation="Vertical">
+                                <TextBlock x:Uid="Settings_UnsavedSettingsWarning"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextAlignment="Left" />
+                                <StackPanel VerticalAlignment="Center"
+                                            Orientation="Horizontal"
+                                            Spacing="4"
+                                            Visibility="{x:Bind tsm:CascadiaSettings.IsPortableMode, Mode=OneTime}">
+                                    <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}"
+                                              Foreground="SlateBlue"
+                                              Glyph="&#xE946;" />
+                                    <TextBlock Foreground="SlateBlue">
+                                        <Run x:Uid="Settings_PortableModeNote" />
+                                        <Hyperlink x:Uid="Settings_PortableModeInfoLink">
+                                            <Run x:Uid="Settings_PortableModeInfoLinkTextRun" />
+                                        </Hyperlink>
+                                    </TextBlock>
                                 </StackPanel>
-                            </ToolTipService.ToolTip>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,32,0"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal">
+                                <Button x:Name="SaveButton"
+                                        x:Uid="Settings_SaveSettingsButton"
+                                        Click="SaveButton_Click"
+                                        Style="{StaticResource AccentButtonStyle}" />
+                                <Button x:Name="ResetButton"
+                                        x:Uid="Settings_ResetSettingsButton"
+                                        Margin="8,0,0,0"
+                                        Click="ResetButton_Click" />
+                            </StackPanel>
                         </Grid>
-                    </DataTemplate>
-                </AutoSuggestBox.ItemTemplate>
-            </AutoSuggestBox>
-        </muxc:NavigationView.AutoSuggestBox>
+                    </Grid>
+                </muxc:NavigationView>
 
-        <muxc:NavigationView.MenuItems>
-            <muxc:NavigationViewItem x:Name="LaunchNavItem"
-                                     x:Uid="Nav_Launch"
-                                     Tag="Launch_Nav" />
+                <Button x:Name="SheetCloseButton"
+                        x:Uid="Settings_SheetCloseButton"
+                        Width="28"
+                        Height="28"
+                        Margin="0,14,15,0"
+                        Padding="0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="SheetCloseButton_Click"
+                        Visibility="Collapsed">
+                    <FontIcon FontSize="12"
+                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                              Glyph="&#xE711;" />
+                </Button>
 
-            <muxc:NavigationViewItem x:Name="InteractionNavItem"
-                                     x:Uid="Nav_Interaction"
-                                     Tag="Interaction_Nav" />
-
-            <muxc:NavigationViewItem x:Name="AppearanceNavItem"
-                                     x:Uid="Nav_Appearance"
-                                     Tag="GlobalAppearance_Nav" />
-
-            <muxc:NavigationViewItem x:Name="CompatibilityNavItem"
-                                     x:Uid="Nav_Compatibility"
-                                     Tag="Compatibility_Nav" />
-
-            <muxc:NavigationViewItem x:Name="ActionsNavItem"
-                                     x:Uid="Nav_Actions"
-                                     Tag="Actions_Nav">
-                <muxc:NavigationViewItem.InfoBadge>
-                    <muxc:InfoBadge Style="{StaticResource NewInfoBadge}"
-                                    Visibility="{x:Bind ActionsVM.DisplayBadge, Mode=OneWay}" />
-                </muxc:NavigationViewItem.InfoBadge>
-            </muxc:NavigationViewItem>
-
-            <muxc:NavigationViewItem x:Name="NewTabMenuNavItem"
-                                     x:Uid="Nav_NewTabMenu"
-                                     Tag="NewTabMenu_Nav" />
-
-            <muxc:NavigationViewItem x:Name="ExtensionsNavItem"
-                                     x:Uid="Nav_Extensions"
-                                     Tag="Extensions_Nav" />
-
-            <muxc:NavigationViewItem x:Name="ProfilesNavItem"
-                                     x:Uid="Nav_Profiles"
-                                     Tag="Profiles_Nav" />
-        </muxc:NavigationView.MenuItems>
-
-        <muxc:NavigationView.FooterMenuItems>
-            <muxc:NavigationViewItem x:Name="OpenJsonNavItem"
-                                     x:Uid="Nav_OpenJSON"
-                                     SelectsOnInvoked="False"
-                                     Tag="OpenJson_Nav" />
-        </muxc:NavigationView.FooterMenuItems>
-
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <ScrollViewer x:Name="SettingsMainPage_ScrollViewer"
-                          Grid.Row="0">
-                <Frame x:Name="contentFrame"
-                       Grid.Row="0"
-                       Padding="16,0,16,48">
-                    <Frame.ContentTransitions>
-                        <TransitionCollection>
-                            <NavigationThemeTransition>
-                                <NavigationThemeTransition.DefaultNavigationTransitionInfo>
-                                    <DrillInNavigationTransitionInfo />
-                                </NavigationThemeTransition.DefaultNavigationTransitionInfo>
-                            </NavigationThemeTransition>
-                        </TransitionCollection>
-                    </Frame.ContentTransitions>
-                </Frame>
-            </ScrollViewer>
-            <!--  Explicitly set the background color on grid to prevent the navigation animation from overflowing it  -->
-            <Grid x:Name="SaveBar"
-                  Grid.Row="1"
-                  Height="56"
-                  Visibility="Collapsed"
-                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                  BorderThickness="0,1,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Margin="32,0,0,0"
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Center"
-                            Orientation="Vertical">
-                    <TextBlock x:Uid="Settings_UnsavedSettingsWarning"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextAlignment="Left" />
-                    <StackPanel VerticalAlignment="Center"
-                                Orientation="Horizontal"
-                                Spacing="4"
-                                Visibility="{x:Bind tsm:CascadiaSettings.IsPortableMode, Mode=OneTime}">
-                        <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}"
-                                  Foreground="SlateBlue"
-                                  Glyph="&#xE946;" />
-                        <TextBlock Foreground="SlateBlue">
-                            <Run x:Uid="Settings_PortableModeNote" />
-                            <Hyperlink x:Uid="Settings_PortableModeInfoLink">
-                                <Run x:Uid="Settings_PortableModeInfoLinkTextRun" />
-                            </Hyperlink>
-                        </TextBlock>
-                    </StackPanel>
-                </StackPanel>
-                <StackPanel Margin="0,0,32,0"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            Orientation="Horizontal">
-                    <Button x:Name="SaveButton"
-                            x:Uid="Settings_SaveSettingsButton"
-                            Click="SaveButton_Click"
-                            Style="{StaticResource AccentButtonStyle}" />
-                    <Button x:Name="ResetButton"
-                            x:Uid="Settings_ResetSettingsButton"
-                            Margin="8,0,0,0"
-                            Click="ResetButton_Click" />
-                </StackPanel>
+                <!--  GitHub style: the app header above the search box. Moved into SettingsNav.PaneHeader from code.  -->
+                <ContentControl x:Name="SheetPaneHeaderHolder"
+                                IsTabStop="False"
+                                Visibility="Collapsed">
+                    <Grid x:Name="SheetPaneHeader"
+                          Margin="20,12,12,9"
+                          ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image Width="28"
+                               Height="28"
+                               VerticalAlignment="Center"
+                               AutomationProperties.AccessibilityView="Raw"
+                               Source="ms-appx:///Images/Square44x44Logo.png" />
+                        <StackPanel Grid.Column="1"
+                                    VerticalAlignment="Center">
+                            <TextBlock x:Name="SheetAppName"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       LineHeight="18"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="SheetAppVersion"
+                                       FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       LineHeight="16"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Grid>
+                </ContentControl>
             </Grid>
-        </Grid>
-    </muxc:NavigationView>
+        </Border>
+    </Grid>
 </Page>

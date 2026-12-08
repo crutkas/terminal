@@ -49,5 +49,20 @@ namespace Microsoft.Terminal.Settings.Editor
         Boolean StartOnUserLoginAvailable { get; };
         Boolean StartOnUserLoginConfigurable { get; };
         String StartOnUserLoginStatefulHelpText { get; };
+
+        // The GitHub settings style uses combo boxes and toggles where the default style
+        // uses option tiles and check boxes, and shows inline notes on why a value may not
+        // take effect. The notes are empty in the default style.
+        Boolean IsGitHubStyle { get; };
+        Boolean IsDefaultStyle { get; };
+        Boolean ShowLaunchPosition { get; };
+        String DefaultProfileNote { get; };
+        String LaunchModeNote { get; };
+        String CenterOnLaunchNote { get; };
+        String LaunchPositionNote { get; };
+        String LaunchSizeNote { get; };
+        String LanguageNote { get; };
+        String StartOnUserLoginNote { get; };
+        String WindowingBehaviorNote { get; };
     }
 }

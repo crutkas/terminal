@@ -23,6 +23,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     DependencyProperty SettingsExpander::_ContentProperty{ nullptr };
     DependencyProperty SettingsExpander::_IsExpandedProperty{ nullptr };
     DependencyProperty SettingsExpander::_IsExperimentalProperty{ nullptr };
+    DependencyProperty SettingsExpander::_NoteProperty{ nullptr };
     DependencyProperty SettingsExpander::_ItemsHeaderProperty{ nullptr };
     DependencyProperty SettingsExpander::_ItemsFooterProperty{ nullptr };
     DependencyProperty SettingsExpander::_ItemsProperty{ nullptr };
@@ -92,6 +93,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 xaml_typename<Editor::SettingsExpander>(),
                 PropertyMetadata{ box_value(false) });
         }
+        if (!_NoteProperty)
+        {
+            _NoteProperty = DependencyProperty::Register(
+                L"Note",
+                xaml_typename<hstring>(),
+                xaml_typename<Editor::SettingsExpander>(),
+                PropertyMetadata{ box_value(hstring{}) });
+        }
         if (!_ItemsHeaderProperty)
         {
             _ItemsHeaderProperty = DependencyProperty::Register(
@@ -158,6 +167,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         _SetAccessibleName();
         _UpdateFullDescription();
+
+        // GitHub style: a group header with no control and no description would only repeat
+        // the section label above it, so its rows stand on their own.
+        if (const auto headerCard{ GetTemplateChild(L"PART_HeaderCard").try_as<FrameworkElement>() })
+        {
+            const auto description{ Description() };
+            const bool hasDescription = description && !winrt::unbox_value_or<hstring>(description, hstring{ L" " }).empty();
+            headerCard.Visibility(Content() || hasDescription ? winrt::Microsoft::UI::Xaml::Visibility::Visible : winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+        }
 
         // Drop the prior template's host before locating the new one.
         _itemsHost = nullptr;

@@ -39,6 +39,10 @@ namespace Microsoft.Terminal.Settings.Editor
         Boolean IsExperimental;
         static Microsoft.UI.Xaml.DependencyProperty IsExperimentalProperty { get; };
 
+        // An inline note under the description (e.g. why a value has no effect). Hidden when empty.
+        String Note;
+        static Microsoft.UI.Xaml.DependencyProperty NoteProperty { get; };
+
         SettingsCardContentAlignment ContentAlignment;
         static Microsoft.UI.Xaml.DependencyProperty ContentAlignmentProperty { get; };
     };

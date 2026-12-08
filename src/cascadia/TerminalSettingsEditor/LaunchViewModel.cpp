@@ -5,6 +5,7 @@
 #include "LaunchViewModel.h"
 #include "LaunchViewModel.g.cpp"
 #include "EnumEntry.h"
+#include "SettingsStyleResources.h"
 
 #include <WtExeUtils.h>
 
@@ -71,7 +72,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     }
 
     LaunchViewModel::LaunchViewModel(Model::CascadiaSettings settings) :
-        _Settings{ settings }
+        _Settings{ settings },
+        _isGitHubStyle{ SettingsStyleResources::CurrentStyle() == Model::SettingsUiStyle::GitHub }
     {
         _useDefaultLaunchPosition = isnan(InitialPosX()) && isnan(InitialPosY());
 
@@ -106,7 +108,87 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             {
                 _NotifyChanges(L"LaunchParametersAccessibleName");
             }
+
+            // Every note depends on a few other settings; recompute them all on any change.
+            if (_isGitHubStyle && !std::wstring_view{ viewModelProperty }.ends_with(L"Note"))
+            {
+                _NotifyChanges(L"DefaultProfileNote", L"LaunchModeNote", L"CenterOnLaunchNote", L"LaunchPositionNote", L"LaunchSizeNote", L"LanguageNote", L"StartOnUserLoginNote", L"WindowingBehaviorNote");
+            }
         });
+    }
+
+    bool LaunchViewModel::_restoresLayout()
+    {
+        return _Settings.GlobalSettings().FirstWindowPreference() != FirstWindowPreference::DefaultProfile;
+    }
+
+    // Maximized, full screen and maximized focus fill the display, so position and size don't apply.
+    bool LaunchViewModel::_fillsDisplay()
+    {
+        const auto mode = _Settings.WindowSettingsDefaults().LaunchMode();
+        return WI_IsAnyFlagSet(mode, LaunchMode::MaximizedMode | LaunchMode::FullscreenMode);
+    }
+
+    winrt::hstring LaunchViewModel::_launchModeName()
+    {
+        return CurrentLaunchMode().as<EnumEntry>()->EnumName();
+    }
+
+    winrt::hstring LaunchViewModel::DefaultProfileNote()
+    {
+        return _isGitHubStyle && _restoresLayout() ? RS_(L"Globals_Note_DefaultProfileRestored") : winrt::hstring{};
+    }
+
+    winrt::hstring LaunchViewModel::LaunchModeNote()
+    {
+        return _isGitHubStyle && _restoresLayout() ? RS_(L"Globals_Note_LaunchModeRestored") : winrt::hstring{};
+    }
+
+    winrt::hstring LaunchViewModel::CenterOnLaunchNote()
+    {
+        if (_isGitHubStyle && _fillsDisplay() && CenterOnLaunch())
+        {
+            return winrt::hstring{ RS_fmt(L"Globals_Note_NoEffectInMode", std::wstring_view{ _launchModeName() }) };
+        }
+        return {};
+    }
+
+    winrt::hstring LaunchViewModel::LaunchPositionNote()
+    {
+        if (!_isGitHubStyle || UseDefaultLaunchPosition())
+        {
+            return {};
+        }
+        if (_fillsDisplay())
+        {
+            return winrt::hstring{ RS_fmt(L"Globals_Note_PositionPicksDisplay", std::wstring_view{ _launchModeName() }) };
+        }
+        return CenterOnLaunch() ? RS_(L"Globals_Note_PositionCentered") : winrt::hstring{};
+    }
+
+    winrt::hstring LaunchViewModel::LaunchSizeNote()
+    {
+        if (_isGitHubStyle && _fillsDisplay())
+        {
+            return winrt::hstring{ RS_fmt(L"Globals_Note_SizeNoEffect", std::wstring_view{ _launchModeName() }) };
+        }
+        return {};
+    }
+
+    winrt::hstring LaunchViewModel::LanguageNote()
+    {
+        const auto language = winrt::unbox_value_or<winrt::hstring>(CurrentLanguage(), winrt::hstring{});
+        return _isGitHubStyle && std::wstring_view{ language } != systemLanguageTag ? RS_(L"Globals_Note_LanguageRestart") : winrt::hstring{};
+    }
+
+    winrt::hstring LaunchViewModel::StartOnUserLoginNote()
+    {
+        return _isGitHubStyle && StartOnUserLogin() ? RS_(L"Globals_Note_StartOnLogin") : winrt::hstring{};
+    }
+
+    winrt::hstring LaunchViewModel::WindowingBehaviorNote()
+    {
+        return _isGitHubStyle && _Settings.GlobalSettings().WindowingBehavior() != WindowingMode::UseNew ? RS_(L"Globals_Note_WindowingNewWindow") : winrt::hstring{};
     }
 
     winrt::hstring LaunchViewModel::LanguageDisplayConverter(const winrt::hstring& tag)
@@ -236,6 +318,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             _Settings.GlobalSettings().Language(currentLanguage);
         }
+        if (_isGitHubStyle)
+        {
+            _NotifyChanges(L"LanguageNote");
+        }
     }
 
     winrt::hstring LaunchViewModel::LaunchSizeCurrentValue() const
@@ -328,7 +414,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             InitialPosX(NAN);
             InitialPosY(NAN);
         }
-        _NotifyChanges(L"UseDefaultLaunchPosition", L"LaunchParametersCurrentValue", L"InitialPosX", L"InitialPosY");
+        _NotifyChanges(L"UseDefaultLaunchPosition", L"LaunchParametersCurrentValue", L"InitialPosX", L"InitialPosY", L"ShowLaunchPosition");
     }
 
     bool LaunchViewModel::UseDefaultLaunchPosition()

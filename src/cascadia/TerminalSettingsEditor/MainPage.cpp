@@ -137,7 +137,25 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         SettingsStyleResources::CurrentStyle(_settingsUiStyle);
         InitializeComponent();
         WT_STARTUP_MARK("sui.ctor.initComponent");
+        _ApplySheetChrome();
         _UpdateBackgroundForMica();
+
+        // GitHub style: Esc closes the settings sheet, unless a control inside it used the key.
+        KeyDown([weakThis = get_weak()](auto&&, const Input::KeyRoutedEventArgs& args) {
+            if (const auto self = weakThis.get(); self && !args.Handled() && args.Key() == VirtualKey::Escape &&
+                                                  self->_settingsUiStyle == Model::SettingsUiStyle::GitHub)
+            {
+                args.Handled(true);
+                self->_RequestClose();
+            }
+        });
+        // GitHub style: don't lose a change made in the last instant before the sheet or tab goes away.
+        Unloaded([weakThis = get_weak()](auto&&, auto&&) {
+            if (const auto self = weakThis.get())
+            {
+                self->_flushPendingChanges();
+            }
+        });
 
         // The save bar only appears when there is something to save.
         _dirtyTimer = DispatcherQueue().CreateTimer();
@@ -230,6 +248,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
         OpenJsonNavItem().Icon(_fontIconForNavTag(openJsonTag));
         WUX::Controls::ToolTipService::SetToolTip(OpenJsonNavItem(), box_value(RS_(L"Nav_OpenJSON/Content")));
+        _UpdateSheetNavIcons();
 
         Automation::AutomationProperties::SetHelpText(SaveButton(), RS_(L"Settings_SaveSettingsButton/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
         Automation::AutomationProperties::SetHelpText(ResetButton(), RS_(L"Settings_ResetSettingsButton/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
@@ -266,6 +285,21 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void MainPage::UpdateSettings(const Model::CascadiaSettings& settings, const Model::WindowSettings& windowSettings)
     {
+        // Instant apply (GitHub style) saves as you go. When the app reloads the file we
+        // just wrote, keep the page and its view models as they are, so focus, scroll
+        // position and any newer edit survive. A style change or an edit made elsewhere
+        // (e.g. in settings.json) still takes the full path below.
+        if (_settingsUiStyle == Model::SettingsUiStyle::GitHub &&
+            settings.GlobalSettings().SettingsUiStyle() == Model::SettingsUiStyle::GitHub &&
+            !_lastWrittenJson.empty() &&
+            settings.SerializeToJson() == _lastWrittenJson)
+        {
+            _settingsSource = settings;
+            _windowSettingsSource = windowSettings;
+            _UpdateBackgroundForMica();
+            return;
+        }
+
         _settingsSource = settings;
         _settingsClone = settings.Copy();
         _savedJson = {};
@@ -932,6 +966,57 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             _SelectNavItemByTag(selectedNavTag);
         }
+
+        // GitHub style: select this page's own item in the left column (each profile,
+        // Defaults and Color schemes have one). The Profiles landing page has none.
+        if (_menuItemSource && _settingsUiStyle == Model::SettingsUiStyle::GitHub)
+        {
+            std::optional<winrt::guid> profileGuid;
+            hstring tag;
+            if (const auto profile = vm.try_as<Editor::ProfileViewModel>())
+            {
+                if (profile.IsBaseLayer())
+                {
+                    tag = globalProfileTag;
+                }
+                else
+                {
+                    profileGuid = profile.OriginalProfileGuid();
+                }
+            }
+            else if (vm.try_as<Editor::ColorSchemeViewModel>())
+            {
+                tag = colorSchemesTag;
+            }
+            else if (const auto stringTag = vm.try_as<hstring>())
+            {
+                tag = *stringTag;
+            }
+
+            IInspectable match{ nullptr };
+            for (const auto& menuItem : _menuItemSource)
+            {
+                const auto item{ menuItem.try_as<MUX::Controls::NavigationViewItem>() };
+                if (!item || item.Visibility() != Visibility::Visible)
+                {
+                    continue;
+                }
+                if (profileGuid)
+                {
+                    if (const auto itemProfile = item.Tag().try_as<Editor::ProfileViewModel>(); itemProfile && itemProfile.OriginalProfileGuid() == *profileGuid)
+                    {
+                        match = item;
+                        break;
+                    }
+                }
+                else if (const auto itemTag = item.Tag().try_as<hstring>(); itemTag && !tag.empty() && *itemTag == tag)
+                {
+                    match = item;
+                    break;
+                }
+            }
+            SettingsNav().SelectedItem(match);
+        }
     }
 
     static std::wstring _readStartPageOverride()
@@ -959,7 +1044,73 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             _savedJson = json;
         }
+
+        // GitHub style: no Save bar. Save once the settings have stayed the same for one
+        // tick of this timer, so a burst of changes (e.g. a NumberBox spin) is one write.
+        if (_settingsUiStyle == Model::SettingsUiStyle::GitHub)
+        {
+            SaveBar().Visibility(Visibility::Collapsed);
+            if (json == _savedJson)
+            {
+                _pendingJson = {};
+            }
+            else if (json == _pendingJson)
+            {
+                _saveNow(json);
+            }
+            else
+            {
+                _pendingJson = json;
+            }
+            return;
+        }
+
         SaveBar().Visibility(json == _savedJson ? Visibility::Collapsed : Visibility::Visible);
+    }
+
+    // The same write the Save button does (WriteSettingsToDisk replaces settings.json atomically).
+    void MainPage::_saveNow(const winrt::hstring& json)
+    {
+        _settingsClone.LogSettingChanges(false);
+        if (!_settingsClone.WriteSettingsToDisk())
+        {
+            ShowLoadWarningsDialog.raise(*this, _settingsClone.Warnings());
+        }
+        // Even if the write failed, don't retry this same state on every tick.
+        _savedJson = json;
+        _lastWrittenJson = json;
+        _pendingJson = {};
+    }
+
+    void MainPage::_flushPendingChanges()
+    {
+        if (_settingsUiStyle != Model::SettingsUiStyle::GitHub || !_settingsClone)
+        {
+            return;
+        }
+        if (const auto json = _settingsClone.SerializeToJson(); !_savedJson.empty() && json != _savedJson)
+        {
+            _saveNow(json);
+        }
+    }
+
+    // X button or Esc. Move focus first so a text box commits its value (they bind on
+    // LostFocus), then save what's pending and let the host close the sheet.
+    void MainPage::_RequestClose()
+    {
+        SheetCloseButton().Focus(FocusState::Programmatic);
+        DispatcherQueue().TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [weakThis = get_weak()]() {
+            if (const auto self = weakThis.get())
+            {
+                self->_flushPendingChanges();
+                self->CloseRequested.raise(*self, nullptr);
+            }
+        });
+    }
+
+    void MainPage::SheetCloseButton_Click(const IInspectable& /*sender*/, const RoutedEventArgs& /*args*/)
+    {
+        _RequestClose();
     }
 
     void MainPage::SaveButton_Click(const IInspectable& /*sender*/, const RoutedEventArgs& /*args*/)
@@ -1017,6 +1168,226 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 profileVMs.Append(profileVM);
             }
         }
+
+        _UpdateSheetNavItems();
+    }
+
+    // GitHub style: the left column follows the Copilot app's settings. Color schemes joins
+    // the top group, and Profiles becomes a section label (with an add button) over
+    // Defaults and one item per profile, each with its own icon.
+    void MainPage::_UpdateSheetNavItems()
+    {
+        if (!_menuItemSource)
+        {
+            return;
+        }
+        static constexpr std::wstring_view sheetItemName{ L"SettingsSheetNavItem" };
+        for (auto i = static_cast<int32_t>(_menuItemSource.Size()) - 1; i >= 0; --i)
+        {
+            if (const auto element{ _menuItemSource.GetAt(i).try_as<FrameworkElement>() }; element && element.Name() == sheetItemName)
+            {
+                _menuItemSource.RemoveAt(i);
+            }
+        }
+
+        const auto sheet = _settingsUiStyle == Model::SettingsUiStyle::GitHub;
+        ProfilesNavItem().Visibility(sheet ? Visibility::Collapsed : Visibility::Visible);
+        if (!sheet)
+        {
+            _UpdateSheetNavIcons();
+            return;
+        }
+
+        const auto indexOfTag = [&](const std::wstring_view tag) {
+            for (uint32_t i = 0; i < _menuItemSource.Size(); ++i)
+            {
+                if (const auto item{ _menuItemSource.GetAt(i).try_as<MUX::Controls::NavigationViewItem>() })
+                {
+                    if (const auto itemTag{ item.Tag().try_as<hstring>() }; itemTag && *itemTag == tag)
+                    {
+                        return i;
+                    }
+                }
+            }
+            return _menuItemSource.Size();
+        };
+        const auto makeItem = [](const hstring& label, const IInspectable& tag, const MUX::Controls::IconElement& icon) {
+            MUX::Controls::NavigationViewItem item;
+            item.Name(sheetItemName);
+            item.Content(box_value(label));
+            item.Tag(tag);
+            item.Icon(icon);
+            WUX::Controls::ToolTipService::SetToolTip(item, box_value(label));
+            return item;
+        };
+
+        if (const auto at = indexOfTag(globalAppearanceTag); at < _menuItemSource.Size())
+        {
+            _menuItemSource.InsertAt(at + 1, makeItem(RS_(L"Nav_ColorSchemes/Content"), box_value(colorSchemesTag), _fontIconForNavTag(colorSchemesTag)));
+        }
+
+        auto index = indexOfTag(profilesTag);
+        if (index == _menuItemSource.Size())
+        {
+            _UpdateSheetNavIcons();
+            return;
+        }
+
+        MUX::Controls::NavigationViewItemHeader header;
+        header.Name(sheetItemName);
+        header.Style(Resources().Lookup(box_value(L"GitHubNavigationViewItemHeaderStyle")).as<WUX::Style>());
+        header.Content(_MakeSheetProfilesHeader());
+        _menuItemSource.InsertAt(++index, header);
+        _menuItemSource.InsertAt(++index, makeItem(RS_(L"Nav_ProfileDefaults/Content"), box_value(globalProfileTag), _fontIconForNavTag(globalProfileTag)));
+
+        for (const auto& profile : _profilesPageVM.Profiles())
+        {
+            auto item = makeItem(profile.Name(), profile, profile.IconPreview());
+            profile.PropertyChanged([weakItem = winrt::make_weak(item)](const IInspectable& sender, const PropertyChangedEventArgs& args) {
+                if (const auto navItem = weakItem.get(); navItem && args.PropertyName() == L"Name")
+                {
+                    const auto name = sender.as<Editor::ProfileViewModel>().Name();
+                    navItem.Content(box_value(name));
+                    WUX::Controls::ToolTipService::SetToolTip(navItem, box_value(name));
+                }
+            });
+            _menuItemSource.InsertAt(++index, item);
+        }
+        _UpdateSheetNavIcons();
+    }
+
+    // The "Profiles" section label, with a button that adds a profile.
+    FrameworkElement MainPage::_MakeSheetProfilesHeader()
+    {
+        WUX::Controls::Grid grid;
+        grid.Margin(ThicknessHelper::FromLengths(0, 12, 0, 2));
+        WUX::Controls::ColumnDefinition labelColumn;
+        WUX::Controls::ColumnDefinition buttonColumn;
+        buttonColumn.Width(GridLengthHelper::Auto());
+        grid.ColumnDefinitions().Append(labelColumn);
+        grid.ColumnDefinitions().Append(buttonColumn);
+
+        WUX::Controls::TextBlock label;
+        label.Text(RS_(L"Nav_Profiles/Content"));
+        label.FontSize(12);
+        label.Foreground(_sheetNavIconBrush);
+        label.VerticalAlignment(VerticalAlignment::Center);
+        grid.Children().Append(label);
+
+        WUX::Controls::FontIcon plus;
+        plus.Glyph(L"\xE710");
+        plus.FontSize(12);
+        plus.Foreground(_sheetNavIconBrush);
+        WUX::Controls::Button add;
+        add.Content(plus);
+        add.Width(24);
+        add.Height(24);
+        add.Padding(ThicknessHelper::FromUniformLength(0));
+        add.BorderThickness(ThicknessHelper::FromUniformLength(0));
+        add.Background(Media::SolidColorBrush{ winrt::Windows::UI::Color{} });
+        add.VerticalAlignment(VerticalAlignment::Center);
+        const auto addName = RS_(L"Settings_SheetAddProfile");
+        Automation::AutomationProperties::SetName(add, addName);
+        Automation::AutomationProperties::SetAutomationId(add, L"SettingsSheetAddProfileButton");
+        WUX::Controls::ToolTipService::SetToolTip(add, box_value(addName));
+        add.Click([weakThis = get_weak()](auto&&, auto&&) {
+            if (const auto self = weakThis.get())
+            {
+                self->_AddProfileHandler(winrt::guid{});
+            }
+        });
+        WUX::Controls::Grid::SetColumn(add, 1);
+        grid.Children().Append(add);
+        return grid;
+    }
+
+    // GitHub style: nav icons use the secondary text color, like the Copilot app's.
+    void MainPage::_UpdateSheetNavIcons()
+    {
+        const auto sheet = _settingsUiStyle == Model::SettingsUiStyle::GitHub;
+        const auto apply = [&](const IInspectable& entry) {
+            if (const auto item{ entry.try_as<MUX::Controls::NavigationViewItem>() })
+            {
+                if (const auto icon{ item.Icon().try_as<WUX::Controls::FontIcon>() })
+                {
+                    if (sheet)
+                    {
+                        icon.Foreground(_sheetNavIconBrush);
+                    }
+                    else
+                    {
+                        icon.ClearValue(WUX::Controls::IconElement::ForegroundProperty());
+                    }
+                }
+            }
+        };
+        if (_menuItemSource)
+        {
+            for (const auto& entry : _menuItemSource)
+            {
+                apply(entry);
+            }
+        }
+        for (const auto& entry : SettingsNav().FooterMenuItems())
+        {
+            apply(entry);
+        }
+    }
+
+    // "1.2.3.4", or "Development build" for a build without a version stamp, plus "· Portable".
+    hstring MainPage::_SheetVersionText()
+    {
+        const auto version = CascadiaSettings::ApplicationVersion();
+        hstring text = !version.empty() && iswdigit(version[0]) ? version : RS_(L"Settings_SheetDevBuild");
+        if (CascadiaSettings::IsPortableMode())
+        {
+            text = hstring{ RS_fmt(L"Settings_SheetVersionPortable", std::wstring_view{ text }) };
+        }
+        return text;
+    }
+
+    // The GitHub style shows Settings as a sheet: an app header above a compact search box,
+    // a Preview pill on Extensions, a close button, and no NEW badge.
+    void MainPage::_ApplySheetChrome()
+    {
+        if (!_defaultSearchTextBoxStyle)
+        {
+            _defaultSearchTextBoxStyle = SettingsSearchBox().TextBoxStyle();
+            _defaultSearchQueryIcon = SettingsSearchBox().QueryIcon();
+            _defaultActionsBadge = ActionsNavItem().InfoBadge();
+            _defaultCompactPaneLength = SettingsNav().CompactPaneLength();
+        }
+
+        const auto sheet = _settingsUiStyle == Model::SettingsUiStyle::GitHub;
+        SheetCloseButton().Visibility(sheet ? Visibility::Visible : Visibility::Collapsed);
+        if (!sheet)
+        {
+            SettingsNav().PaneHeader(nullptr);
+            ExtensionsNavItem().InfoBadge(nullptr);
+            ActionsNavItem().InfoBadge(_defaultActionsBadge);
+            SettingsSearchBox().TextBoxStyle(_defaultSearchTextBoxStyle);
+            SettingsSearchBox().QueryIcon(_defaultSearchQueryIcon);
+            SettingsNav().CompactPaneLength(_defaultCompactPaneLength);
+            _UpdateSheetNavIcons();
+            return;
+        }
+
+        SheetPaneHeaderHolder().Content(nullptr);
+        SheetAppName().Text(RS_(L"Settings_SheetProductName"));
+        SheetAppVersion().Text(_SheetVersionText());
+        SettingsNav().PaneHeader(SheetPaneHeader());
+
+        MUX::Controls::InfoBadge previewBadge;
+        previewBadge.Style(Resources().Lookup(box_value(L"SettingsSheetPreviewBadgeStyle")).as<WUX::Style>());
+        ExtensionsNavItem().InfoBadge(previewBadge);
+        ActionsNavItem().InfoBadge(nullptr);
+
+        SettingsSearchBox().TextBoxStyle(Resources().Lookup(box_value(L"GitHubSearchTextBoxStyle")).as<WUX::Style>());
+        SettingsSearchBox().QueryIcon(nullptr);
+        // A 32px icon column: 16px icons 10px in from the row's left edge.
+        SettingsNav().CompactPaneLength(40);
+        SaveBar().Visibility(Visibility::Collapsed);
+        _UpdateSheetNavIcons();
     }
 
     // BODGY
@@ -1060,6 +1431,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         profileViewModel.DeleteProfileRequested({ this, &MainPage::_DeleteProfile });
 
         _profilesPageVM.Profiles().Append(profileViewModel);
+        _UpdateSheetNavItems();
 
         // Select and navigate to the new profile
         _Navigate(profileViewModel);
@@ -1089,6 +1461,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 break;
             }
         }
+
+        _UpdateSheetNavItems();
 
         // Go back to the Profiles landing page
         _Navigate(box_value(profilesTag));
@@ -1174,6 +1548,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     winrt::Microsoft::UI::Xaml::Media::Brush MainPage::BackgroundBrush()
     {
+        if (const auto cardBackground = SheetCard().Background())
+        {
+            return cardBackground;
+        }
         return SettingsNav().Background();
     }
 
@@ -1184,6 +1562,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // If we're in high contrast mode, don't override the theme.
         if (winrt::Windows::UI::ViewManagement::AccessibilitySettings accessibilitySettings; accessibilitySettings.HighContrast())
         {
+            // The GitHub style's nav icons and Profiles label use the system text color.
+            _sheetNavIconBrush.Color(winrt::Windows::UI::ViewManagement::UISettings{}.UIElementColor(winrt::Windows::UI::ViewManagement::UIElementType::WindowText));
             return;
         }
 
@@ -1216,7 +1596,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // dropdown matches the app theme instead of the system theme
         _setThemeOnPopups(SettingsSearchBox(), requestedTheme);
 
-        // The GitHub style uses its own solid page color, with or without Mica.
+        // The GitHub style uses its own solid page color, with or without Mica. It
+        // goes on the rounded card, so the nav view itself stays transparent.
+        SheetCard().Background(nullptr);
         if (_settingsUiStyle == Model::SettingsUiStyle::GitHub)
         {
             const std::wstring_view themeName{ ActualTheme() == ElementTheme::Light ? L"Light" : L"Dark" };
@@ -1226,9 +1608,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 {
                     continue;
                 }
+                if (const auto iconBrush = _findThemeResource(dictionary, themeName, winrt::box_value(L"GitHubForegroundMutedBrush")).try_as<Media::SolidColorBrush>())
+                {
+                    _sheetNavIconBrush.Color(iconBrush.Color());
+                }
                 if (const auto bgColor = _findThemeResource(dictionary, themeName, winrt::box_value(L"SettingsPageBackground")))
                 {
-                    SettingsNav().Background(winrt::WUX::Media::SolidColorBrush(winrt::unbox_value<winrt::Windows::UI::Color>(bgColor)));
+                    SheetCard().Background(winrt::WUX::Media::SolidColorBrush(winrt::unbox_value<winrt::Windows::UI::Color>(bgColor)));
+                    SettingsNav().Background(winrt::WUX::Media::SolidColorBrush(winrt::Windows::UI::Color{}));
                     return;
                 }
             }
@@ -1281,6 +1668,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto requestedTheme = RequestedTheme();
         RequestedTheme(ActualTheme() == ElementTheme::Dark ? ElementTheme::Light : ElementTheme::Dark);
         RequestedTheme(requestedTheme);
+
+        _ApplySheetChrome();
+        _pendingJson = {};
     }
 
     safe_void_coroutine MainPage::SettingsSearchBox_TextChanged(const AutoSuggestBox& sender, const AutoSuggestBoxTextChangedEventArgs& args)

@@ -15,6 +15,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // MainPage sets it before it creates any page.
         static Model::SettingsUiStyle CurrentStyle() noexcept;
         static void CurrentStyle(Model::SettingsUiStyle style) noexcept;
+        static bool IsGitHub() noexcept { return CurrentStyle() == Model::SettingsUiStyle::GitHub; }
     };
 }
 

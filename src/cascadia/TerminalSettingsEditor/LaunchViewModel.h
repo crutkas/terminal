@@ -67,8 +67,24 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         bool StartOnUserLogin();
         safe_void_coroutine StartOnUserLogin(bool enable);
 
+        bool IsGitHubStyle() const noexcept { return _isGitHubStyle; }
+        bool IsDefaultStyle() const noexcept { return !_isGitHubStyle; }
+        bool ShowLaunchPosition() { return !_isGitHubStyle || !UseDefaultLaunchPosition(); }
+        winrt::hstring DefaultProfileNote();
+        winrt::hstring LaunchModeNote();
+        winrt::hstring CenterOnLaunchNote();
+        winrt::hstring LaunchPositionNote();
+        winrt::hstring LaunchSizeNote();
+        winrt::hstring LanguageNote();
+        winrt::hstring StartOnUserLoginNote();
+        winrt::hstring WindowingBehaviorNote();
+
     private:
         Model::CascadiaSettings _Settings;
+        bool _isGitHubStyle{ false };
+        bool _restoresLayout();
+        bool _fillsDisplay();
+        winrt::hstring _launchModeName();
         winrt::Windows::Foundation::Collections::IObservableVector<winrt::hstring> _languageList;
         winrt::Windows::Foundation::IInspectable _currentLanguage;
         bool _useDefaultLaunchPosition;

@@ -2445,7 +2445,7 @@
         },
         "settingsUiStyle": {
           "default": "default",
-          "description": "How the Settings UI is presented. \"default\" uses the standard Windows look. \"github\" uses flat rows styled like GitHub. Only the look changes; every setting works the same.",
+          "description": "How the Settings UI is presented. \"default\" opens Settings in a tab with the standard Windows look and a Save button. \"github\" opens Settings as a sheet over the current tab, styled like the GitHub Copilot app's settings, and saves each change as you make it. Every setting works the same in both.",
           "enum": [
             "default",
             "github"

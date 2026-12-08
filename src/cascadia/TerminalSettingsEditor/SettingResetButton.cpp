@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "SettingResetButton.h"
 #include "SettingResetButton.g.cpp"
+#include "SettingsStyleResources.h"
 
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Microsoft::UI::Xaml;
@@ -104,14 +105,25 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         const auto target{ Target() };
         const auto name{ SettingName() };
+        const bool github = SettingsStyleResources::IsGitHub();
         if (!target || name.empty())
         {
             IsEnabled(false);
+            if (github)
+            {
+                Visibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+            }
             return;
         }
 
         // The button is enabled only when the setting has a value at this layer.
         IsEnabled(target.HasSetting(name));
+
+        // The GitHub style shows it only when there's something to reset.
+        if (github)
+        {
+            Visibility(IsEnabled() ? winrt::Microsoft::UI::Xaml::Visibility::Visible : winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+        }
 
         // Tooltip + accessible name describe what resetting will do.
         const auto message{ _GenerateOverrideMessage(target.SettingOverrideSource(name)) };

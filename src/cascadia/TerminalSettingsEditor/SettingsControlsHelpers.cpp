@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "SettingsControlsHelpers.h"
+#include "SettingsStyleResources.h"
 #include "ControlSizeTrigger.g.cpp"
 #include "TopCornerRadiusFilterConverter.g.cpp"
 #include "BottomCornerRadiusFilterConverter.g.cpp"
@@ -238,7 +239,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void StyleExtensions::EnsureImplicitStylesMergedInto(const FrameworkElement& target)
     {
-        if (!target)
+        // The GitHub style brings its own control styles for every page.
+        if (!target || SettingsStyleResources::IsGitHub())
         {
             return;
         }

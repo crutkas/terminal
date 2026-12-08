@@ -40,6 +40,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         DEPENDENCY_PROPERTY(winrt::Windows::Foundation::IInspectable, Content);
         DEPENDENCY_PROPERTY(bool, IsExpanded);
         DEPENDENCY_PROPERTY(bool, IsExperimental);
+        DEPENDENCY_PROPERTY(hstring, Note);
         DEPENDENCY_PROPERTY(Microsoft::UI::Xaml::UIElement, ItemsHeader);
         DEPENDENCY_PROPERTY(Microsoft::UI::Xaml::UIElement, ItemsFooter);
         DEPENDENCY_PROPERTY(winrt::Windows::Foundation::Collections::IVector<winrt::Windows::Foundation::IInspectable>, Items);

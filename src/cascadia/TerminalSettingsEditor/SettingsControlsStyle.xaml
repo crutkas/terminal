@@ -58,6 +58,9 @@
                             ResourceKey="SystemFillColorCautionBrush" />
             <StaticResource x:Key="ExperimentalInfoBadgeBorderBrush"
                             ResourceKey="SystemFillColorCautionBrush" />
+
+            <StaticResource x:Key="SettingsCardNoteForeground"
+                            ResourceKey="SystemFillColorCautionBrush" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Light">
@@ -94,6 +97,9 @@
                             ResourceKey="SystemFillColorCautionBrush" />
             <StaticResource x:Key="ExperimentalInfoBadgeBorderBrush"
                             ResourceKey="SystemFillColorCautionBrush" />
+
+            <StaticResource x:Key="SettingsCardNoteForeground"
+                            ResourceKey="SystemFillColorCautionBrush" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="HighContrast">
@@ -129,6 +135,9 @@
             <StaticResource x:Key="ExperimentalInfoBadgeForeground"
                             ResourceKey="SystemColorWindowTextColorBrush" />
             <StaticResource x:Key="ExperimentalInfoBadgeBorderBrush"
+                            ResourceKey="SystemColorWindowTextColorBrush" />
+
+            <StaticResource x:Key="SettingsCardNoteForeground"
                             ResourceKey="SystemColorWindowTextColorBrush" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
@@ -346,6 +355,28 @@
                                     </Style>
                                 </ContentPresenter.Resources>
                             </ContentPresenter>
+
+                            <!--  Inline note (Note property), e.g. why a value has no effect. Collapsed when Note is empty.  -->
+                            <Grid x:Name="PART_NotePanel"
+                                  Margin="0,4,0,0"
+                                  ColumnSpacing="6"
+                                  Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Margin="0,2,0,0"
+                                          VerticalAlignment="Top"
+                                          AutomationProperties.AccessibilityView="Raw"
+                                          FontSize="12"
+                                          Foreground="{ThemeResource SettingsCardNoteForeground}"
+                                          Glyph="&#xE946;" />
+                                <TextBlock Grid.Column="1"
+                                           FontSize="{ThemeResource SettingsCardDescriptionFontSize}"
+                                           Foreground="{ThemeResource SettingsCardNoteForeground}"
+                                           Text="{TemplateBinding Note}"
+                                           TextWrapping="Wrap" />
+                            </Grid>
                         </StackPanel>
 
                         <ContentPresenter x:Name="PART_ContentPresenter"
@@ -589,7 +620,8 @@
                                                 Header="{TemplateBinding Header}"
                                                 HeaderIcon="{TemplateBinding HeaderIcon}"
                                                 IsClickEnabled="False"
-                                                IsExperimental="{TemplateBinding IsExperimental}" />
+                                                IsExperimental="{TemplateBinding IsExperimental}"
+                                                Note="{TemplateBinding Note}" />
                         </muxc:Expander.Header>
                         <muxc:Expander.Content>
                             <!--  CornerRadius is filtered to bottom-only so the items panel visually stitches to the rounded bottom of the expander (matches WCT).  -->

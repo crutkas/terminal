@@ -5,6 +5,7 @@
 #include "SettingsCard.h"
 #include "SettingsCard.g.cpp"
 #include "SettingsControlsHelpers.h"
+#include "SettingsStyleResources.h"
 
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::System;
@@ -26,6 +27,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     DependencyProperty SettingsCard::_IsClickEnabledProperty{ nullptr };
     DependencyProperty SettingsCard::_IsActionIconVisibleProperty{ nullptr };
     DependencyProperty SettingsCard::_IsExperimentalProperty{ nullptr };
+    DependencyProperty SettingsCard::_NoteProperty{ nullptr };
     DependencyProperty SettingsCard::_ContentAlignmentProperty{ nullptr };
 
     static constexpr std::wstring_view NormalState{ L"Normal" };
@@ -48,6 +50,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     static constexpr std::wstring_view ActionIconPresenterHolder{ L"PART_ActionIconPresenterHolder" };
     static constexpr std::wstring_view HeaderPresenter{ L"PART_HeaderPresenter" };
     static constexpr std::wstring_view DescriptionPresenter{ L"PART_DescriptionPresenter" };
+    static constexpr std::wstring_view NotePanelPart{ L"PART_NotePanel" };
     static constexpr std::wstring_view HeaderIconPresenterHolder{ L"PART_HeaderIconPresenterHolder" };
     static constexpr std::wstring_view ExperimentalBadgePart{ L"PART_ExperimentalBadge" };
     static constexpr std::wstring_view ContentPresenterPart{ L"PART_ContentPresenter" };
@@ -144,6 +147,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 xaml_typename<Editor::SettingsCard>(),
                 PropertyMetadata{ box_value(false) });
         }
+        if (!_NoteProperty)
+        {
+            _NoteProperty = DependencyProperty::Register(
+                L"Note",
+                xaml_typename<hstring>(),
+                xaml_typename<Editor::SettingsCard>(),
+                PropertyMetadata{ box_value(hstring{}), PropertyChangedCallback{ &SettingsCard::_OnNoteChanged } });
+        }
         if (!_ContentAlignmentProperty)
         {
             _ContentAlignmentProperty = DependencyProperty::Register(
@@ -228,6 +239,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _UpdateActionIconVisibility();
         _UpdateHeaderVisibility();
         _UpdateDescriptionVisibility();
+        _UpdateNoteVisibility();
         _UpdateHeaderIconVisibility();
         _UpdateExperimentalBadgeVisibility();
         _UpdateContentVisibility();
@@ -245,6 +257,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 strongThis->_UpdateFullDescription();
             }
         });
+
+        // GitHub style: a row that opens another page is an outlined card.
+        if (IsClickEnabled() && SettingsStyleResources::IsGitHub())
+        {
+            BorderThickness(ThicknessHelper::FromUniformLength(1));
+            Padding(ThicknessHelper::FromLengths(16, 14, 16, 14));
+            Margin(ThicknessHelper::FromLengths(0, 6, 0, 6));
+        }
 
         // Apply click-interaction state.
         if (IsClickEnabled())
@@ -516,7 +536,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void SettingsCard::_UpdateFullDescription()
     {
         const auto description = Description();
-        const auto text = _isNullOrEmpty(description) ? hstring{} : unbox_value_or<hstring>(description, hstring{});
+        auto text = _isNullOrEmpty(description) ? hstring{} : unbox_value_or<hstring>(description, hstring{});
+        if (const auto note = Note(); !note.empty())
+        {
+            text = text.empty() ? note : text + L" " + note;
+        }
 
         AutomationProperties::SetFullDescription(*this, text);
 
@@ -524,6 +548,19 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             AutomationProperties::SetFullDescription(element, text);
         }
+    }
+
+    void SettingsCard::_UpdateNoteVisibility()
+    {
+        if (const auto child{ GetTemplateChild(hstring{ NotePanelPart }) })
+        {
+            if (const auto frameworkChild{ child.try_as<FrameworkElement>() })
+            {
+                frameworkChild.Visibility(Note().empty() ? Visibility::Collapsed : Visibility::Visible);
+            }
+        }
+
+        _UpdateFullDescription();
     }
 
     void SettingsCard::_UpdateExperimentalBadgeVisibility()
@@ -582,7 +619,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             state = LeftState;
             contentRow = 1;
             contentColumn = 1;
-            contentHA = HorizontalAlignment::Left;
+            // The GitHub style stretches it, so a check box row can put its switch on the right edge.
+            contentHA = SettingsStyleResources::IsGitHub() ? HorizontalAlignment::Stretch : HorizontalAlignment::Left;
             break;
         case Editor::SettingsCardContentAlignment::Vertical:
             state = VerticalState;
@@ -608,9 +646,53 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 // the card's own HorizontalContentAlignment to the inner ContentPresenter
                 // so e.g. HorizontalContentAlignment="Left" + ContentAlignment="Vertical"
                 // actually left-aligns the inner content.
+                // GitHub style: a Left-aligned row is a check box row. It fills the row, its label
+                // is the row title and its switch sits on the right edge (GitHubRowCheckBoxStyle).
+                const bool githubRow = alignment == Editor::SettingsCardContentAlignment::Left && SettingsStyleResources::IsGitHub();
                 if (const auto cp{ contentPresenter.try_as<ContentPresenter>() })
                 {
-                    cp.HorizontalContentAlignment(HorizontalContentAlignment());
+                    cp.HorizontalContentAlignment(githubRow ? HorizontalAlignment::Stretch : HorizontalContentAlignment());
+                }
+                if (githubRow)
+                {
+                    if (const auto rowStyle{ contentPresenter.Resources().TryLookup(box_value(L"GitHubRowCheckBoxStyle")).try_as<winrt::Microsoft::UI::Xaml::Style>() })
+                    {
+                        const auto apply = [&](const IInspectable& element) {
+                            if (const auto checkBox{ element.try_as<CheckBox>() }; checkBox && !checkBox.Style())
+                            {
+                                checkBox.Style(rowStyle);
+                            }
+                        };
+                        const auto content{ Content() };
+                        apply(content);
+                        if (const auto panel{ content.try_as<Panel>() })
+                        {
+                            for (const auto& element : panel.Children())
+                            {
+                                apply(element);
+                            }
+                        }
+
+                        // [reset button][check box] rows: put the reset button after the switch, the
+                        // way the other rows place it after their control.
+                        if (const auto grid{ content.try_as<Grid>() }; grid && grid.ColumnDefinitions().Size() == 2)
+                        {
+                            for (const auto& element : grid.Children())
+                            {
+                                if (const auto reset{ element.try_as<Editor::SettingResetButton>() })
+                                {
+                                    Grid::SetColumn(reset, 1);
+                                    reset.Margin(ThicknessHelper::FromLengths(8, 0, 0, 0));
+                                }
+                                else if (const auto checkBox{ element.try_as<CheckBox>() })
+                                {
+                                    Grid::SetColumn(checkBox, 0);
+                                }
+                            }
+                            grid.ColumnDefinitions().GetAt(0).Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+                            grid.ColumnDefinitions().GetAt(1).Width(GridLengthHelper::Auto());
+                        }
+                    }
                 }
             }
         }
@@ -644,6 +726,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         const auto obj{ d.try_as<Editor::SettingsCard>() };
         get_self<SettingsCard>(obj)->_UpdateDescriptionVisibility();
+    }
+
+    void SettingsCard::_OnNoteChanged(const DependencyObject& d, const DependencyPropertyChangedEventArgs& /*e*/)
+    {
+        const auto obj{ d.try_as<Editor::SettingsCard>() };
+        get_self<SettingsCard>(obj)->_UpdateNoteVisibility();
     }
 
     void SettingsCard::_OnHeaderIconChanged(const DependencyObject& d, const DependencyPropertyChangedEventArgs& /*e*/)

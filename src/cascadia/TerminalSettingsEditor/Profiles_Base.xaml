@@ -104,14 +104,20 @@
                     <!--  Elevate  -->
                     <local:SettingsCard x:Name="Elevate"
                                         ContentAlignment="Left">
-                        <StackPanel Style="{StaticResource SettingControlStackStyle}">
-                            <local:SettingResetButton SettingName="Elevate"
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <local:SettingResetButton Margin="0,0,8,0"
+                                                      SettingName="Elevate"
                                                       Target="{x:Bind Profile}" />
-                            <CheckBox x:Uid="Profile_Elevate"
+                            <CheckBox Grid.Column="1"
+                                      x:Uid="Profile_Elevate"
                                       VerticalAlignment="Center"
                                       search:Label="True"
                                       IsChecked="{x:Bind Profile.Elevate, Mode=TwoWay}" />
-                        </StackPanel>
+                        </Grid>
                     </local:SettingsCard>
 
                     <!--  Hidden  -->
@@ -119,14 +125,20 @@
                                         search:Scope="Profile"
                                         ContentAlignment="Left"
                                         Visibility="{x:Bind mtu:Converters.InvertedBooleanToVisibility(Profile.IsBaseLayer), Mode=OneWay}">
-                        <StackPanel Style="{StaticResource SettingControlStackStyle}">
-                            <local:SettingResetButton SettingName="Hidden"
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <local:SettingResetButton Margin="0,0,8,0"
+                                                      SettingName="Hidden"
                                                       Target="{x:Bind Profile}" />
-                            <CheckBox x:Uid="Profile_Hidden"
+                            <CheckBox Grid.Column="1"
+                                      x:Uid="Profile_Hidden"
                                       VerticalAlignment="Center"
                                       search:Label="True"
                                       IsChecked="{x:Bind Profile.Hidden, Mode=TwoWay}" />
-                        </StackPanel>
+                        </Grid>
                     </local:SettingsCard>
 
                     <!--  Delete Profile  -->

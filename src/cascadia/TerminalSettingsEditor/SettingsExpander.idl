@@ -26,6 +26,10 @@ namespace Microsoft.Terminal.Settings.Editor
         Boolean IsExperimental;
         static Microsoft.UI.Xaml.DependencyProperty IsExperimentalProperty { get; };
 
+        // Shown under the header's description, like SettingsCard.Note.
+        String Note;
+        static Microsoft.UI.Xaml.DependencyProperty NoteProperty { get; };
+
         Microsoft.UI.Xaml.UIElement ItemsHeader;
         static Microsoft.UI.Xaml.DependencyProperty ItemsHeaderProperty { get; };
 

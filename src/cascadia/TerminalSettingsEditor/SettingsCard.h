@@ -45,12 +45,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         DEPENDENCY_PROPERTY(bool, IsClickEnabled);
         DEPENDENCY_PROPERTY(bool, IsActionIconVisible);
         DEPENDENCY_PROPERTY(bool, IsExperimental);
+        DEPENDENCY_PROPERTY(hstring, Note);
         DEPENDENCY_PROPERTY(Editor::SettingsCardContentAlignment, ContentAlignment);
 
     private:
         static void _InitializeProperties();
         static void _OnHeaderChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
         static void _OnDescriptionChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
+        static void _OnNoteChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
         static void _OnHeaderIconChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
         static void _OnIsClickEnabledChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
         static void _OnIsActionIconVisibleChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
@@ -63,6 +65,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void _EnsureDefaultActionIcon();
         void _UpdateHeaderVisibility();
         void _UpdateDescriptionVisibility();
+        void _UpdateNoteVisibility();
         void _UpdateFullDescription();
         void _UpdateHeaderIconVisibility();
         void _UpdateExperimentalBadgeVisibility();
