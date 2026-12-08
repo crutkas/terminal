@@ -504,6 +504,23 @@ namespace winrt::TerminalApp::implementation
         void _VerticalTabsDragOver(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::DragEventArgs& e);
         void _VerticalTabsDrop(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::DragEventArgs& e);
 
+        // Corner hover pill: hovering a terminal pane's top-right corner shows
+        // a floating pill that runs the existing split, move and close actions
+        // on that pane, previewing each one over the pane.
+        std::weak_ptr<Pane> _pillPane;
+        std::weak_ptr<Pane> _hintPane;
+        bool _pointerInPillCorner{ false };
+        bool _pointerInPill{ false };
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer _pillHideTimer{ nullptr };
+        void _InitializePaneCornerPill();
+        void _PaneOverlayPointerMoved(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e);
+        void _PaneOverlayPointerExited(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e);
+        std::shared_ptr<Pane> _PaneUnderPoint(const winrt::Windows::Foundation::Point& point, winrt::Windows::Foundation::Rect& bounds);
+        void _ShowPaneCornerPill(const std::shared_ptr<Pane>& pane, const winrt::Windows::Foundation::Rect& bounds);
+        void _ScheduleHidePaneCornerPill();
+        void _HidePaneCornerPill();
+        void _ShowPanePreview(const winrt::Microsoft::UI::Xaml::UIElement& preview);
+        void _PaneCornerPillInvoke(std::wstring_view actionId);
 
         safe_void_coroutine _NewTerminalByDrop(const winrt::Windows::Foundation::IInspectable&, winrt::Microsoft::UI::Xaml::DragEventArgs e);
 

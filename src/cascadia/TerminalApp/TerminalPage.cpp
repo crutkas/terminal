@@ -339,6 +339,9 @@ namespace winrt::TerminalApp::implementation
         _HookupKeyBindings(_settings.ActionMap());
 
         _tabContent = this->TabContent();
+        // The corner hover pill watches the pointer over panes, including moves the terminal handled.
+        _tabContent.AddHandler(UIElement::PointerMovedEvent(), winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ get_weak(), &TerminalPage::_PaneOverlayPointerMoved }), true);
+        _tabContent.AddHandler(UIElement::PointerExitedEvent(), winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ get_weak(), &TerminalPage::_PaneOverlayPointerExited }), true);
         _tabRow = this->TabRow();
         _tabView = _tabRow.TabView();
         _rearranging = false;
@@ -8408,5 +8411,324 @@ namespace winrt::TerminalApp::implementation
 
         _verticalTabsRevealStoryboard.Stop();
         _verticalTabsRevealStoryboard.Begin();
+    }
+
+    // The pill covers the pane's top-right corner, where the terminal keeps its
+    // scrollbar and search box. Don't offer it over those, or at all while the
+    // search box is open, so a click meant for them can't close the pane.
+    static bool _isOverTerminalControl(const IInspectable& source, const UIElement& stop)
+    {
+        const DependencyObject stopObject{ stop };
+        for (auto element = source.try_as<DependencyObject>(); element && element != stopObject; element = Media::VisualTreeHelper::GetParent(element))
+        {
+            if (element.try_as<Controls::Primitives::ButtonBase>() || element.try_as<Controls::Primitives::ScrollBar>() ||
+                element.try_as<TextBox>() || element.try_as<winrt::Microsoft::Terminal::Control::SearchBoxControl>())
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool _hasOpenSearchBox(const DependencyObject& element, const int depth = 0)
+    {
+        if (const auto searchBox = element.try_as<winrt::Microsoft::Terminal::Control::SearchBoxControl>())
+        {
+            return searchBox.Visibility() == Visibility::Visible;
+        }
+        if (depth > 32)
+        {
+            return false;
+        }
+        const auto count = Media::VisualTreeHelper::GetChildrenCount(element);
+        for (int32_t i = 0; i < count; ++i)
+        {
+            if (_hasOpenSearchBox(Media::VisualTreeHelper::GetChild(element, i), depth + 1))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Hovering a pane is tracked on the tab content (including events the
+    // terminal already handled), so the pill never takes input from the terminal
+    // until it's actually shown.
+    void TerminalPage::_PaneOverlayPointerMoved(const IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e)
+    {
+        if (e.Pointer().PointerDeviceType() != winrt::Microsoft::UI::Input::PointerDeviceType::Mouse)
+        {
+            return;
+        }
+        const auto point = e.GetCurrentPoint(_tabContent);
+        const auto props = point.Properties();
+        // Leave selections and other drags alone.
+        if (props.IsLeftButtonPressed() || props.IsRightButtonPressed() || props.IsMiddleButtonPressed())
+        {
+            return;
+        }
+
+        if (!PaneOverlayLayer())
+        {
+            std::ignore = FindName(L"PaneOverlayLayer");
+            _InitializePaneCornerPill();
+        }
+
+        winrt::Windows::Foundation::Rect bounds{};
+        const auto pos = point.Position();
+        const auto pane = _PaneUnderPoint(pos, bounds);
+        const auto hint = PaneCornerHint();
+        if (!pane)
+        {
+            hint.Visibility(Visibility::Collapsed);
+            _pointerInPillCorner = false;
+            _ScheduleHidePaneCornerPill();
+            return;
+        }
+
+        // The hot corner: 64x44 DIPs at the pane's top-right.
+        const auto right = bounds.X + bounds.Width;
+        const auto inCorner = pos.X >= right - 64 && pos.Y < bounds.Y + 44;
+        if (inCorner && !_isOverTerminalControl(e.OriginalSource(), _tabContent) &&
+            (_pillPane.lock() == pane || !_hasOpenSearchBox(pane->GetRootElement())))
+        {
+            _pointerInPillCorner = true;
+            _ShowPaneCornerPill(pane, bounds);
+            return;
+        }
+
+        _pointerInPillCorner = false;
+        const auto pillShownHere = PaneCornerPill().Visibility() == Visibility::Visible && _pillPane.lock() == pane;
+        if (inCorner || pillShownHere)
+        {
+            hint.Visibility(Visibility::Collapsed);
+        }
+        else if (hint.Visibility() == Visibility::Collapsed || _hintPane.lock() != pane)
+        {
+            // Placed once per pane, not on every move.
+            const auto showHint = !_hasOpenSearchBox(pane->GetRootElement());
+            if (showHint)
+            {
+                Canvas::SetLeft(hint, right - 12 - hint.Width());
+                Canvas::SetTop(hint, bounds.Y + 10);
+            }
+            hint.Visibility(showHint ? Visibility::Visible : Visibility::Collapsed);
+            _hintPane = pane;
+        }
+        _ScheduleHidePaneCornerPill();
+    }
+
+    void TerminalPage::_PaneOverlayPointerExited(const IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& /*e*/)
+    {
+        if (const auto hint = PaneCornerHint())
+        {
+            hint.Visibility(Visibility::Collapsed);
+        }
+        _pointerInPillCorner = false;
+        _ScheduleHidePaneCornerPill();
+    }
+
+    void TerminalPage::_InitializePaneCornerPill()
+    {
+        _pillHideTimer = DispatcherQueue().CreateTimer();
+        _pillHideTimer.Interval(120ms);
+        _pillHideTimer.IsRepeating(false);
+        _pillHideTimer.Tick([weakThis = get_weak()](auto&&, auto&&) {
+            if (const auto page = weakThis.get(); page && !page->_pointerInPillCorner && !page->_pointerInPill)
+            {
+                page->_HidePaneCornerPill();
+            }
+        });
+
+        const auto pill = PaneCornerPill();
+        pill.PointerEntered([weakThis = get_weak()](auto&&, auto&&) {
+            if (const auto page = weakThis.get())
+            {
+                page->_pointerInPill = true;
+                page->_pillHideTimer.Stop();
+            }
+        });
+        pill.PointerExited([weakThis = get_weak()](auto&&, auto&&) {
+            if (const auto page = weakThis.get())
+            {
+                page->_pointerInPill = false;
+                page->_ShowPanePreview(nullptr);
+                page->_ScheduleHidePaneCornerPill();
+            }
+        });
+
+        // Each button runs the existing action (and so its key binding's
+        // behavior) on the hovered pane, and previews what it will do.
+        const auto wire = [this](const Button& button, const winrt::Microsoft::UI::Xaml::UIElement& preview, std::wstring_view actionId) {
+            button.Click([weakThis = get_weak(), actionId](auto&&, auto&&) {
+                if (const auto page = weakThis.get())
+                {
+                    page->_PaneCornerPillInvoke(actionId);
+                }
+            });
+            button.PointerEntered([weakThis = get_weak(), preview](auto&&, auto&&) {
+                if (const auto page = weakThis.get())
+                {
+                    page->_ShowPanePreview(preview);
+                }
+            });
+            button.PointerExited([weakThis = get_weak()](auto&&, auto&&) {
+                if (const auto page = weakThis.get())
+                {
+                    page->_ShowPanePreview(nullptr);
+                }
+            });
+        };
+        wire(PaneSplitRightButton(), PaneSplitRightPreview(), L"Terminal.DuplicatePaneRight");
+        wire(PaneSplitDownButton(), PaneSplitDownPreview(), L"Terminal.DuplicatePaneDown");
+        wire(PanePopOutButton(), PanePopOutPreview(), L"Terminal.MovePaneToNewWindow");
+        wire(PaneCloseButton(), PaneClosePreview(), L"Terminal.ClosePane");
+
+        _tabContent.SizeChanged([weakThis = get_weak()](auto&&, auto&&) {
+            if (const auto page = weakThis.get())
+            {
+                page->_HidePaneCornerPill();
+                page->PaneCornerHint().Visibility(Visibility::Collapsed);
+            }
+        });
+        _tabView.SelectionChanged([weakThis = get_weak()](auto&&, auto&&) {
+            if (const auto page = weakThis.get())
+            {
+                page->_HidePaneCornerPill();
+            }
+        });
+    }
+
+    // Finds the terminal pane of the focused tab under the given point (in
+    // _tabContent coordinates) and returns its bounds in the same coordinates.
+    std::shared_ptr<Pane> TerminalPage::_PaneUnderPoint(const winrt::Windows::Foundation::Point& point, winrt::Windows::Foundation::Rect& bounds)
+    {
+        const auto tab = _GetFocusedTabImpl();
+        const auto rootPane = tab ? tab->GetRootPane() : nullptr;
+        if (!rootPane)
+        {
+            return nullptr;
+        }
+
+        std::shared_ptr<Pane> found;
+        rootPane->WalkTree([&](const std::shared_ptr<Pane>& pane) {
+            if (found || !pane->GetContent().try_as<TerminalApp::TerminalPaneContent>())
+            {
+                return;
+            }
+            const auto root = pane->GetRootElement();
+            // Panes hidden by a zoomed pane aren't in the tree.
+            if (!root.IsLoaded() || root.ActualWidth() <= 0 || root.ActualHeight() <= 0)
+            {
+                return;
+            }
+            try
+            {
+                const auto r = root.TransformToVisual(_tabContent).TransformBounds({ 0, 0, static_cast<float>(root.ActualWidth()), static_cast<float>(root.ActualHeight()) });
+                if (point.X >= r.X && point.X < r.X + r.Width && point.Y >= r.Y && point.Y < r.Y + r.Height)
+                {
+                    found = pane;
+                    bounds = r;
+                }
+            }
+            CATCH_LOG();
+        });
+        return found;
+    }
+
+    void TerminalPage::_ShowPaneCornerPill(const std::shared_ptr<Pane>& pane, const winrt::Windows::Foundation::Rect& bounds)
+    {
+        _pillHideTimer.Stop();
+        PaneCornerHint().Visibility(Visibility::Collapsed);
+
+        const auto pill = PaneCornerPill();
+        if (pill.Visibility() == Visibility::Visible && _pillPane.lock() == pane)
+        {
+            return;
+        }
+        _pillPane = pane;
+        _ShowPanePreview(nullptr);
+
+        // Tooltips show each action's current key, like the title bar does.
+        const auto actionMap = _settings.ActionMap();
+        const auto describe = [&](const Button& button, std::wstring_view actionId) {
+            const auto name = Automation::AutomationProperties::GetName(button);
+            const auto keyChord = BoundKeyChordText(actionMap, actionId);
+            Controls::ToolTipService::SetToolTip(button, winrt::box_value(keyChord.empty() ? name : name + L" (" + keyChord + L")"));
+            Automation::AutomationProperties::SetAcceleratorKey(button, keyChord);
+        };
+        describe(PaneSplitRightButton(), L"Terminal.DuplicatePaneRight");
+        describe(PaneSplitDownButton(), L"Terminal.DuplicatePaneDown");
+        describe(PanePopOutButton(), L"Terminal.MovePaneToNewWindow");
+        describe(PaneCloseButton(), L"Terminal.ClosePane");
+
+        pill.Visibility(Visibility::Visible);
+        pill.Measure({ std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity() });
+        const auto size = pill.DesiredSize();
+        const auto maxLeft = std::max(4.0, _tabContent.ActualWidth() - size.Width - 4);
+        const auto maxTop = std::max(4.0, _tabContent.ActualHeight() - size.Height - 4);
+        Canvas::SetLeft(pill, std::clamp<double>(bounds.X + bounds.Width - size.Width - 10, 4.0, maxLeft));
+        Canvas::SetTop(pill, std::clamp<double>(bounds.Y + 8, 4.0, maxTop));
+
+        const auto previews = PanePreviewLayer();
+        previews.Width(bounds.Width);
+        previews.Height(bounds.Height);
+        Canvas::SetLeft(previews, bounds.X);
+        Canvas::SetTop(previews, bounds.Y);
+    }
+
+    void TerminalPage::_ScheduleHidePaneCornerPill()
+    {
+        if (_pillHideTimer && !_pointerInPillCorner && !_pointerInPill)
+        {
+            _pillHideTimer.Stop();
+            _pillHideTimer.Start();
+        }
+    }
+
+    void TerminalPage::_HidePaneCornerPill()
+    {
+        if (_pillHideTimer)
+        {
+            _pillHideTimer.Stop();
+        }
+        _pointerInPillCorner = false;
+        _pointerInPill = false;
+        _pillPane.reset();
+        if (const auto pill = PaneCornerPill())
+        {
+            pill.Visibility(Visibility::Collapsed);
+            _ShowPanePreview(nullptr);
+        }
+    }
+
+    // Shows one of the pill's previews over the hovered pane, or none.
+    void TerminalPage::_ShowPanePreview(const winrt::Microsoft::UI::Xaml::UIElement& preview)
+    {
+        for (const auto& element : std::array<winrt::Microsoft::UI::Xaml::UIElement, 4>{ PaneSplitRightPreview(), PaneSplitDownPreview(), PanePopOutPreview(), PaneClosePreview() })
+        {
+            element.Visibility(element == preview ? Visibility::Visible : Visibility::Collapsed);
+        }
+    }
+
+    // Focuses the hovered pane, then runs the action with that ID, exactly as
+    // its key binding would.
+    void TerminalPage::_PaneCornerPillInvoke(const std::wstring_view actionId)
+    {
+        const auto pane = _pillPane.lock();
+        _HidePaneCornerPill();
+
+        const auto tab = _GetFocusedTabImpl();
+        const auto rootPane = tab ? tab->GetRootPane() : nullptr;
+        const auto id = pane ? pane->Id() : std::nullopt;
+        // The pill may be stale: its pane must still be in the focused tab.
+        if (!rootPane || !id || rootPane->FindPane(*id) != pane || !tab->FocusPane(*id))
+        {
+            return;
+        }
+        if (const auto command = _settings.ActionMap().GetActionByID(winrt::hstring{ actionId }))
+        {
+            _actionDispatch->DoAction(command.ActionAndArgs());
+        }
     }
 }
