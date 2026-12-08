@@ -312,9 +312,26 @@ LRESULT NonClientIslandWindow::_InputSinkMessageHandler(UINT const message,
 //   This window is used to capture clicks on the non-client area.
 void NonClientIslandWindow::_ResizeDragBarWindow() noexcept
 {
-    const til::rect rect{ _GetDragAreaRect() };
-    if (_IsTitlebarVisible() && rect.size().area() > 0)
+    const til::rect dragRect{ _GetDragAreaRect() };
+    if (_IsTitlebarVisible() && dragRect.size().area() > 0)
     {
+        // Over an open vertical tabs sidebar, the title bar space between the
+        // sidebar toggle and the tab row's buttons drags the window too. The
+        // input sink then starts there, and its region skips the buttons.
+        auto rect = dragRect;
+        auto sidebarRight = 0;
+        if (const auto area{ _titlebar ? _titlebar.SidebarDragArea() : winrt::Windows::Foundation::Rect{} }; area.Width > 0)
+        {
+            const auto scale = GetCurrentDpiScale();
+            const auto bounds = _titlebar.TransformToVisual(_rootGrid).TransformBounds(area);
+            const auto left = gsl::narrow_cast<til::CoordType>(bounds.X * scale);
+            if (left < rect.left)
+            {
+                sidebarRight = gsl::narrow_cast<til::CoordType>((bounds.X + bounds.Width) * scale) - left;
+                rect.left = left;
+            }
+        }
+
         SetWindowPos(_dragBarWindow.get(),
                      HWND_TOP,
                      rect.left,
@@ -327,7 +344,12 @@ void NonClientIslandWindow::_ResizeDragBarWindow() noexcept
         // The command search box sits inside the drag area, between the drag
         // bar and the caption buttons. Cut a hole in the input sink over it,
         // so that it gets XAML input like any other control.
-        wil::unique_hrgn region{ CreateRectRgn(0, 0, rect.width(), rect.height()) };
+        wil::unique_hrgn region{ CreateRectRgn(dragRect.left - rect.left, 0, rect.width(), rect.height()) };
+        if (sidebarRight > 0)
+        {
+            wil::unique_hrgn sidebar{ CreateRectRgn(0, 0, sidebarRight, rect.height()) };
+            CombineRgn(region.get(), region.get(), sidebar.get(), RGN_OR);
+        }
         if (const auto search{ _titlebar ? _titlebar.CommandSearchButton() : nullptr };
             search && search.Visibility() == Visibility::Visible && search.ActualWidth() > 0)
         {
