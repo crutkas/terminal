@@ -28,14 +28,28 @@
     <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="Auto" />
     </Grid.ColumnDefinitions>
 
+    <!--
+        Opens and closes the vertical tabs sidebar. Shown (from code) only while
+        vertical tabs are on. It sits left of the drag bar, so it gets XAML input.
+        Clicking it leaves keyboard focus in the terminal; Tab still reaches it.
+    -->
+    <ToggleButton x:Name="SidebarToggleButton"
+                  x:Uid="SidebarToggleButton"
+                  Grid.Column="0"
+                  Margin="6,0,0,0"
+                  AllowFocusOnInteraction="False"
+                  Style="{StaticResource SidebarToggleButtonStyle}"
+                  Visibility="Collapsed" />
+
     <!--  The app icon anchors the window, like other Windows 11 apps.  -->
     <Image x:Name="AppIcon"
-           Grid.Column="0"
+           Grid.Column="1"
            Width="16"
            Height="16"
            Margin="14,0,6,0"
@@ -50,10 +64,10 @@
     </Image>
 
     <ContentPresenter x:Name="ContentRoot"
-                      Grid.Column="1" />
+                      Grid.Column="2" />
 
     <Border x:Name="DragBar"
-            Grid.Column="2"
+            Grid.Column="3"
             MinWidth="45.0"
             DoubleTapped="DragBar_DoubleTapped" />
 
@@ -64,7 +78,7 @@
     -->
     <Button x:Name="CommandSearchButton"
             x:Uid="CommandSearchButton"
-            Grid.Column="3"
+            Grid.Column="4"
             Width="248"
             Height="30"
             Margin="0,2,6,0"
@@ -130,7 +144,7 @@
     </Button>
 
     <local:MinMaxCloseControl x:Name="MinMaxCloseControl"
-                              Grid.Column="4"
+                              Grid.Column="5"
                               HorizontalAlignment="Right" />
 </Grid>
 

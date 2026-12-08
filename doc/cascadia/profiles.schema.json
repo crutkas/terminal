@@ -500,6 +500,7 @@
         "toggleReadOnlyMode",
         "toggleShaderEffects",
         "toggleSplitOrientation",
+        "toggleVerticalTabsPane",
         "workspaces",
         "wt",
         "unbound"

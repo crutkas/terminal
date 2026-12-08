@@ -163,6 +163,127 @@
                         </Setter>
                     </Style>
 
+                    <!--
+                        The sidebar (vertical tabs) toggle: an outlined panel with a
+                        short divider. IsChecked means the sidebar is open. Code moves
+                        it between the SidebarClosed and SidebarOpen states, where the
+                        divider slides toward the middle and stretches to full height.
+                    -->
+                    <Style x:Key="SidebarToggleButtonStyle"
+                           TargetType="ToggleButton">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="Foreground" Value="{ThemeResource SidebarToggleButtonForeground}" />
+                        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                        <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+                        <Setter Property="FocusVisualMargin" Value="-2" />
+                        <Setter Property="Width" Value="32" />
+                        <Setter Property="Height" Value="28" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="VerticalAlignment" Value="Center" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Grid x:Name="RootGrid"
+                                          Background="{TemplateBinding Background}"
+                                          CornerRadius="{TemplateBinding CornerRadius}">
+                                        <Grid Width="16"
+                                              Height="16"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center">
+                                            <Rectangle x:Name="GlyphFrame"
+                                                       Margin="0.583"
+                                                       RadiusX="2"
+                                                       RadiusY="2"
+                                                       Stroke="{TemplateBinding Foreground}"
+                                                       StrokeThickness="1.333" />
+                                            <Rectangle x:Name="GlyphDivider"
+                                                       Width="1.333"
+                                                       Height="7.333"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       Fill="{TemplateBinding Foreground}"
+                                                       RadiusX="0.667"
+                                                       RadiusY="0.667"
+                                                       RenderTransformOrigin="0.5,0.5">
+                                                <Rectangle.RenderTransform>
+                                                    <CompositeTransform x:Name="GlyphDividerTransform"
+                                                                        TranslateX="-3.2" />
+                                                </Rectangle.RenderTransform>
+                                            </Rectangle>
+                                        </Grid>
+                                        <VisualStateManager.VisualStateGroups>
+                                            <!--  ToggleButton also asks for the Checked* states; the sidebar state shows openness, so they look the same.  -->
+                                            <VisualStateGroup x:Name="CommonStates">
+                                                <VisualState x:Name="Normal" />
+                                                <VisualState x:Name="Checked" />
+                                                <VisualState x:Name="Indeterminate" />
+                                                <VisualState x:Name="PointerOver">
+                                                    <VisualState.Setters>
+                                                        <Setter Target="RootGrid.Background" Value="{ThemeResource SidebarToggleButtonBackgroundPointerOver}" />
+                                                        <Setter Target="GlyphFrame.Stroke" Value="{ThemeResource SidebarToggleButtonForegroundPointerOver}" />
+                                                        <Setter Target="GlyphDivider.Fill" Value="{ThemeResource SidebarToggleButtonForegroundPointerOver}" />
+                                                    </VisualState.Setters>
+                                                </VisualState>
+                                                <VisualState x:Name="CheckedPointerOver">
+                                                    <VisualState.Setters>
+                                                        <Setter Target="RootGrid.Background" Value="{ThemeResource SidebarToggleButtonBackgroundPointerOver}" />
+                                                        <Setter Target="GlyphFrame.Stroke" Value="{ThemeResource SidebarToggleButtonForegroundPointerOver}" />
+                                                        <Setter Target="GlyphDivider.Fill" Value="{ThemeResource SidebarToggleButtonForegroundPointerOver}" />
+                                                    </VisualState.Setters>
+                                                </VisualState>
+                                                <VisualState x:Name="Pressed">
+                                                    <VisualState.Setters>
+                                                        <Setter Target="RootGrid.Background" Value="{ThemeResource SidebarToggleButtonBackgroundPressed}" />
+                                                    </VisualState.Setters>
+                                                </VisualState>
+                                                <VisualState x:Name="CheckedPressed">
+                                                    <VisualState.Setters>
+                                                        <Setter Target="RootGrid.Background" Value="{ThemeResource SidebarToggleButtonBackgroundPressed}" />
+                                                    </VisualState.Setters>
+                                                </VisualState>
+                                                <VisualState x:Name="Disabled">
+                                                    <VisualState.Setters>
+                                                        <Setter Target="GlyphFrame.Stroke" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                                        <Setter Target="GlyphDivider.Fill" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                                    </VisualState.Setters>
+                                                </VisualState>
+                                                <VisualState x:Name="CheckedDisabled">
+                                                    <VisualState.Setters>
+                                                        <Setter Target="GlyphFrame.Stroke" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                                        <Setter Target="GlyphDivider.Fill" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                                    </VisualState.Setters>
+                                                </VisualState>
+                                            </VisualStateGroup>
+                                            <VisualStateGroup x:Name="SidebarStates">
+                                                <VisualStateGroup.Transitions>
+                                                    <!--  135 ms, close to CSS ease-out.  -->
+                                                    <VisualTransition GeneratedDuration="0:0:0.135">
+                                                        <VisualTransition.GeneratedEasingFunction>
+                                                            <QuadraticEase EasingMode="EaseOut" />
+                                                        </VisualTransition.GeneratedEasingFunction>
+                                                    </VisualTransition>
+                                                </VisualStateGroup.Transitions>
+                                                <VisualState x:Name="SidebarClosed" />
+                                                <VisualState x:Name="SidebarOpen">
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetName="GlyphDividerTransform"
+                                                                         Storyboard.TargetProperty="TranslateX"
+                                                                         To="-1.4"
+                                                                         Duration="0" />
+                                                        <DoubleAnimation Storyboard.TargetName="GlyphDividerTransform"
+                                                                         Storyboard.TargetProperty="ScaleY"
+                                                                         To="1.7"
+                                                                         Duration="0" />
+                                                    </Storyboard>
+                                                </VisualState>
+                                            </VisualStateGroup>
+                                        </VisualStateManager.VisualStateGroups>
+                                    </Grid>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+
                     <ResourceDictionary.ThemeDictionaries>
                         <ResourceDictionary x:Key="Dark">
                             <!--  Define resources for Dark mode here  -->
@@ -217,6 +338,15 @@
                                             ResourceKey="ScrollBarTrackFill" />
                             <StaticResource x:Key="ScrollBarTrackStrokeDisabled"
                                             ResourceKey="ScrollBarTrackFill" />
+
+                            <StaticResource x:Key="SidebarToggleButtonForeground"
+                                            ResourceKey="TextFillColorSecondaryBrush" />
+                            <StaticResource x:Key="SidebarToggleButtonForegroundPointerOver"
+                                            ResourceKey="TextFillColorPrimaryBrush" />
+                            <StaticResource x:Key="SidebarToggleButtonBackgroundPointerOver"
+                                            ResourceKey="SubtleFillColorSecondaryBrush" />
+                            <StaticResource x:Key="SidebarToggleButtonBackgroundPressed"
+                                            ResourceKey="SubtleFillColorTertiaryBrush" />
                         </ResourceDictionary>
 
                         <ResourceDictionary x:Key="Light">
@@ -251,6 +381,15 @@
                                             ResourceKey="ScrollBarTrackFill" />
                             <StaticResource x:Key="ScrollBarTrackStrokeDisabled"
                                             ResourceKey="ScrollBarTrackFill" />
+
+                            <StaticResource x:Key="SidebarToggleButtonForeground"
+                                            ResourceKey="TextFillColorSecondaryBrush" />
+                            <StaticResource x:Key="SidebarToggleButtonForegroundPointerOver"
+                                            ResourceKey="TextFillColorPrimaryBrush" />
+                            <StaticResource x:Key="SidebarToggleButtonBackgroundPointerOver"
+                                            ResourceKey="SubtleFillColorSecondaryBrush" />
+                            <StaticResource x:Key="SidebarToggleButtonBackgroundPressed"
+                                            ResourceKey="SubtleFillColorTertiaryBrush" />
                         </ResourceDictionary>
 
                         <ResourceDictionary x:Key="HighContrast">
@@ -288,6 +427,15 @@
                                             ResourceKey="SystemControlForegroundTransparentBrush" />
                             <StaticResource x:Key="ScrollBarTrackStrokeDisabled"
                                             ResourceKey="SystemControlDisabledTransparentBrush" />
+
+                            <StaticResource x:Key="SidebarToggleButtonForeground"
+                                            ResourceKey="SystemColorButtonTextColorBrush" />
+                            <StaticResource x:Key="SidebarToggleButtonForegroundPointerOver"
+                                            ResourceKey="SystemColorHighlightTextColorBrush" />
+                            <StaticResource x:Key="SidebarToggleButtonBackgroundPointerOver"
+                                            ResourceKey="SystemColorHighlightColorBrush" />
+                            <StaticResource x:Key="SidebarToggleButtonBackgroundPressed"
+                                            ResourceKey="SystemColorHighlightColorBrush" />
                         </ResourceDictionary>
 
                     </ResourceDictionary.ThemeDictionaries>

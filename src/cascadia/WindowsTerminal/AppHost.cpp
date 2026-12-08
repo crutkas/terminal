@@ -318,6 +318,9 @@ void AppHost::Initialize()
     _revokers.RequestOpenWindow = _windowLogic.RequestOpenWindow(winrt::auto_revoke, { this, &AppHost::_HandleOpenWindowRequested });
     _revokers.RequestNewWindow = _windowLogic.RequestNewWindow(winrt::auto_revoke, { this, &AppHost::_HandleNewWindowRequested });
     _revokers.RequestTearOutWindow = _windowLogic.RequestTearOutWindow(winrt::auto_revoke, { this, &AppHost::_HandleTearOutWindowRequested });
+    _revokers.VerticalTabsPaneChanged = _windowLogic.VerticalTabsPaneChanged(winrt::auto_revoke, [this](auto&&, auto&&) { _updateSidebarToggle(); });
+    // The page applied its vertical tabs setting during Create, before the line above.
+    _updateSidebarToggle();
 
     // BODGY
     // On certain builds of Windows, when Terminal is set as the default
@@ -758,8 +761,20 @@ void AppHost::_UpdateTitleBarContent(const winrt::Windows::Foundation::IInspecta
                 }
             });
         }
+        if (const auto toggle{ nonClientWindow->SidebarToggleButton() })
+        {
+            _sidebarToggleClickRevoker = toggle.Click(winrt::auto_revoke, [weakThis = weak_from_this()](auto&&, auto&&) {
+                if (const auto self{ weakThis.lock() })
+                {
+                    self->_windowLogic.ToggleVerticalTabsPane();
+                    // The page reports the new state; this resyncs the check mark if the toggle did nothing.
+                    self->_updateSidebarToggle();
+                }
+            });
+        }
     }
     _updateCommandSearchHint();
+    _updateSidebarToggle();
     _updateTheme();
 }
 
@@ -1162,6 +1177,7 @@ void AppHost::_HandleSettingsChanged(const winrt::Windows::Foundation::IInspecta
 {
     // We don't need to call in to windowLogic here - it has its own SettingsChanged handler
     _updateCommandSearchHint();
+    _updateSidebarToggle();
     _window->SetMinimizeToNotificationAreaBehavior(_windowLogic.GetMinimizeToNotificationArea());
     _window->SetAutoHideWindow(_windowLogic.AutoHideWindow());
     _window->SetShowTabsFullscreen(_windowLogic.ShowTabsFullscreen());
@@ -1671,5 +1687,14 @@ void AppHost::_updateCommandSearchHint()
     if (_useNonClientArea)
     {
         static_cast<NonClientIslandWindow*>(_window.get())->SetCommandPaletteShortcut(_windowLogic.CommandPaletteKeyChordText());
+    }
+}
+
+// The title bar's sidebar toggle follows the page's vertical tabs pane.
+void AppHost::_updateSidebarToggle()
+{
+    if (_useNonClientArea && _windowLogic)
+    {
+        static_cast<NonClientIslandWindow*>(_window.get())->SetSidebarToggleState(_windowLogic.VerticalTabsEnabled(), _windowLogic.VerticalTabsPaneOpen(), _windowLogic.VerticalTabsPaneKeyChordText());
     }
 }

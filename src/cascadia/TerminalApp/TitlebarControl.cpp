@@ -185,7 +185,9 @@ namespace winrt::TerminalApp::implementation
 
         const auto minMaxCloseWidth = MinMaxCloseControl().ActualWidth();
         const auto dragBarMinWidth = DragBar().MinWidth();
+        const auto toggle = SidebarToggleButton();
         const auto chromeWidth = AppIcon().ActualWidth() + AppIcon().Margin().Left + AppIcon().Margin().Right +
+                                 (toggle.Visibility() == Visibility::Visible ? toggle.Width() + toggle.Margin().Left : 0.0) +
                                  (CommandSearchButton().Visibility() == Visibility::Visible ? searchWidth + CommandSearchButton().Margin().Right : 0.0);
         const auto maxWidth = windowWidth - minMaxCloseWidth - dragBarMinWidth - chromeWidth;
         // Only set our MaxWidth if it's greater than 0. Setting it to a
@@ -341,5 +343,32 @@ namespace winrt::TerminalApp::implementation
         CommandSearchShortcut().Visibility(hasKey && !_compactSearch ? Visibility::Visible : Visibility::Collapsed);
         Controls::ToolTipService::SetToolTip(CommandSearchButton(), hasKey && _compactSearch ? winrt::box_value(_commandPaletteShortcut) : winrt::Windows::Foundation::IInspectable{ nullptr });
         Automation::AutomationProperties::SetAcceleratorKey(CommandSearchButton(), _commandPaletteShortcut);
+    }
+
+    // The sidebar toggle mirrors the vertical tabs pane: hidden without vertical
+    // tabs, checked while the pane is open. Its divider animates between the two
+    // states unless the system has animations turned off.
+    void TitlebarControl::SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord)
+    {
+        const auto toggle = SidebarToggleButton();
+        const auto wasVisible = toggle.Visibility() == Visibility::Visible;
+        if (wasVisible != visible)
+        {
+            toggle.Visibility(visible ? Visibility::Visible : Visibility::Collapsed);
+            // The toggle takes the window's left edge; the app icon moves in beside it.
+            AppIcon().Margin(visible ? Thickness{ 8, 0, 6, 0 } : Thickness{ 14, 0, 6, 0 });
+            Root_SizeChanged(nullptr, nullptr);
+        }
+
+        toggle.IsChecked(open);
+        const auto animate = wasVisible && visible && open != _sidebarOpen && winrt::Windows::UI::ViewManagement::UISettings{}.AnimationsEnabled();
+        _sidebarOpen = open;
+        // The template isn't applied while the toggle is collapsed; apply it so the state sticks.
+        toggle.ApplyTemplate();
+        VisualStateManager::GoToState(toggle, open ? L"SidebarOpen" : L"SidebarClosed", animate);
+
+        const auto name = Automation::AutomationProperties::GetName(toggle);
+        Controls::ToolTipService::SetToolTip(toggle, winrt::box_value(keyChord.empty() ? name : name + L" (" + keyChord + L")"));
+        Automation::AutomationProperties::SetAcceleratorKey(toggle, keyChord);
     }
 }

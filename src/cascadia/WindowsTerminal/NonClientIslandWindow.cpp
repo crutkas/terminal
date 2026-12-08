@@ -1244,3 +1244,16 @@ void NonClientIslandWindow::SetCommandPaletteShortcut(const winrt::hstring& keyC
         _titlebar.SetCommandPaletteShortcut(keyChord);
     }
 }
+
+winrt::Microsoft::UI::Xaml::Controls::Primitives::ToggleButton NonClientIslandWindow::SidebarToggleButton() const
+{
+    return _titlebar ? _titlebar.SidebarToggleButton() : nullptr;
+}
+
+void NonClientIslandWindow::SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord)
+{
+    if (_titlebar)
+    {
+        _titlebar.SetSidebarToggleState(visible, open, keyChord);
+    }
+}
