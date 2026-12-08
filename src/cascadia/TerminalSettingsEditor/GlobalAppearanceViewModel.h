@@ -39,6 +39,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         bool InvertedDisableAnimations();
         void InvertedDisableAnimations(bool value);
 
+        bool UseGitHubSettingsStyle();
+        void UseGitHubSettingsStyle(bool value);
+
         void ShowTitlebarToggled(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& args);
 
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(_WindowSettings, AlwaysShowTabs);

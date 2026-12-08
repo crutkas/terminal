@@ -1,0 +1,861 @@
+<!--
+    Copyright (c) Microsoft Corporation. All rights reserved. Licensed under
+    the MIT License. See LICENSE in the project root for license information.
+
+    GitHub style for the Settings UI ("settingsUiStyle": "github").
+
+    SettingsStyleResources loads this file instead of CommonResources.xaml. It
+    merges CommonResources.xaml and restyles it; pages, bindings and behavior
+    are the same in both styles.
+
+    - Brushes and sizes that the editor's and WinUI's templates read with
+      {ThemeResource} are overridden in the dictionary below. WinUI looks
+      those up the live tree when an element loads (and on every theme
+      change), so the nearest dictionary wins and no template is copied.
+    - Styles that pages read with {StaticResource} are redefined at the end.
+    - Colors follow GitHub's Primer palette. There are no HighContrast
+      overrides, so High Contrast keeps the system colors.
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="using:Microsoft.Terminal.Settings.Editor">
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="ms-appx:///Microsoft.Terminal.Settings.Editor/CommonResources.xaml" />
+
+        <!--
+            The overrides live in a dictionary merged after CommonResources,
+            rather than in this file's own ThemeDictionaries, because WinUI
+            searches a dictionary's merged dictionaries before its own theme
+            dictionaries.
+        -->
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <Color x:Key="SettingsPageBackground">#0D1117</Color>
+
+                    <SolidColorBrush x:Key="GitHubCanvasBrush"
+                                     Color="#0D1117" />
+                    <SolidColorBrush x:Key="GitHubCanvasSubtleBrush"
+                                     Color="#151B23" />
+                    <SolidColorBrush x:Key="GitHubOverlayBrush"
+                                     Color="#151B23" />
+                    <SolidColorBrush x:Key="GitHubBorderBrush"
+                                     Color="#3D444D" />
+                    <SolidColorBrush x:Key="GitHubBorderMutedBrush"
+                                     Color="#30363D" />
+                    <SolidColorBrush x:Key="GitHubForegroundBrush"
+                                     Color="#E6EDF3" />
+                    <SolidColorBrush x:Key="GitHubForegroundMutedBrush"
+                                     Color="#9198A1" />
+                    <SolidColorBrush x:Key="GitHubForegroundDisabledBrush"
+                                     Color="#656C76" />
+                    <SolidColorBrush x:Key="GitHubAccentBrush"
+                                     Color="#1F6FEB" />
+                    <SolidColorBrush x:Key="GitHubAccentHoverBrush"
+                                     Color="#388BFD" />
+                    <SolidColorBrush x:Key="GitHubLinkBrush"
+                                     Color="#4493F8" />
+                    <SolidColorBrush x:Key="GitHubButtonBrush"
+                                     Color="#212830" />
+                    <SolidColorBrush x:Key="GitHubButtonHoverBrush"
+                                     Color="#262C36" />
+                    <SolidColorBrush x:Key="GitHubButtonPressedBrush"
+                                     Color="#2A313C" />
+                    <SolidColorBrush x:Key="GitHubPrimaryBrush"
+                                     Color="#238636" />
+                    <SolidColorBrush x:Key="GitHubPrimaryHoverBrush"
+                                     Color="#29903B" />
+                    <SolidColorBrush x:Key="GitHubPrimaryPressedBrush"
+                                     Color="#2E9A40" />
+                    <SolidColorBrush x:Key="GitHubOnEmphasisBrush"
+                                     Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="GitHubHoverBrush"
+                                     Color="#161B22" />
+                    <SolidColorBrush x:Key="GitHubSelectedBrush"
+                                     Color="#1F242C" />
+                    <SolidColorBrush x:Key="GitHubToggleOffBrush"
+                                     Color="#212830" />
+                    <SolidColorBrush x:Key="GitHubToggleOffStrokeBrush"
+                                     Color="#656C76" />
+                    <SolidColorBrush x:Key="GitHubToggleOffKnobBrush"
+                                     Color="#E6EDF3" />
+                    <SolidColorBrush x:Key="GitHubBadgeBorderBrush"
+                                     Color="#AB7DF8" />
+                    <SolidColorBrush x:Key="GitHubTransparentBrush"
+                                     Color="Transparent" />
+
+                    <!--  Text and links  -->
+                    <StaticResource x:Key="TextFillColorPrimaryBrush"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="TextFillColorSecondaryBrush"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="TextFillColorTertiaryBrush"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="TextFillColorDisabledBrush"
+                                    ResourceKey="GitHubForegroundDisabledBrush" />
+                    <StaticResource x:Key="SubgroupHeaderBrush"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="AccentTextFillColorPrimaryBrush"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="AccentTextFillColorSecondaryBrush"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="AccentTextFillColorTertiaryBrush"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="HyperlinkButtonForeground"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="HyperlinkButtonForegroundPointerOver"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="HyperlinkButtonForegroundPressed"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="DividerStrokeColorDefaultBrush"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+
+                    <!--  Rows: SettingsCard and SettingsExpander draw no box, only a hover fill  -->
+                    <StaticResource x:Key="SettingsCardBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="SettingsCardBackgroundPointerOver"
+                                    ResourceKey="GitHubHoverBrush" />
+                    <StaticResource x:Key="SettingsCardBackgroundPressed"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="SettingsCardBackgroundDisabled"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="SettingsCardForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="SettingsCardForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="SettingsCardForegroundPressed"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="SettingsCardForegroundDisabled"
+                                    ResourceKey="GitHubForegroundDisabledBrush" />
+                    <StaticResource x:Key="SettingsCardBorderBrush"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="SettingsCardBorderBrushPointerOver"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="SettingsCardBorderBrushPressed"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="SettingsCardBorderBrushDisabled"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderHeaderBorderBrush"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderContentBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderContentBorderBrush"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderHeaderForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ExpanderHeaderForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ExpanderHeaderForegroundPressed"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ExpanderHeaderDisabledForeground"
+                                    ResourceKey="GitHubForegroundDisabledBrush" />
+                    <StaticResource x:Key="ExpanderChevronBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderChevronBorderBrush"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderChevronForeground"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ExpanderChevronPointerOverForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ExpanderChevronPressedForeground"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ExperimentalInfoBadgeBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExperimentalInfoBadgeForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ExperimentalInfoBadgeBorderBrush"
+                                    ResourceKey="GitHubBadgeBorderBrush" />
+
+                    <!--  Boxes (theme cards and similar) are outlined on the page color  -->
+                    <StaticResource x:Key="CardBackgroundFillColorDefaultBrush"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="CardBackgroundFillColorSecondaryBrush"
+                                    ResourceKey="GitHubCanvasSubtleBrush" />
+                    <StaticResource x:Key="CardStrokeColorDefaultBrush"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+                    <StaticResource x:Key="AccentFillColorDefaultBrush"
+                                    ResourceKey="GitHubAccentBrush" />
+
+                    <!--  Switches, check boxes, radio buttons, sliders  -->
+                    <StaticResource x:Key="ToggleSwitchFillOn"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOnPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOnPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOn"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOnPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOnPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOn"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOnPointerOver"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOnPressed"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobStrokeOn"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOff"
+                                    ResourceKey="GitHubToggleOffBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOffPointerOver"
+                                    ResourceKey="GitHubButtonHoverBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOffPressed"
+                                    ResourceKey="GitHubButtonPressedBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOff"
+                                    ResourceKey="GitHubToggleOffStrokeBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOffPointerOver"
+                                    ResourceKey="GitHubToggleOffStrokeBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOffPressed"
+                                    ResourceKey="GitHubToggleOffStrokeBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOff"
+                                    ResourceKey="GitHubToggleOffKnobBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOffPointerOver"
+                                    ResourceKey="GitHubToggleOffKnobBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOffPressed"
+                                    ResourceKey="GitHubToggleOffKnobBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeChecked"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPressed"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedFill"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedFillPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedFillPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedStroke"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedStrokePointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedStrokePressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="SliderTrackValueFill"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="SliderTrackValueFillPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="SliderTrackValueFillPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="SliderThumbBackground"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="SliderThumbBackgroundPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="SliderThumbBackgroundPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="SliderTrackFill"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+                    <StaticResource x:Key="SliderTrackFillPointerOver"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="SliderTrackFillPressed"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+
+                    <!--  Text boxes, the search box and combo boxes  -->
+                    <StaticResource x:Key="TextControlBackground"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="TextControlBackgroundPointerOver"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="TextControlBackgroundFocused"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="TextControlBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="TextControlBorderBrushPointerOver"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="TextControlBorderBrushFocused"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="TextControlElevationBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="TextControlElevationBorderFocusedBrush"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="TextControlForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="TextControlForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="TextControlForegroundFocused"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="TextControlPlaceholderForeground"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="TextControlPlaceholderForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="TextControlPlaceholderForegroundFocused"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ComboBoxBackground"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="ComboBoxBackgroundPointerOver"
+                                    ResourceKey="GitHubCanvasSubtleBrush" />
+                    <StaticResource x:Key="ComboBoxBackgroundPressed"
+                                    ResourceKey="GitHubCanvasSubtleBrush" />
+                    <StaticResource x:Key="ComboBoxBackgroundFocused"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="ComboBoxBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ComboBoxBorderBrushPointerOver"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ComboBoxBorderBrushPressed"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ComboBoxForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ComboBoxForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ComboBoxForegroundPressed"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ComboBoxForegroundFocused"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ComboBoxDropDownGlyphForeground"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ComboBoxDropDownGlyphForegroundFocused"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ComboBoxDropDownBackground"
+                                    ResourceKey="GitHubOverlayBrush" />
+                    <StaticResource x:Key="ComboBoxDropDownBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ComboBoxItemBackgroundPointerOver"
+                                    ResourceKey="GitHubHoverBrush" />
+                    <StaticResource x:Key="ComboBoxItemBackgroundSelected"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="ComboBoxItemBackgroundSelectedUnfocused"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="ComboBoxItemBackgroundSelectedPointerOver"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="ComboBoxItemPillFillBrush"
+                                    ResourceKey="GitHubAccentBrush" />
+
+                    <!--  Buttons: default buttons are gray, accent (primary) buttons are green  -->
+                    <StaticResource x:Key="ButtonBackground"
+                                    ResourceKey="GitHubButtonBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPointerOver"
+                                    ResourceKey="GitHubButtonHoverBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPressed"
+                                    ResourceKey="GitHubButtonPressedBrush" />
+                    <StaticResource x:Key="ButtonBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ButtonBorderBrushPointerOver"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ButtonBorderBrushPressed"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ButtonForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ButtonForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ButtonForegroundPressed"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="AccentButtonBackground"
+                                    ResourceKey="GitHubPrimaryBrush" />
+                    <StaticResource x:Key="AccentButtonBackgroundPointerOver"
+                                    ResourceKey="GitHubPrimaryHoverBrush" />
+                    <StaticResource x:Key="AccentButtonBackgroundPressed"
+                                    ResourceKey="GitHubPrimaryPressedBrush" />
+                    <StaticResource x:Key="AccentButtonForeground"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="AccentButtonForegroundPointerOver"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="AccentButtonForegroundPressed"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="AccentButtonBorderBrush"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="AccentButtonBorderBrushPointerOver"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="AccentButtonBorderBrushPressed"
+                                    ResourceKey="GitHubTransparentBrush" />
+
+                    <!--  Navigation pane: a filled row marks the selected page, with no indicator bar  -->
+                    <StaticResource x:Key="NavigationViewItemBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="NavigationViewItemBackgroundPointerOver"
+                                    ResourceKey="GitHubHoverBrush" />
+                    <StaticResource x:Key="NavigationViewItemBackgroundPressed"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="NavigationViewItemBackgroundSelected"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="NavigationViewItemForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewItemForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewItemForegroundPressed"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewItemForegroundSelected"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewItemForegroundSelectedPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewItemForegroundSelectedPressed"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewSelectionIndicatorForeground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="NavigationViewContentGridBorderBrush"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+                    <StaticResource x:Key="NavigationViewItemSeparatorForeground"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="Light">
+                    <Color x:Key="SettingsPageBackground">#FFFFFF</Color>
+
+                    <SolidColorBrush x:Key="GitHubCanvasBrush"
+                                     Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="GitHubCanvasSubtleBrush"
+                                     Color="#F6F8FA" />
+                    <SolidColorBrush x:Key="GitHubOverlayBrush"
+                                     Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="GitHubBorderBrush"
+                                     Color="#D1D9E0" />
+                    <SolidColorBrush x:Key="GitHubBorderMutedBrush"
+                                     Color="#D8DEE4" />
+                    <SolidColorBrush x:Key="GitHubForegroundBrush"
+                                     Color="#1F2328" />
+                    <SolidColorBrush x:Key="GitHubForegroundMutedBrush"
+                                     Color="#59636E" />
+                    <SolidColorBrush x:Key="GitHubForegroundDisabledBrush"
+                                     Color="#818B98" />
+                    <SolidColorBrush x:Key="GitHubAccentBrush"
+                                     Color="#0969DA" />
+                    <SolidColorBrush x:Key="GitHubAccentHoverBrush"
+                                     Color="#0860CA" />
+                    <SolidColorBrush x:Key="GitHubLinkBrush"
+                                     Color="#0969DA" />
+                    <SolidColorBrush x:Key="GitHubButtonBrush"
+                                     Color="#F6F8FA" />
+                    <SolidColorBrush x:Key="GitHubButtonHoverBrush"
+                                     Color="#EFF2F5" />
+                    <SolidColorBrush x:Key="GitHubButtonPressedBrush"
+                                     Color="#E6EAEF" />
+                    <SolidColorBrush x:Key="GitHubPrimaryBrush"
+                                     Color="#1F883D" />
+                    <SolidColorBrush x:Key="GitHubPrimaryHoverBrush"
+                                     Color="#1C8139" />
+                    <SolidColorBrush x:Key="GitHubPrimaryPressedBrush"
+                                     Color="#197935" />
+                    <SolidColorBrush x:Key="GitHubOnEmphasisBrush"
+                                     Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="GitHubHoverBrush"
+                                     Color="#F3F5F7" />
+                    <SolidColorBrush x:Key="GitHubSelectedBrush"
+                                     Color="#E8ECF0" />
+                    <SolidColorBrush x:Key="GitHubToggleOffBrush"
+                                     Color="#EFF2F5" />
+                    <SolidColorBrush x:Key="GitHubToggleOffStrokeBrush"
+                                     Color="#818B98" />
+                    <SolidColorBrush x:Key="GitHubToggleOffKnobBrush"
+                                     Color="#59636E" />
+                    <SolidColorBrush x:Key="GitHubBadgeBorderBrush"
+                                     Color="#8250DF" />
+                    <SolidColorBrush x:Key="GitHubTransparentBrush"
+                                     Color="Transparent" />
+
+                    <!--  Text and links  -->
+                    <StaticResource x:Key="TextFillColorPrimaryBrush"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="TextFillColorSecondaryBrush"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="TextFillColorTertiaryBrush"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="TextFillColorDisabledBrush"
+                                    ResourceKey="GitHubForegroundDisabledBrush" />
+                    <StaticResource x:Key="SubgroupHeaderBrush"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="AccentTextFillColorPrimaryBrush"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="AccentTextFillColorSecondaryBrush"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="AccentTextFillColorTertiaryBrush"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="HyperlinkButtonForeground"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="HyperlinkButtonForegroundPointerOver"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="HyperlinkButtonForegroundPressed"
+                                    ResourceKey="GitHubLinkBrush" />
+                    <StaticResource x:Key="DividerStrokeColorDefaultBrush"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+
+                    <!--  Rows: SettingsCard and SettingsExpander draw no box, only a hover fill  -->
+                    <StaticResource x:Key="SettingsCardBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="SettingsCardBackgroundPointerOver"
+                                    ResourceKey="GitHubHoverBrush" />
+                    <StaticResource x:Key="SettingsCardBackgroundPressed"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="SettingsCardBackgroundDisabled"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="SettingsCardForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="SettingsCardForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="SettingsCardForegroundPressed"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="SettingsCardForegroundDisabled"
+                                    ResourceKey="GitHubForegroundDisabledBrush" />
+                    <StaticResource x:Key="SettingsCardBorderBrush"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="SettingsCardBorderBrushPointerOver"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="SettingsCardBorderBrushPressed"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="SettingsCardBorderBrushDisabled"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderHeaderBorderBrush"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderContentBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderContentBorderBrush"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderHeaderForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ExpanderHeaderForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ExpanderHeaderForegroundPressed"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ExpanderHeaderDisabledForeground"
+                                    ResourceKey="GitHubForegroundDisabledBrush" />
+                    <StaticResource x:Key="ExpanderChevronBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderChevronBorderBrush"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExpanderChevronForeground"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ExpanderChevronPointerOverForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ExpanderChevronPressedForeground"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ExperimentalInfoBadgeBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ExperimentalInfoBadgeForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ExperimentalInfoBadgeBorderBrush"
+                                    ResourceKey="GitHubBadgeBorderBrush" />
+
+                    <!--  Boxes (theme cards and similar) are outlined on the page color  -->
+                    <StaticResource x:Key="CardBackgroundFillColorDefaultBrush"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="CardBackgroundFillColorSecondaryBrush"
+                                    ResourceKey="GitHubCanvasSubtleBrush" />
+                    <StaticResource x:Key="CardStrokeColorDefaultBrush"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+                    <StaticResource x:Key="AccentFillColorDefaultBrush"
+                                    ResourceKey="GitHubAccentBrush" />
+
+                    <!--  Switches, check boxes, radio buttons, sliders  -->
+                    <StaticResource x:Key="ToggleSwitchFillOn"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOnPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOnPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOn"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOnPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOnPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOn"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOnPointerOver"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOnPressed"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobStrokeOn"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOff"
+                                    ResourceKey="GitHubToggleOffBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOffPointerOver"
+                                    ResourceKey="GitHubButtonHoverBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOffPressed"
+                                    ResourceKey="GitHubButtonPressedBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOff"
+                                    ResourceKey="GitHubToggleOffStrokeBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOffPointerOver"
+                                    ResourceKey="GitHubToggleOffStrokeBrush" />
+                    <StaticResource x:Key="ToggleSwitchStrokeOffPressed"
+                                    ResourceKey="GitHubToggleOffStrokeBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOff"
+                                    ResourceKey="GitHubToggleOffKnobBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOffPointerOver"
+                                    ResourceKey="GitHubToggleOffKnobBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOffPressed"
+                                    ResourceKey="GitHubToggleOffKnobBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeChecked"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPressed"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedFill"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedFillPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedFillPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedStroke"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedStrokePointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="RadioButtonOuterEllipseCheckedStrokePressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="SliderTrackValueFill"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="SliderTrackValueFillPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="SliderTrackValueFillPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="SliderThumbBackground"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="SliderThumbBackgroundPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="SliderThumbBackgroundPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="SliderTrackFill"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+                    <StaticResource x:Key="SliderTrackFillPointerOver"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="SliderTrackFillPressed"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+
+                    <!--  Text boxes, the search box and combo boxes  -->
+                    <StaticResource x:Key="TextControlBackground"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="TextControlBackgroundPointerOver"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="TextControlBackgroundFocused"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="TextControlBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="TextControlBorderBrushPointerOver"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="TextControlBorderBrushFocused"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="TextControlElevationBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="TextControlElevationBorderFocusedBrush"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="TextControlForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="TextControlForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="TextControlForegroundFocused"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="TextControlPlaceholderForeground"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="TextControlPlaceholderForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="TextControlPlaceholderForegroundFocused"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ComboBoxBackground"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="ComboBoxBackgroundPointerOver"
+                                    ResourceKey="GitHubCanvasSubtleBrush" />
+                    <StaticResource x:Key="ComboBoxBackgroundPressed"
+                                    ResourceKey="GitHubCanvasSubtleBrush" />
+                    <StaticResource x:Key="ComboBoxBackgroundFocused"
+                                    ResourceKey="GitHubCanvasBrush" />
+                    <StaticResource x:Key="ComboBoxBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ComboBoxBorderBrushPointerOver"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ComboBoxBorderBrushPressed"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ComboBoxForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ComboBoxForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ComboBoxForegroundPressed"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ComboBoxForegroundFocused"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ComboBoxDropDownGlyphForeground"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ComboBoxDropDownGlyphForegroundFocused"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ComboBoxDropDownBackground"
+                                    ResourceKey="GitHubOverlayBrush" />
+                    <StaticResource x:Key="ComboBoxDropDownBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ComboBoxItemBackgroundPointerOver"
+                                    ResourceKey="GitHubHoverBrush" />
+                    <StaticResource x:Key="ComboBoxItemBackgroundSelected"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="ComboBoxItemBackgroundSelectedUnfocused"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="ComboBoxItemBackgroundSelectedPointerOver"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="ComboBoxItemPillFillBrush"
+                                    ResourceKey="GitHubAccentBrush" />
+
+                    <!--  Buttons: default buttons are gray, accent (primary) buttons are green  -->
+                    <StaticResource x:Key="ButtonBackground"
+                                    ResourceKey="GitHubButtonBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPointerOver"
+                                    ResourceKey="GitHubButtonHoverBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPressed"
+                                    ResourceKey="GitHubButtonPressedBrush" />
+                    <StaticResource x:Key="ButtonBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ButtonBorderBrushPointerOver"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ButtonBorderBrushPressed"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ButtonForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ButtonForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ButtonForegroundPressed"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="AccentButtonBackground"
+                                    ResourceKey="GitHubPrimaryBrush" />
+                    <StaticResource x:Key="AccentButtonBackgroundPointerOver"
+                                    ResourceKey="GitHubPrimaryHoverBrush" />
+                    <StaticResource x:Key="AccentButtonBackgroundPressed"
+                                    ResourceKey="GitHubPrimaryPressedBrush" />
+                    <StaticResource x:Key="AccentButtonForeground"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="AccentButtonForegroundPointerOver"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="AccentButtonForegroundPressed"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="AccentButtonBorderBrush"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="AccentButtonBorderBrushPointerOver"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="AccentButtonBorderBrushPressed"
+                                    ResourceKey="GitHubTransparentBrush" />
+
+                    <!--  Navigation pane: a filled row marks the selected page, with no indicator bar  -->
+                    <StaticResource x:Key="NavigationViewItemBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="NavigationViewItemBackgroundPointerOver"
+                                    ResourceKey="GitHubHoverBrush" />
+                    <StaticResource x:Key="NavigationViewItemBackgroundPressed"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="NavigationViewItemBackgroundSelected"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="NavigationViewItemForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewItemForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewItemForegroundPressed"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewItemForegroundSelected"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewItemForegroundSelectedPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewItemForegroundSelectedPressed"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="NavigationViewSelectionIndicatorForeground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="NavigationViewContentGridBorderBrush"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+                    <StaticResource x:Key="NavigationViewItemSeparatorForeground"
+                                    ResourceKey="GitHubBorderMutedBrush" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!--  Shapes and sizes. These apply in High Contrast too.  -->
+            <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+            <Thickness x:Key="TextControlBorderThemeThicknessFocused">2</Thickness>
+
+            <!--  Rows keep a smaller leading icon (profile icons are content), and their titles are semibold.  -->
+            <x:Double x:Key="SettingsCardHeaderIconMaxSize">16</x:Double>
+            <Thickness x:Key="SettingsCardHeaderIconMargin">0,0,12,0</Thickness>
+            <FontWeight x:Key="SettingsCardHeaderFontWeight">SemiBold</FontWeight>
+
+            <!--  A smaller page title, lined up with the row titles (16px in).  -->
+            <x:Double x:Key="BreadcrumbBarItemThemeFontSize">20</x:Double>
+            <x:Double x:Key="BreadcrumbBarChevronFontSize">12</x:Double>
+            <Thickness x:Key="BreadcrumbBarChevronPadding">8,2,8,0</Thickness>
+            <Thickness x:Key="SettingsBreadcrumbMargin">16,0,0,0</Thickness>
+            <x:Double x:Key="SettingsBreadcrumbMaxWidth">984</x:Double>
+
+            <!--  A 1px line between the navigation pane and the page, instead of a rounded panel.  -->
+            <Thickness x:Key="NavigationViewContentGridBorderThickness">1,0,0,0</Thickness>
+            <CornerRadius x:Key="NavigationViewContentGridCornerRadius">0</CornerRadius>
+        </ResourceDictionary>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!--  Section headers and page notes line up with the row titles.  -->
+    <Style x:Key="TextBlockSubHeaderStyle"
+           BasedOn="{StaticResource BodyStrongTextBlockStyle}"
+           TargetType="TextBlock">
+        <Setter Property="MaxWidth" Value="{StaticResource StandardControlMaxWidth}" />
+        <Setter Property="Margin" Value="0,32,0,4" />
+        <Setter Property="Padding" Value="16,0,0,0" />
+        <Setter Property="FontSize" Value="16" />
+    </Style>
+
+    <Style x:Key="TextBlockSubtitleStyle"
+           BasedOn="{StaticResource SubtitleTextBlockStyle}"
+           TargetType="TextBlock">
+        <Setter Property="MaxWidth" Value="{StaticResource StandardControlMaxWidth}" />
+        <Setter Property="Margin" Value="0,32,0,4" />
+        <Setter Property="Padding" Value="16,0,0,0" />
+    </Style>
+
+    <Style x:Key="DisclaimerStyle"
+           TargetType="TextBlock">
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="MaxWidth" Value="{StaticResource StandardControlMaxWidth}" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="Padding" Value="16,0,0,0" />
+    </Style>
+
+    <!--
+        Rows inside an expander line up under the expander's title (16px
+        padding + 16px icon + 12px gap), with no separator lines between them.
+    -->
+    <Style x:Key="DefaultSettingsExpanderItemStyle"
+           BasedOn="{StaticResource DefaultSettingsCardStyle}"
+           TargetType="local:SettingsCard">
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="Padding" Value="44,8,44,8" />
+    </Style>
+
+    <Style x:Key="ClickableSettingsExpanderItemStyle"
+           BasedOn="{StaticResource DefaultSettingsExpanderItemStyle}"
+           TargetType="local:SettingsCard">
+        <Setter Property="Padding" Value="44,8,16,8" />
+    </Style>
+
+    <local:SettingsExpanderItemStyleSelector x:Key="SettingsExpanderItemStyleSelector"
+                                             ClickableStyle="{StaticResource ClickableSettingsExpanderItemStyle}"
+                                             DefaultStyle="{StaticResource DefaultSettingsExpanderItemStyle}" />
+
+    <Style BasedOn="{StaticResource DefaultSettingsExpanderStyle}"
+           TargetType="local:SettingsExpander">
+        <Setter Property="ItemContainerStyleSelector" Value="{StaticResource SettingsExpanderItemStyleSelector}" />
+    </Style>
+
+</ResourceDictionary>

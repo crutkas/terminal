@@ -138,6 +138,8 @@
     <x:Double x:Key="SettingsCardMinWidth">148</x:Double>
     <x:Double x:Key="SettingsCardMinHeight">68</x:Double>
     <x:Double x:Key="SettingsCardDescriptionFontSize">12</x:Double>
+    <!--  Header weight is a ThemeResource so GitHubSettingsStyle.xaml can make it SemiBold.  -->
+    <FontWeight x:Key="SettingsCardHeaderFontWeight">Normal</FontWeight>
     <x:Double x:Key="SettingsCardHeaderIconMaxSize">20</x:Double>
     <x:Double x:Key="SettingsCardLeftIndention">0</x:Double>
     <x:Double x:Key="SettingsCardContentMinWidth">120</x:Double>
@@ -305,6 +307,7 @@
                                 <ContentPresenter x:Name="PART_HeaderPresenter"
                                                   HorizontalAlignment="Left"
                                                   Content="{TemplateBinding Header}"
+                                                  FontWeight="{ThemeResource SettingsCardHeaderFontWeight}"
                                                   HighContrastAdjustment="None"
                                                   TextWrapping="Wrap" />
 

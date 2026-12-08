@@ -2951,6 +2951,14 @@ This action is applied immediately and cannot be undone.</value>
     <value>Legacy themes and themes from your settings file</value>
     <comment>Description for a control to choose a legacy or custom app theme.</comment>
   </data>
+  <data name="Globals_SettingsUiStyle.Header" xml:space="preserve">
+    <value>GitHub-style settings</value>
+    <comment>Header for a toggle that restyles this Settings UI to look like GitHub. "GitHub" is a product name and should not be translated.</comment>
+  </data>
+  <data name="Globals_SettingsUiStyle.Description" xml:space="preserve">
+    <value>Show these settings as flat rows in GitHub colors. Only the look changes. Takes effect when you save.</value>
+    <comment>Description for a toggle that restyles this Settings UI to look like GitHub. "GitHub" is a product name and should not be translated.</comment>
+  </data>
   <data name="Globals_ThemeMoreComboBox.PlaceholderText" xml:space="preserve">
     <value>Choose a theme</value>
     <comment>Placeholder shown in a dropdown of legacy and custom themes when none of them is selected.</comment>

@@ -183,6 +183,9 @@
     <ClInclude Include="SettingsControlsHelpers.h">
       <DependentUpon>SettingsControlsHelpers.idl</DependentUpon>
     </ClInclude>
+    <ClInclude Include="SettingsStyleResources.h">
+      <DependentUpon>SettingsStyleResources.idl</DependentUpon>
+    </ClInclude>
     <ClInclude Include="Utils.h" />
     <ClInclude Include="PreviewConnection.h" />
     <ClInclude Include="$(GeneratedFilesDir)GeneratedSettingsIndex.g.h" />
@@ -197,6 +200,9 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="CommonResources.xaml">
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="GitHubSettingsStyle.xaml">
       <SubType>Designer</SubType>
     </Page>
     <Page Include="GlobalAppearance.xaml">
@@ -411,6 +417,9 @@
     <ClCompile Include="SettingsControlsHelpers.cpp">
       <DependentUpon>SettingsControlsHelpers.idl</DependentUpon>
     </ClCompile>
+    <ClCompile Include="SettingsStyleResources.cpp">
+      <DependentUpon>SettingsStyleResources.idl</DependentUpon>
+    </ClCompile>
     <ClCompile Include="Utils.cpp" />
     <ClCompile Include="PreviewConnection.cpp">
       <DependentUpon>PreviewConnection.h</DependentUpon>
@@ -528,6 +537,9 @@
       <SubType>Code</SubType>
     </Midl>
     <Midl Include="SettingsControlsHelpers.idl">
+      <SubType>Code</SubType>
+    </Midl>
+    <Midl Include="SettingsStyleResources.idl">
       <SubType>Code</SubType>
     </Midl>
   </ItemGroup>

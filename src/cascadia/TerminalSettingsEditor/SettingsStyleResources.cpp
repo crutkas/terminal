@@ -1,0 +1,29 @@
+// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT license.
+
+#include "pch.h"
+#include "SettingsStyleResources.h"
+#include "SettingsStyleResources.g.cpp"
+
+namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
+{
+    static std::atomic<Model::SettingsUiStyle> s_currentStyle{ Model::SettingsUiStyle::Default };
+
+    SettingsStyleResources::SettingsStyleResources()
+    {
+        const auto source = s_currentStyle.load(std::memory_order_relaxed) == Model::SettingsUiStyle::GitHub ?
+                                L"ms-appx:///Microsoft.Terminal.Settings.Editor/GitHubSettingsStyle.xaml" :
+                                L"ms-appx:///Microsoft.Terminal.Settings.Editor/CommonResources.xaml";
+        Source(winrt::Windows::Foundation::Uri{ source });
+    }
+
+    Model::SettingsUiStyle SettingsStyleResources::CurrentStyle() noexcept
+    {
+        return s_currentStyle.load(std::memory_order_relaxed);
+    }
+
+    void SettingsStyleResources::CurrentStyle(Model::SettingsUiStyle style) noexcept
+    {
+        s_currentStyle.store(style, std::memory_order_relaxed);
+    }
+}

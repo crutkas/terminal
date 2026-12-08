@@ -31,6 +31,9 @@ namespace Microsoft.Terminal.Settings.Editor
 
         Boolean InvertedDisableAnimations;
 
+        // settingsUiStyle as an on/off switch: on is "github", off is the default style.
+        Boolean UseGitHubSettingsStyle;
+
         void ShowTitlebarToggled(IInspectable sender, Microsoft.UI.Xaml.RoutedEventArgs args);
 
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(Boolean, AlwaysShowTabs);

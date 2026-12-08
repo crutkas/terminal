@@ -16,9 +16,27 @@
 
     <Page.Resources>
         <ResourceDictionary>
+            <!--
+                SettingsStyleResources is merged last so the GitHub style can
+                override the page chrome defaults in the dictionary before it.
+            -->
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="CommonResources.xaml" />
                 <ResourceDictionary>
+                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground"
+                                     Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewContentBackground"
+                                     Color="Transparent" />
+
+                    <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
+                    <Thickness x:Key="NavigationViewMinimalContentGridBorderThickness">0</Thickness>
+
+                    <x:Double x:Key="BreadcrumbBarItemThemeFontSize">28</x:Double>
+                    <Thickness x:Key="BreadcrumbBarChevronPadding">8,4,8,0</Thickness>
+                    <FontWeight x:Key="BreadcrumbBarItemFontWeight">SemiBold</FontWeight>
+                    <x:Double x:Key="BreadcrumbBarChevronFontSize">16</x:Double>
+                    <Thickness x:Key="SettingsBreadcrumbMargin">0</Thickness>
+                    <x:Double x:Key="SettingsBreadcrumbMaxWidth">1000</x:Double>
+
                     <ResourceDictionary.ThemeDictionaries>
 
                         <!--
@@ -50,16 +68,8 @@
                         </ResourceDictionary>
                     </ResourceDictionary.ThemeDictionaries>
                 </ResourceDictionary>
-
+                <local:SettingsStyleResources />
             </ResourceDictionary.MergedDictionaries>
-
-            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground"
-                             Color="Transparent" />
-            <SolidColorBrush x:Key="NavigationViewContentBackground"
-                             Color="Transparent" />
-
-            <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
-            <Thickness x:Key="NavigationViewMinimalContentGridBorderThickness">0</Thickness>
         </ResourceDictionary>
     </Page.Resources>
 
@@ -84,8 +94,10 @@
             <Grid Margin="0,0,0,-12"
                   Padding="16,0">
                 <!--  Wrapping the BreadcrumbBar in a Grid to avoid the title to drift (and no longer being aligned with the content of the page) when resizing the window. It's weird, I know. I believe it has to do with https://github.com/microsoft/microsoft-ui-xaml/issues/3842 doing funky things when setting a MaxWidth  -->
+                <!--  The BreadcrumbBar* sizes live in Page.Resources so the GitHub style can override them  -->
                 <muxc:BreadcrumbBar x:Name="NavigationBreadcrumbBar"
-                                    MaxWidth="1000"
+                                    MaxWidth="{ThemeResource SettingsBreadcrumbMaxWidth}"
+                                    Margin="{ThemeResource SettingsBreadcrumbMargin}"
                                     ItemClicked="BreadcrumbBar_ItemClicked"
                                     ItemsSource="{x:Bind Breadcrumbs}">
                     <muxc:BreadcrumbBar.ItemTemplate>
@@ -93,14 +105,6 @@
                             <TextBlock Text="{x:Bind Label}" />
                         </DataTemplate>
                     </muxc:BreadcrumbBar.ItemTemplate>
-                    <muxc:BreadcrumbBar.Resources>
-                        <ResourceDictionary>
-                            <x:Double x:Key="BreadcrumbBarItemThemeFontSize">28</x:Double>
-                            <Thickness x:Key="BreadcrumbBarChevronPadding">8,4,8,0</Thickness>
-                            <FontWeight x:Key="BreadcrumbBarItemFontWeight">SemiBold</FontWeight>
-                            <x:Double x:Key="BreadcrumbBarChevronFontSize">16</x:Double>
-                        </ResourceDictionary>
-                    </muxc:BreadcrumbBar.Resources>
                 </muxc:BreadcrumbBar>
 
             </Grid>

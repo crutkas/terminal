@@ -116,6 +116,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void _AnnounceNavPaneState(bool opened);
 
         void _UpdateBackgroundForMica();
+        void _ApplySettingsUiStyle(Model::SettingsUiStyle style);
+        Model::SettingsUiStyle _settingsUiStyle{ Model::SettingsUiStyle::Default };
         void _MoveXamlParsedNavItemsIntoItemSource();
 
         safe_void_coroutine _UpdateSearchIndex();

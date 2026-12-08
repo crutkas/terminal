@@ -1,0 +1,15 @@
+// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT license.
+
+namespace Microsoft.Terminal.Settings.Editor
+{
+    // Every editor page merges this instead of CommonResources.xaml. It loads
+    // CommonResources.xaml for the default style, or GitHubSettingsStyle.xaml
+    // (which merges CommonResources.xaml and restyles it) for the GitHub style.
+    // The style is read when the dictionary is created, so a page picks up
+    // the current settingsUiStyle each time it's navigated to.
+    [default_interface] runtimeclass SettingsStyleResources : Microsoft.UI.Xaml.ResourceDictionary
+    {
+        SettingsStyleResources();
+    }
+}

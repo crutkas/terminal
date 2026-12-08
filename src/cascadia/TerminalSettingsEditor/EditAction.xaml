@@ -15,7 +15,7 @@
     <Page.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="CommonResources.xaml" />
+                <local:SettingsStyleResources />
             </ResourceDictionary.MergedDictionaries>
 
             <!--  Styles  -->

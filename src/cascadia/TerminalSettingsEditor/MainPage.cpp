@@ -20,6 +20,7 @@
 #include "NewTabMenuViewModel.h"
 #include "NewTabMenu.h"
 #include "NavConstants.h"
+#include "SettingsStyleResources.h"
 #include "..\types\inc\utils.hpp"
 #include <..\WinRTUtils\inc\Utils.h>
 
@@ -62,6 +63,29 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
             _setThemeOnPopups(child, theme);
         }
+    }
+
+    // Finds a theme-specific resource in a dictionary or in the dictionaries it merges.
+    static IInspectable _findThemeResource(const ResourceDictionary& dictionary, const std::wstring_view themeName, const IInspectable& key)
+    {
+        for (const auto& [dictionaryKey, dict] : dictionary.ThemeDictionaries())
+        {
+            if (std::wstring_view{ winrt::unbox_value_or<winrt::hstring>(dictionaryKey, winrt::hstring{}) } == themeName)
+            {
+                if (const auto themeDictionary = dict.try_as<ResourceDictionary>(); themeDictionary && themeDictionary.HasKey(key))
+                {
+                    return themeDictionary.Lookup(key);
+                }
+            }
+        }
+        for (const auto& merged : dictionary.MergedDictionaries())
+        {
+            if (auto value = _findThemeResource(merged, themeName, key))
+            {
+                return value;
+            }
+        }
+        return nullptr;
     }
 
     static WUX::Controls::FontIcon _fontIconForNavTag(const std::wstring_view navTag)
@@ -108,6 +132,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _profilesPageVM{ winrt::make<ProfilesPageViewModel>() }
     {
         WT_STARTUP_MARK("sui.ctor.begin");
+        // Every page reads the style when its XAML loads, so set it before any XAML loads.
+        _settingsUiStyle = settings.GlobalSettings().SettingsUiStyle();
+        SettingsStyleResources::CurrentStyle(_settingsUiStyle);
         InitializeComponent();
         WT_STARTUP_MARK("sui.ctor.initComponent");
         _UpdateBackgroundForMica();
@@ -247,6 +274,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // The settings editor isn't really per-window-name aware currently. We can fix that in the future.
         _windowSettingsClone = _settingsClone.WindowSettingsDefaults();
 
+        _ApplySettingsUiStyle(settings.GlobalSettings().SettingsUiStyle());
         _UpdateBackgroundForMica();
 
         // Capture data about where we are right now, so we can re-navigate to the same
@@ -1188,6 +1216,24 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // dropdown matches the app theme instead of the system theme
         _setThemeOnPopups(SettingsSearchBox(), requestedTheme);
 
+        // The GitHub style uses its own solid page color, with or without Mica.
+        if (_settingsUiStyle == Model::SettingsUiStyle::GitHub)
+        {
+            const std::wstring_view themeName{ ActualTheme() == ElementTheme::Light ? L"Light" : L"Dark" };
+            for (const auto& dictionary : Resources().MergedDictionaries())
+            {
+                if (!dictionary.try_as<Editor::SettingsStyleResources>())
+                {
+                    continue;
+                }
+                if (const auto bgColor = _findThemeResource(dictionary, themeName, winrt::box_value(L"SettingsPageBackground")))
+                {
+                    SettingsNav().Background(winrt::WUX::Media::SolidColorBrush(winrt::unbox_value<winrt::Windows::UI::Color>(bgColor)));
+                    return;
+                }
+            }
+        }
+
         // Mica gets it's appearance from the app's theme, not necessarily the
         // Page's theme. In the case of dark app, light settings, mica will be a
         // dark color, and the text will also be dark, making the UI _very_ hard
@@ -1207,6 +1253,34 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             SettingsNav().Background(winrt::WUX::Media::SolidColorBrush(winrt::unbox_value<winrt::Windows::UI::Color>(bgColor)));
         }
+    }
+
+    // Swaps this page's style dictionary when settingsUiStyle changes. Pages are
+    // rebuilt by the next navigation, but the nav pane, header and save bar stay
+    // alive. A theme round trip makes their {ThemeResource} references look up
+    // the tree again, so they pick up the new dictionary without a restart.
+    void MainPage::_ApplySettingsUiStyle(Model::SettingsUiStyle style)
+    {
+        SettingsStyleResources::CurrentStyle(style);
+        if (style == _settingsUiStyle)
+        {
+            return;
+        }
+        _settingsUiStyle = style;
+
+        const auto merged = Resources().MergedDictionaries();
+        for (uint32_t i = 0; i < merged.Size(); ++i)
+        {
+            if (merged.GetAt(i).try_as<Editor::SettingsStyleResources>())
+            {
+                merged.SetAt(i, Editor::SettingsStyleResources{});
+                break;
+            }
+        }
+
+        const auto requestedTheme = RequestedTheme();
+        RequestedTheme(ActualTheme() == ElementTheme::Dark ? ElementTheme::Light : ElementTheme::Dark);
+        RequestedTheme(requestedTheme);
     }
 
     safe_void_coroutine MainPage::SettingsSearchBox_TextChanged(const AutoSuggestBox& sender, const AutoSuggestBoxTextChangedEventArgs& args)

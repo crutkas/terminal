@@ -16,7 +16,7 @@
     <Page.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="CommonResources.xaml" />
+                <local:SettingsStyleResources />
             </ResourceDictionary.MergedDictionaries>
             <DataTemplate x:Key="EnumComboBoxTemplate"
                           x:DataType="local:EnumEntry">
@@ -320,6 +320,16 @@
         <TextBlock x:Uid="Globals_Section_VisualStyle"
                    Margin="0,20,0,4"
                    Style="{StaticResource TextBlockSubHeaderStyle}" />
+
+        <!--  Settings UI style  -->
+        <local:SettingsCard x:Name="SettingsStyle"
+                            x:Uid="Globals_SettingsUiStyle">
+            <local:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE771;" />
+            </local:SettingsCard.HeaderIcon>
+            <ToggleSwitch IsOn="{x:Bind ViewModel.UseGitHubSettingsStyle, Mode=TwoWay}"
+                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+        </local:SettingsCard>
 
         <!--  Show Acrylic in Tab Row  -->
         <local:SettingsCard x:Name="AcrylicTabRow"

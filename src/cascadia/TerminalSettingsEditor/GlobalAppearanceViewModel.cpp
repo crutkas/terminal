@@ -219,6 +219,29 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _WindowSettings.DisableAnimations(!value);
     }
 
+    bool GlobalAppearanceViewModel::UseGitHubSettingsStyle()
+    {
+        return _GlobalSettings.SettingsUiStyle() == Model::SettingsUiStyle::GitHub;
+    }
+
+    // Turning it off clears the key, so settings.json goes back to having no settingsUiStyle.
+    void GlobalAppearanceViewModel::UseGitHubSettingsStyle(bool value)
+    {
+        if (value == UseGitHubSettingsStyle())
+        {
+            return;
+        }
+        if (value)
+        {
+            _GlobalSettings.SettingsUiStyle(Model::SettingsUiStyle::GitHub);
+        }
+        else
+        {
+            _GlobalSettings.ClearSettingsUiStyle();
+        }
+        _NotifyChanges(L"UseGitHubSettingsStyle");
+    }
+
     void GlobalAppearanceViewModel::ShowTitlebarToggled(const winrt::Windows::Foundation::IInspectable& /* sender */, const RoutedEventArgs& /* args */)
     {
         // Set AlwaysShowTabs to true if ShowTabsInTitlebar was toggled OFF -> ON
