@@ -103,6 +103,8 @@ namespace winrt::TerminalApp::implementation
         bool VerticalTabsPaneOpen() const;
         double VerticalTabsPaneWidth() const;
         winrt::hstring VerticalTabsPaneKeyChordText() const;
+        bool FullBleedChrome() const;
+        winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect> ChromeDragRects() const;
         bool FocusTab(const winrt::TerminalApp::Tab& tab);
 
         std::optional<uint32_t> LoadPersistedLayoutIdx() const;

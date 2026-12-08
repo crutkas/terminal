@@ -1690,11 +1690,24 @@ void AppHost::_updateCommandSearchHint()
     }
 }
 
-// The title bar's sidebar toggle follows the page's vertical tabs pane.
+// The title bar's sidebar toggle follows the page's vertical tabs pane. With
+// full-bleed chrome ("tabsPosition": "left") there's no title bar at all: the
+// window drags from the areas the page reports.
 void AppHost::_updateSidebarToggle()
 {
     if (_useNonClientArea && _windowLogic)
     {
-        static_cast<NonClientIslandWindow*>(_window.get())->SetSidebarToggleState(_windowLogic.VerticalTabsEnabled(), _windowLogic.VerticalTabsPaneOpen(), _windowLogic.VerticalTabsPaneKeyChordText(), _windowLogic.VerticalTabsPaneWidth());
+        const auto window = static_cast<NonClientIslandWindow*>(_window.get());
+        window->SetSidebarToggleState(_windowLogic.VerticalTabsEnabled(), _windowLogic.VerticalTabsPaneOpen(), _windowLogic.VerticalTabsPaneKeyChordText(), _windowLogic.VerticalTabsPaneWidth());
+
+        std::vector<winrt::Windows::Foundation::Rect> dragRects;
+        if (const auto rects = _windowLogic.ChromeDragRects())
+        {
+            for (const auto& rect : rects)
+            {
+                dragRects.push_back(rect);
+            }
+        }
+        window->SetFullBleedChrome(_windowLogic.FullBleedChrome(), std::move(dragRects));
     }
 }

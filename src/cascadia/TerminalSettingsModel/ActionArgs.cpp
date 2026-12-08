@@ -15,6 +15,7 @@
 #include "MoveFocusArgs.g.cpp"
 #include "MovePaneArgs.g.cpp"
 #include "MoveTabArgs.g.cpp"
+#include "SetTabsPositionArgs.g.cpp"
 #include "SwapPaneArgs.g.cpp"
 #include "AdjustFontSizeArgs.g.cpp"
 #include "SendInputArgs.g.cpp"
@@ -794,6 +795,22 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
             return winrt::hstring{ RS_switchable_fmt(L"RenameWindowCommandKey", Name()) };
         }
         return RS_switchable_(L"ResetWindowNameCommandKey");
+    }
+
+    winrt::hstring SetTabsPositionArgs::GenerateName(const winrt::WARC::ResourceContext& context) const
+    {
+        switch (Position())
+        {
+        case TabsPosition::Left:
+            return RS_switchable_(L"SetTabsPositionLeftCommandKey");
+        case TabsPosition::Right:
+            return RS_switchable_(L"SetTabsPositionRightCommandKey");
+        case TabsPosition::Bottom:
+            return RS_switchable_(L"SetTabsPositionBottomCommandKey");
+        case TabsPosition::Top:
+        default:
+            return RS_switchable_(L"SetTabsPositionTopCommandKey");
+        }
     }
 
     winrt::hstring OpenWorkspaceArgs::GenerateName(const winrt::WARC::ResourceContext& context) const

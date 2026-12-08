@@ -470,6 +470,26 @@
     <value>Toggle sidebar</value>
     <comment>Expands or collapses the vertical tabs sidebar, which lists the window's tabs.</comment>
   </data>
+  <data name="SetTabsPosition" xml:space="preserve">
+    <value>Set tabs position</value>
+    <comment>Name of an action that chooses which edge of the window shows the tabs.</comment>
+  </data>
+  <data name="SetTabsPositionTopCommandKey" xml:space="preserve">
+    <value>Tabs position: top</value>
+    <comment>Shows the tabs in the title bar, at the top of the window.</comment>
+  </data>
+  <data name="SetTabsPositionLeftCommandKey" xml:space="preserve">
+    <value>Tabs position: left</value>
+    <comment>Shows the tabs in a sidebar that runs down the left edge of the window, with no title bar.</comment>
+  </data>
+  <data name="SetTabsPositionRightCommandKey" xml:space="preserve">
+    <value>Tabs position: right</value>
+    <comment>Shows the tabs in a sidebar that runs down the right edge of the window, with no title bar.</comment>
+  </data>
+  <data name="SetTabsPositionBottomCommandKey" xml:space="preserve">
+    <value>Tabs position: bottom</value>
+    <comment>Shows the tabs in a strip along the bottom edge of the window, with no title bar.</comment>
+  </data>
   <data name="EnableFocusModeCommandKey" xml:space="preserve">
     <value>Enable focus mode</value>
   </data>

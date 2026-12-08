@@ -486,6 +486,7 @@
         "setFullScreen",
         "setMaximized",
         "setTabColor",
+        "setTabsPosition",
         "showSuggestions",
         "splitPane",
         "swapPane",
@@ -1561,6 +1562,38 @@
         "direction"
       ]
     },
+    "SetTabsPositionAction": {
+      "description": "Arguments for choosing which edge of the window shows the tabs",
+      "allOf": [
+        {
+          "$ref": "#/$defs/ShortcutAction"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "setTabsPosition"
+            },
+            "position": {
+              "$ref": "#/$defs/TabsPosition",
+              "description": "Where to show the tabs"
+            }
+          }
+        }
+      ],
+      "required": [
+        "position"
+      ]
+    },
+    "TabsPosition": {
+      "enum": [
+        "top",
+        "left"
+      ],
+      "description": "Where the window shows its tabs. \"top\": in the title bar (the default). \"left\": in a sidebar that runs the full height of the window's left edge, with no title bar; pane and window buttons appear in a pill at the top-right on hover or while Alt is held.",
+      "type": "string"
+    },
     "MultipleActionsAction": {
       "description": "Arguments for the multiple actions command",
       "allOf": [
@@ -2250,6 +2283,9 @@
               "$ref": "#/$defs/MoveTabAction"
             },
             {
+              "$ref": "#/$defs/SetTabsPositionAction"
+            },
+            {
               "$ref": "#/$defs/MultipleActionsAction"
             },
             {
@@ -2700,6 +2736,10 @@
           "default": false,
           "description": "When set to true, tabs are shown in a collapsible pane on the left side of the window instead of across the top.",
           "type": "boolean"
+        },
+        "tabsPosition": {
+          "default": "top",
+          "$ref": "#/$defs/TabsPosition"
         },
         "useAcrylicInTabRow": {
           "default": false,

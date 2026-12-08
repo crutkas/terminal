@@ -1629,11 +1629,29 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_HandleWorkspaces(const IInspectable& /*sender*/,
                                          const ActionEventArgs& args)
     {
-        if (_workspaceFlyout && _workspaceDropdown)
+        if (_workspaceFlyout && _fullBleedChrome && RailHeader() && !_verticalTabsPaneCollapsed &&
+            RailWorkspacesButton().Visibility() == Visibility::Visible)
+        {
+            // Full-bleed chrome has no title bar: use the sidebar's button.
+            _workspaceFlyout.ShowAt(RailWorkspacesButton());
+        }
+        else if (_workspaceFlyout && _workspaceDropdown)
         {
             _workspaceFlyout.ShowAt(_workspaceDropdown);
         }
         args.Handled(true);
+    }
+
+    void TerminalPage::_HandleSetTabsPosition(const IInspectable& /*sender*/,
+                                              const ActionEventArgs& args)
+    {
+        if (const auto realArgs = args.ActionArgs().try_as<SetTabsPositionArgs>())
+        {
+            // Lasts until the window closes; the "tabsPosition" setting is the default.
+            _tabsPositionOverride = realArgs.Position();
+            _ApplyVerticalTabsSetting();
+            args.Handled(true);
+        }
     }
 
 }

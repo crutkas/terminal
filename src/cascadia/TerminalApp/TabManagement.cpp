@@ -277,7 +277,8 @@ namespace winrt::TerminalApp::implementation
         {
             // collapse/show the row that the tabs are in.
             // NaN is the special value XAML uses for "Auto" sizing.
-            _tabRow.Height(isVisible ? NAN : 0);
+            // Full-bleed chrome shows the tabs, and their buttons, in its sidebar instead.
+            _tabRow.Height(isVisible && !_fullBleedChrome ? NAN : 0);
         }
     }
 

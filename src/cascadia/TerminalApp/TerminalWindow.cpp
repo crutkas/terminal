@@ -887,6 +887,13 @@ namespace winrt::TerminalApp::implementation
     {
         if (_root)
         {
+            // The terminal usually handles Alt's release, so tell the page first:
+            // holding Alt on its own shows the full-bleed chrome's pills.
+            if (vkey == VK_MENU && !down)
+            {
+                _root->AltKeyReleased();
+            }
+
             // Manually bubble the OnDirectKeyEvent event up through the focus tree.
             auto xamlRoot{ _root->XamlRoot() };
             if (!xamlRoot)
@@ -1519,6 +1526,18 @@ namespace winrt::TerminalApp::implementation
     winrt::hstring TerminalWindow::VerticalTabsPaneKeyChordText() const
     {
         return _settings ? TerminalPage::BoundKeyChordText(_settings.ActionMap(), L"Terminal.ToggleVerticalTabsPane") : winrt::hstring{};
+    }
+
+    // Full-bleed chrome ("tabsPosition": "left"): the host hides the title bar
+    // and drags the window from these rects (DIPs, relative to the page).
+    bool TerminalWindow::FullBleedChrome() const
+    {
+        return _root ? _root->FullBleedChrome() : false;
+    }
+
+    winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect> TerminalWindow::ChromeDragRects() const
+    {
+        return _root ? _root->ChromeDragRects() : nullptr;
     }
 
 };

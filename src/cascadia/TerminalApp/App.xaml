@@ -353,6 +353,15 @@
                                              Color="#2C2C2C" />
                             <StaticResource x:Key="PaneCornerPillBorderBrush"
                                             ResourceKey="SurfaceStrokeColorFlyoutBrush" />
+                            <!--  Full-bleed chrome (tabsPosition): the resting marks where the pills appear, and the pill's red buttons.  -->
+                            <SolidColorBrush x:Key="ChromeWhisperBarBrush" Color="#52FFFFFF" />
+                            <SolidColorBrush x:Key="PaneWhisperBarBrush" Color="#48FFFFFF" />
+                            <SolidColorBrush x:Key="PillDangerButtonBackgroundPointerOver" Color="#3CF7768E" />
+                            <SolidColorBrush x:Key="PillDangerButtonBackgroundPressed" Color="#5CF7768E" />
+                            <SolidColorBrush x:Key="PillDangerButtonForegroundPointerOver" Color="#F7768E" />
+                            <SolidColorBrush x:Key="PillCloseButtonBackgroundPointerOver" Color="#C42B1C" />
+                            <SolidColorBrush x:Key="PillCloseButtonBackgroundPressed" Color="#B22518" />
+                            <SolidColorBrush x:Key="PillCloseButtonForegroundPointerOver" Color="#FFFFFF" />
                         </ResourceDictionary>
 
                         <ResourceDictionary x:Key="Light">
@@ -401,6 +410,16 @@
                                              Color="#F9F9F9" />
                             <StaticResource x:Key="PaneCornerPillBorderBrush"
                                             ResourceKey="SurfaceStrokeColorFlyoutBrush" />
+                            <!--  Full-bleed chrome (tabsPosition): the resting marks where the pills appear, and the pill's red buttons.  -->
+                            <!--  Dark marks: white ones vanish over a light terminal.  -->
+                            <SolidColorBrush x:Key="ChromeWhisperBarBrush" Color="#52000000" />
+                            <SolidColorBrush x:Key="PaneWhisperBarBrush" Color="#48000000" />
+                            <SolidColorBrush x:Key="PillDangerButtonBackgroundPointerOver" Color="#3CF7768E" />
+                            <SolidColorBrush x:Key="PillDangerButtonBackgroundPressed" Color="#5CF7768E" />
+                            <SolidColorBrush x:Key="PillDangerButtonForegroundPointerOver" Color="#F7768E" />
+                            <SolidColorBrush x:Key="PillCloseButtonBackgroundPointerOver" Color="#C42B1C" />
+                            <SolidColorBrush x:Key="PillCloseButtonBackgroundPressed" Color="#B22518" />
+                            <SolidColorBrush x:Key="PillCloseButtonForegroundPointerOver" Color="#FFFFFF" />
                         </ResourceDictionary>
 
                         <ResourceDictionary x:Key="HighContrast">
@@ -452,6 +471,15 @@
                                             ResourceKey="SystemColorWindowColorBrush" />
                             <StaticResource x:Key="PaneCornerPillBorderBrush"
                                             ResourceKey="SystemColorWindowTextColorBrush" />
+                            <!--  Full-bleed chrome (tabsPosition): the resting marks where the pills appear, and the pill's red buttons.  -->
+                            <StaticResource x:Key="ChromeWhisperBarBrush" ResourceKey="SystemColorGrayTextColorBrush" />
+                            <StaticResource x:Key="PaneWhisperBarBrush" ResourceKey="SystemColorGrayTextColorBrush" />
+                            <StaticResource x:Key="PillDangerButtonBackgroundPointerOver" ResourceKey="SystemColorHighlightColorBrush" />
+                            <StaticResource x:Key="PillDangerButtonBackgroundPressed" ResourceKey="SystemColorHighlightColorBrush" />
+                            <StaticResource x:Key="PillDangerButtonForegroundPointerOver" ResourceKey="SystemColorHighlightTextColorBrush" />
+                            <StaticResource x:Key="PillCloseButtonBackgroundPointerOver" ResourceKey="SystemColorHighlightColorBrush" />
+                            <StaticResource x:Key="PillCloseButtonBackgroundPressed" ResourceKey="SystemColorHighlightColorBrush" />
+                            <StaticResource x:Key="PillCloseButtonForegroundPointerOver" ResourceKey="SystemColorHighlightTextColorBrush" />
                         </ResourceDictionary>
 
                     </ResourceDictionary.ThemeDictionaries>

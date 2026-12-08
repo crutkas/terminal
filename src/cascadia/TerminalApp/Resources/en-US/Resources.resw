@@ -1034,6 +1034,66 @@ For all available options, run 'wt new-tab --help'.</value>
     <value>Close pane</value>
     <comment>Accessible name for the button, in a pane's corner hover pill, that closes the pane.</comment>
   </data>
+  <data name="PillMinimizeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Minimize</value>
+    <comment>Accessible name and tooltip for the button, in the window's top-right hover pill, that minimizes the window. Shown when the window has no title bar.</comment>
+  </data>
+  <data name="PillMinimizeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Minimize</value>
+    <comment>Tooltip for the button, in the window's top-right hover pill, that minimizes the window.</comment>
+  </data>
+  <data name="PillMaximizeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Maximize</value>
+    <comment>Accessible name for the button, in the window's top-right hover pill, that maximizes the window, or restores it when it's maximized. Code replaces it with "Restore" then.</comment>
+  </data>
+  <data name="PillMaximizeButtonName" xml:space="preserve">
+    <value>Maximize</value>
+    <comment>Accessible name and tooltip for the button, in the window's top-right hover pill, that maximizes the window.</comment>
+  </data>
+  <data name="PillRestoreButtonName" xml:space="preserve">
+    <value>Restore</value>
+    <comment>Accessible name and tooltip for the button, in the window's top-right hover pill, that restores a maximized window to its previous size.</comment>
+  </data>
+  <data name="PillCloseWindowButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Close window</value>
+    <comment>Accessible name for the button, in the window's top-right hover pill, that closes the window.</comment>
+  </data>
+  <data name="PillCloseWindowButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Close</value>
+    <comment>Tooltip for the button, in the window's top-right hover pill, that closes the window.</comment>
+  </data>
+  <data name="TopCenterDragPill.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Drag window</value>
+    <comment>Accessible name for the capsule at the top center of a window without a title bar. Dragging it moves the window; double-clicking it maximizes the window.</comment>
+  </data>
+  <data name="RailToggleButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Toggle sidebar</value>
+    <comment>Accessible name for the button that collapses or expands the full-height tabs sidebar. Its tooltip adds the key binding.</comment>
+  </data>
+  <data name="RailWorkspacesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Workspaces</value>
+    <comment>Accessible name for the sidebar header button that opens the workspaces menu.</comment>
+  </data>
+  <data name="RailWorkspacesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Workspaces</value>
+    <comment>Tooltip for the sidebar header button that opens the workspaces menu.</comment>
+  </data>
+  <data name="RailCommandPaletteButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Command palette</value>
+    <comment>Accessible name for the sidebar button that opens the command palette. Its tooltip adds the key binding.</comment>
+  </data>
+  <data name="RailNewTabButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>New tab</value>
+    <comment>Accessible name for the sidebar button that opens a new tab with the default profile. Its tooltip adds the key binding.</comment>
+  </data>
+  <data name="RailNewTabMenuButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Open a new tab with a profile</value>
+    <comment>Accessible name for the sidebar's chevron button that opens the new tab menu (profiles, settings and other actions).</comment>
+  </data>
+  <data name="RailNewTabMenuButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Profiles and settings</value>
+    <comment>Tooltip for the sidebar's chevron button that opens the new tab menu (profiles, settings and other actions).</comment>
+  </data>
   <data name="VerticalTabCloseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Close tab</value>
     <comment>Accessible name for the close button on a tab in the vertical tabs pane.</comment>

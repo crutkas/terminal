@@ -227,6 +227,9 @@ namespace winrt::TerminalApp::implementation
         bool VerticalTabsEnabled() const noexcept { return _verticalTabsEnabled; }
         bool VerticalTabsPaneOpen() const noexcept { return _verticalTabsEnabled && !_verticalTabsPaneCollapsed; }
         double VerticalTabsPaneWidth();
+        bool FullBleedChrome() const noexcept { return _fullBleedChrome; }
+        winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect> ChromeDragRects() const;
+        void AltKeyReleased();
         void ActionSaved(winrt::hstring input, winrt::hstring name, winrt::hstring keyChord);
         void ActionSaveFailed(winrt::hstring message);
         void ShowTerminalWorkingDirectory();
@@ -494,7 +497,7 @@ namespace winrt::TerminalApp::implementation
         void _ApplyVerticalTabsSetting();
         void _RefreshVerticalTabs();
         void _SetHorizontalTabStripVisible(bool visible);
-        void _SetVerticalTabsPaneCollapsed(bool collapsed);
+        void _SetVerticalTabsPaneCollapsed(bool collapsed, bool animate = true);
         void _UpdateVerticalTabsPaneToggle(bool animate);
         void _RevealVerticalTabsPane();
         void _VerticalTabsPaneToggleClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
@@ -522,6 +525,73 @@ namespace winrt::TerminalApp::implementation
         void _HidePaneCornerPill();
         void _ShowPanePreview(const winrt::Microsoft::UI::Xaml::UIElement& preview);
         void _PaneCornerPillInvoke(std::wstring_view actionId);
+
+        // Full-bleed chrome ("tabsPosition": "left", or setTabsPosition): the
+        // sidebar runs the window's full height and the title bar goes away.
+        // The window's buttons join the corner pill at the top-right, and a
+        // capsule at the top center drags the window. Both appear on hover or
+        // while Alt is held on its own.
+        struct ChromeAnimation
+        {
+            winrt::Microsoft::UI::Xaml::DependencyObject target{ nullptr };
+            winrt::Microsoft::UI::Xaml::DependencyProperty property{ nullptr };
+            std::wstring_view path;
+            double to;
+            int durationMs;
+            bool cubicEaseOut{ false };
+        };
+        std::optional<winrt::Microsoft::Terminal::Settings::Model::TabsPosition> _tabsPositionOverride;
+        bool _fullBleedChrome{ false };
+        bool _fullBleedInitialized{ false };
+        bool _railAnimating{ false };
+        bool _railToggleHovered{ false };
+        bool _railTogglePressed{ false };
+        bool _railToggleSuppressHover{ false };
+        bool _pillIsWindowPill{ false };
+        bool _paneCornerPillShown{ false };
+        bool _altRevealArmed{ false };
+        bool _altRevealActive{ false };
+        bool _topCenterHover{ false };
+        bool _topCenterPillShown{ false };
+        bool _paneWhisperRefreshQueued{ false };
+        std::vector<winrt::Windows::Foundation::Rect> _chromeDragRects;
+        std::unordered_map<void*, winrt::Microsoft::UI::Xaml::Media::Animation::Storyboard> _chromeStoryboards;
+        std::vector<std::pair<std::weak_ptr<Pane>, winrt::Microsoft::UI::Xaml::Controls::Border>> _paneWhispers;
+        std::vector<winrt::Microsoft::UI::Xaml::FrameworkElement::SizeChanged_revoker> _paneWhisperRevokers;
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer _topCenterWatchTimer{ nullptr };
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer _altRevealTimer{ nullptr };
+        winrt::Windows::UI::ViewManagement::UISettings _uiSettings{ nullptr };
+        // The terminals' clip under the sidebar while it animates over them
+        // (an InsetClip and its CompositionPropertySet).
+        winrt::Windows::Foundation::IInspectable _railOverlapClip{ nullptr };
+        winrt::Windows::Foundation::IInspectable _railOverlapProps{ nullptr };
+        void _UpdateRailOverlapClip(bool enabled);
+        bool _ChromeAnimationsEnabled();
+        void _AnimateChrome(const winrt::Windows::Foundation::IInspectable& key, std::initializer_list<ChromeAnimation> animations, std::function<void()> completed = nullptr);
+        void _SlideFadeChrome(const winrt::Microsoft::UI::Xaml::UIElement& element, const winrt::Microsoft::UI::Xaml::Media::TranslateTransform& transform, bool show, double offsetX, double offsetY, int slideMs, int fadeMs, std::function<void()> completed = nullptr);
+        void _ApplyFullBleedChrome(bool enabled);
+        void _InitializeFullBleedChrome();
+        void _SetRailCollapsed(bool collapsed, bool animate);
+        void _SetRailTabContent(const winrt::Microsoft::UI::Xaml::Controls::ListViewItem& container, bool animate);
+        void _UpdateRailTabs(bool animate);
+        void _UpdateRailToggleIcon(bool animate);
+        void _UpdateRailTooltips();
+        void _UpdateChromeDragRects();
+        void _QueuePaneWhisperRefresh();
+        void _RefreshPaneWhispers();
+        void _FadePaneWhisper(const std::shared_ptr<Pane>& pane, bool visible);
+        void _ShowWindowPill();
+        void _SetPaneCornerPillShown(bool shown);
+        void _UpdateWindowPillButtons();
+        void _SetAltReveal(bool active);
+        void _UpdateTopCenterPill();
+        bool _IsCursorInTopCenterZone();
+        void _ChromePreviewKeyDown(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e);
+        void _RailToggleClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void _RailWorkspacesClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void _RailCommandPaletteClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void _RailNewTabClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
+        void _RailNewTabMenuClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
 
         safe_void_coroutine _NewTerminalByDrop(const winrt::Windows::Foundation::IInspectable&, winrt::Microsoft::UI::Xaml::DragEventArgs e);
 

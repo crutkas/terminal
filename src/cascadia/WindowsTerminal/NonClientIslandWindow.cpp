@@ -108,6 +108,15 @@ void NonClientIslandWindow::MakeWindow() noexcept
 LRESULT NonClientIslandWindow::_dragBarNcHitTest(const til::point pointer)
 {
     auto rcParent = GetWindowRect();
+
+    // Full-bleed chrome has no caption buttons (the page's pill has its own):
+    // its drag areas are all caption, but for the top resize border.
+    if (_fullBleed)
+    {
+        const auto isOnResizeBorder = !_isMaximized && pointer.y < rcParent.top + _GetResizeHandleHeight();
+        return isOnResizeBorder ? HTTOP : HTCAPTION;
+    }
+
     // The size of the buttons doesn't change over the life of the application.
     const auto buttonWidthInDips{ _titlebar.CaptionButtonWidth() };
 
@@ -312,6 +321,11 @@ LRESULT NonClientIslandWindow::_InputSinkMessageHandler(UINT const message,
 //   This window is used to capture clicks on the non-client area.
 void NonClientIslandWindow::_ResizeDragBarWindow() noexcept
 {
+    if (_ResizeFullBleedDragWindow())
+    {
+        return;
+    }
+
     const til::rect dragRect{ _GetDragAreaRect() };
     if (_IsTitlebarVisible() && dragRect.size().area() > 0)
     {
@@ -373,6 +387,73 @@ void NonClientIslandWindow::_ResizeDragBarWindow() noexcept
     {
         SetWindowPos(_dragBarWindow.get(), HWND_BOTTOM, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE);
     }
+}
+
+// Method Description:
+// - With full-bleed chrome there's no title bar. The input sink covers the
+//   page's drag rects instead (the sidebar's header gap, the space under its
+//   tabs, the top center capsule), so they drag the window like one.
+// Return Value:
+// - false when the window has a title bar, for _ResizeDragBarWindow to handle.
+bool NonClientIslandWindow::_ResizeFullBleedDragWindow() noexcept
+{
+    if (!_fullBleed)
+    {
+        return false;
+    }
+
+    const auto scale = GetCurrentDpiScale();
+    std::vector<RECT> rects;
+    RECT bounds{ LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN };
+    if (!_fullscreen)
+    {
+        for (const auto& r : _fullBleedDragRects)
+        {
+            const RECT pixels{
+                std::lround(r.X * scale),
+                std::lround(r.Y * scale),
+                std::lround((r.X + r.Width) * scale),
+                std::lround((r.Y + r.Height) * scale),
+            };
+            if (pixels.right <= pixels.left || pixels.bottom <= pixels.top)
+            {
+                continue;
+            }
+            rects.push_back(pixels);
+            bounds.left = std::min(bounds.left, pixels.left);
+            bounds.top = std::min(bounds.top, pixels.top);
+            bounds.right = std::max(bounds.right, pixels.right);
+            bounds.bottom = std::max(bounds.bottom, pixels.bottom);
+        }
+    }
+
+    if (rects.empty())
+    {
+        SetWindowPos(_dragBarWindow.get(), HWND_BOTTOM, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE);
+        return true;
+    }
+
+    SetWindowPos(_dragBarWindow.get(),
+                 HWND_TOP,
+                 bounds.left,
+                 bounds.top + _GetTopBorderHeight(),
+                 bounds.right - bounds.left,
+                 bounds.bottom - bounds.top,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetLayeredWindowAttributes(_dragBarWindow.get(), 0, 255, LWA_ALPHA);
+
+    wil::unique_hrgn region{ CreateRectRgn(0, 0, 0, 0) };
+    for (const auto& r : rects)
+    {
+        wil::unique_hrgn part{ CreateRectRgn(r.left - bounds.left, r.top - bounds.top, r.right - bounds.left, r.bottom - bounds.top) };
+        CombineRgn(region.get(), region.get(), part.get(), RGN_OR);
+    }
+    if (SetWindowRgn(_dragBarWindow.get(), region.get(), TRUE))
+    {
+        // The system owns the region now.
+        region.release();
+    }
+    return true;
 }
 
 // Method Description:
@@ -941,7 +1022,7 @@ void NonClientIslandWindow::_UpdateFrameMargins() const noexcept
     // vintage opacity set.
     //
     // We can't set it to all 0's unfortunately.
-    if (_borderless)
+    if (_borderless || _fullBleed)
     {
         margins.cyTopHeight = 1;
     }
@@ -1159,7 +1240,7 @@ void NonClientIslandWindow::_SetIsBorderless(const bool borderlessEnabled)
 
     if (_titlebar)
     {
-        _titlebar.Visibility(_IsTitlebarVisible() ? Visibility::Visible : Visibility::Collapsed);
+        _ApplyTitlebarVisibility();
     }
 
     // Update the margins when entering/leaving focus mode, so we can prevent
@@ -1223,9 +1304,19 @@ void NonClientIslandWindow::_UpdateTitlebarVisibility()
         return;
     }
 
-    const auto showTitlebar = _IsTitlebarVisible();
-    _titlebar.Visibility(showTitlebar ? Visibility::Visible : Visibility::Collapsed);
+    _ApplyTitlebarVisibility();
     _titlebar.FullscreenChanged(_fullscreen);
+}
+
+// Full-bleed chrome hides the title bar by giving it no height rather than
+// collapsing it: the tab view inside drives tab selection, and a tab view that
+// was collapsed from the start never gets its template, so it never selects.
+void NonClientIslandWindow::_ApplyTitlebarVisibility()
+{
+    const auto visible = _IsTitlebarVisible();
+    const auto zeroHeight = !visible && _fullBleed;
+    _titlebar.Visibility(visible || zeroHeight ? Visibility::Visible : Visibility::Collapsed);
+    _titlebar.Height(zeroHeight ? 0.0 : NAN);
 }
 
 // Method Description:
@@ -1238,7 +1329,7 @@ void NonClientIslandWindow::_UpdateTitlebarVisibility()
 // - true iff the titlebar is visible
 bool NonClientIslandWindow::_IsTitlebarVisible() const
 {
-    return !_borderless && (!_fullscreen || _showTabsFullscreen);
+    return !_borderless && !_fullBleed && (!_fullscreen || _showTabsFullscreen);
 }
 
 void NonClientIslandWindow::SetTitlebarBackground(winrt::Microsoft::UI::Xaml::Media::Brush brush)
@@ -1278,4 +1369,24 @@ void NonClientIslandWindow::SetSidebarToggleState(const bool visible, const bool
     {
         _titlebar.SetSidebarToggleState(visible, open, keyChord, sidebarWidth);
     }
+}
+
+// Method Description:
+// - Full-bleed chrome ("tabsPosition": "left"): the page's sidebar runs the
+//   window's full height, so hide the title bar like focus mode does, and drag
+//   the window from the page's rects instead.
+// Arguments:
+// - enabled: whether the page uses full-bleed chrome.
+// - dragRects: the areas that drag the window, in DIPs relative to the page.
+void NonClientIslandWindow::SetFullBleedChrome(const bool enabled, std::vector<winrt::Windows::Foundation::Rect> dragRects)
+{
+    _fullBleedDragRects = std::move(dragRects);
+    if (_fullBleed != enabled)
+    {
+        _fullBleed = enabled;
+        _UpdateTitlebarVisibility();
+        // Like focus mode, keep the title bar from showing through.
+        _UpdateFrameMargins();
+    }
+    _ResizeDragBarWindow();
 }

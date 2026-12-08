@@ -34,6 +34,7 @@
 #include "ScrollToMarkArgs.g.h"
 #include "AddMarkArgs.g.h"
 #include "MoveTabArgs.g.h"
+#include "SetTabsPositionArgs.g.h"
 #include "SaveSnippetArgs.g.h"
 #include "ToggleCommandPaletteArgs.g.h"
 #include "SuggestionsArgs.g.h"
@@ -199,6 +200,10 @@ protected:                                                                  \
 
 // Other ideas:
 //  X(uint32_t, TabIndex, "index", false, 0) \ // target? source?
+
+////////////////////////////////////////////////////////////////////////////////
+#define SET_TABS_POSITION_ARGS(X) \
+    X(Model::TabsPosition, Position, "position", false, ArgTypeHint::None, Model::TabsPosition::Top)
 
 ////////////////////////////////////////////////////////////////////////////////
 #define SCROLL_UP_ARGS(X) \
@@ -923,6 +928,8 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
     ACTION_ARGS_STRUCT(MoveTabArgs, MOVE_TAB_ARGS);
 
+    ACTION_ARGS_STRUCT(SetTabsPositionArgs, SET_TABS_POSITION_ARGS);
+
     ACTION_ARGS_STRUCT(ScrollUpArgs, SCROLL_UP_ARGS);
 
     ACTION_ARGS_STRUCT(ScrollDownArgs, SCROLL_DOWN_ARGS);
@@ -1072,6 +1079,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::factory_implementation
     BASIC_FACTORY(CloseTabsAfterArgs);
     BASIC_FACTORY(CloseTabArgs);
     BASIC_FACTORY(MoveTabArgs);
+    BASIC_FACTORY(SetTabsPositionArgs);
     BASIC_FACTORY(OpenSettingsArgs);
     BASIC_FACTORY(SaveSnippetArgs);
     BASIC_FACTORY(FindMatchArgs);

@@ -146,6 +146,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
                 { ShortcutAction::SetFullScreen, USES_RESOURCE(L"SetFullScreen") },
                 { ShortcutAction::SetMaximized, USES_RESOURCE(L"SetMaximized") },
                 { ShortcutAction::SetTabColor, USES_RESOURCE(L"ResetTabColorCommandKey") },
+                { ShortcutAction::SetTabsPosition, USES_RESOURCE(L"SetTabsPosition") },
                 { ShortcutAction::ShowContextMenu, USES_RESOURCE(L"ShowContextMenuCommandKey") },
                 { ShortcutAction::SplitPane, USES_RESOURCE(L"SplitPaneCommandKey") },
                 { ShortcutAction::Suggestions, USES_RESOURCE(L"Suggestions") },
@@ -236,6 +237,8 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
             return winrt::make<SetFullScreenArgs>();
         case Model::ShortcutAction::SetMaximized:
             return winrt::make<SetMaximizedArgs>();
+        case Model::ShortcutAction::SetTabsPosition:
+            return winrt::make<SetTabsPositionArgs>();
         case Model::ShortcutAction::PrevTab:
             return winrt::make<PrevTabArgs>();
         case Model::ShortcutAction::RenameTab:

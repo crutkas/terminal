@@ -47,6 +47,7 @@ public:
     void SetCommandPaletteShortcut(const winrt::hstring& keyChord);
     winrt::Microsoft::UI::Xaml::Controls::Primitives::ToggleButton SidebarToggleButton() const;
     void SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord, const double sidebarWidth);
+    void SetFullBleedChrome(const bool enabled, std::vector<winrt::Windows::Foundation::Rect> dragRects);
     void OnApplicationThemeChanged(const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme) override;
 
     void SetTitlebarBackground(winrt::Microsoft::UI::Xaml::Media::Brush brush);
@@ -73,10 +74,15 @@ private:
     bool _isMaximized;
     bool _trackingMouse{ false };
 
+    // Full-bleed chrome: no title bar; the page's rects (DIPs) drag the window.
+    bool _fullBleed{ false };
+    std::vector<winrt::Windows::Foundation::Rect> _fullBleedDragRects;
+
     [[nodiscard]] static LRESULT __stdcall _StaticInputSinkWndProc(HWND const window, UINT const message, WPARAM const wparam, LPARAM const lparam) noexcept;
     [[nodiscard]] LRESULT _InputSinkMessageHandler(UINT const message, WPARAM const wparam, LPARAM const lparam) noexcept;
 
     void _ResizeDragBarWindow() noexcept;
+    bool _ResizeFullBleedDragWindow() noexcept;
 
     int _GetResizeHandleHeight() const noexcept;
     til::rect _GetDragAreaRect() const noexcept;
@@ -98,6 +104,7 @@ private:
     void _UpdateMaximizedState();
     void _UpdateIslandPosition(const UINT windowWidth, const UINT windowHeight);
     void _UpdateTitlebarVisibility();
+    void _ApplyTitlebarVisibility();
 
     struct Revokers
     {

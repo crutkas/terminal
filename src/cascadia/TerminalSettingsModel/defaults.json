@@ -530,6 +530,8 @@
         { "command": "toggleFullscreen", "id": "Terminal.ToggleFullscreen" },
         { "command": "toggleFocusMode", "id": "Terminal.ToggleFocusMode" },
         { "command": "toggleVerticalTabsPane", "id": "Terminal.ToggleVerticalTabsPane" },
+        { "command": { "action": "setTabsPosition", "position": "top" }, "id": "Terminal.SetTabsPositionTop" },
+        { "command": { "action": "setTabsPosition", "position": "left" }, "id": "Terminal.SetTabsPositionLeft" },
         { "command": "toggleAlwaysOnTop", "id": "Terminal.ToggleAlwaysOnTop" },
         { "command": "openNewTabDropdown", "id": "Terminal.OpenNewTabDropdown" },
         { "command": { "action": "openSettings", "target": "settingsUI" }, "id": "Terminal.OpenSettingsUI" },

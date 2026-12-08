@@ -105,6 +105,7 @@ static constexpr std::string_view QuickFixKey{ "quickFix" };
 static constexpr std::string_view OpenCWDKey{ "openCWD" };
 static constexpr std::string_view WorkspacesKey{ "workspaces" };
 static constexpr std::string_view ToggleVerticalTabsPaneKey{ "toggleVerticalTabsPane" };
+static constexpr std::string_view SetTabsPositionKey{ "setTabsPosition" };
 
 static constexpr std::string_view ActionKey{ "action" };
 

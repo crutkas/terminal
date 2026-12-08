@@ -125,6 +125,7 @@ namespace SettingsModelUnitTests
                 "showTerminalTitleInTitlebar": true,
                 "tabWidthMode": "equal",
                 "tabSwitcherMode": "mru",
+                "tabsPosition": "left",
 
                 "theme": "system",
                 "settingsUiStyle": "github",

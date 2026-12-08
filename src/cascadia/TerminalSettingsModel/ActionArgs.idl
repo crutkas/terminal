@@ -99,6 +99,16 @@ namespace Microsoft.Terminal.Settings.Model
         Backward
     };
 
+    // Where a window shows its tabs ("tabsPosition"). Declared here, rather
+    // than with the window settings, so the setTabsPosition action can use it.
+    enum TabsPosition
+    {
+        Top = 0,
+        Left,
+        Right,
+        Bottom
+    };
+
     enum FindMatchDirection
     {
         None = 0,
@@ -343,6 +353,12 @@ namespace Microsoft.Terminal.Settings.Model
         MoveTabArgs(String window, MoveTabDirection direction);
         MoveTabDirection Direction { get; };
         String Window { get; };
+    };
+
+    [default_interface] runtimeclass SetTabsPositionArgs : IActionArgs, IActionArgsDescriptorAccess
+    {
+        SetTabsPositionArgs(TabsPosition position);
+        TabsPosition Position { get; };
     };
 
     [default_interface] runtimeclass ScrollUpArgs : IActionArgs, IActionArgsDescriptorAccess
