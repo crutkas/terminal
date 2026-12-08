@@ -393,4 +393,24 @@ namespace winrt::TerminalApp::implementation
         Controls::ToolTipService::SetToolTip(toggle, winrt::box_value(keyChord.empty() ? name : name + L" (" + keyChord + L")"));
         Automation::AutomationProperties::SetAcceleratorKey(toggle, keyChord);
     }
+
+    // While the open sidebar pushes the tab row's buttons to its right edge, the
+    // space between them and the toggle is plain title bar, so the window's drag
+    // area (NonClientIslandWindow) covers it too.
+    winrt::Windows::Foundation::Rect TitlebarControl::SidebarDragArea()
+    {
+        const auto toggle = SidebarToggleButton();
+        const auto content = ContentRoot().Content().try_as<FrameworkElement>();
+        if (SidebarDivider().Visibility() != Visibility::Visible || !content || toggle.ActualWidth() <= 0)
+        {
+            return {};
+        }
+        const auto left = toggle.TransformToVisual(*this).TransformPoint({ static_cast<float>(toggle.ActualWidth()), 0.0f }).X;
+        const auto right = content.TransformToVisual(*this).TransformPoint({ 0.0f, 0.0f }).X;
+        if (right - left < 1.0f)
+        {
+            return {};
+        }
+        return { left, 0.0f, right - left, static_cast<float>(ActualHeight()) };
+    }
 }
