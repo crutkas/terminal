@@ -347,6 +347,12 @@
                                             ResourceKey="SubtleFillColorSecondaryBrush" />
                             <StaticResource x:Key="SidebarToggleButtonBackgroundPressed"
                                             ResourceKey="SubtleFillColorTertiaryBrush" />
+
+                            <!--  Solid, like the ScrollBar track: the pill floats over terminal text.  -->
+                            <SolidColorBrush x:Key="PaneCornerPillBackground"
+                                             Color="#2C2C2C" />
+                            <StaticResource x:Key="PaneCornerPillBorderBrush"
+                                            ResourceKey="SurfaceStrokeColorFlyoutBrush" />
                         </ResourceDictionary>
 
                         <ResourceDictionary x:Key="Light">
@@ -390,6 +396,11 @@
                                             ResourceKey="SubtleFillColorSecondaryBrush" />
                             <StaticResource x:Key="SidebarToggleButtonBackgroundPressed"
                                             ResourceKey="SubtleFillColorTertiaryBrush" />
+
+                            <SolidColorBrush x:Key="PaneCornerPillBackground"
+                                             Color="#F9F9F9" />
+                            <StaticResource x:Key="PaneCornerPillBorderBrush"
+                                            ResourceKey="SurfaceStrokeColorFlyoutBrush" />
                         </ResourceDictionary>
 
                         <ResourceDictionary x:Key="HighContrast">
@@ -436,6 +447,11 @@
                                             ResourceKey="SystemColorHighlightColorBrush" />
                             <StaticResource x:Key="SidebarToggleButtonBackgroundPressed"
                                             ResourceKey="SystemColorHighlightColorBrush" />
+
+                            <StaticResource x:Key="PaneCornerPillBackground"
+                                            ResourceKey="SystemColorWindowColorBrush" />
+                            <StaticResource x:Key="PaneCornerPillBorderBrush"
+                                            ResourceKey="SystemColorWindowTextColorBrush" />
                         </ResourceDictionary>
 
                     </ResourceDictionary.ThemeDictionaries>
