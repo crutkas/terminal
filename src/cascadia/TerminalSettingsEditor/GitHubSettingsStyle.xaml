@@ -216,6 +216,12 @@
                                     ResourceKey="GitHubToggleOffKnobBrush" />
                     <StaticResource x:Key="ToggleSwitchKnobFillOffPressed"
                                     ResourceKey="GitHubToggleOffKnobBrush" />
+
+                    <!--  Switches have no On/Off label, like GitHub's. The label keeps its space and its UI Automation state.  -->
+                    <StaticResource x:Key="ToggleSwitchContentForeground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ToggleSwitchContentForegroundDisabled"
+                                    ResourceKey="GitHubTransparentBrush" />
                     <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked"
                                     ResourceKey="GitHubAccentBrush" />
                     <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver"
@@ -264,6 +270,38 @@
                                     ResourceKey="GitHubBorderBrush" />
                     <StaticResource x:Key="SliderTrackFillPressed"
                                     ResourceKey="GitHubBorderMutedBrush" />
+
+                    <!--  Toggle buttons are flat. This also keeps an expanded expander's header (a ToggleButton) from showing a fill.  -->
+                    <StaticResource x:Key="ToggleButtonBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundPointerOver"
+                                    ResourceKey="GitHubHoverBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundPressed"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="ToggleButtonBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ToggleButtonBorderBrushPointerOver"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ToggleButtonBorderBrushPressed"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ToggleButtonForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundPressed"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundChecked"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundChecked"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
 
                     <!--  Text boxes, the search box and combo boxes  -->
                     <StaticResource x:Key="TextControlBackground"
@@ -591,6 +629,12 @@
                                     ResourceKey="GitHubToggleOffKnobBrush" />
                     <StaticResource x:Key="ToggleSwitchKnobFillOffPressed"
                                     ResourceKey="GitHubToggleOffKnobBrush" />
+
+                    <!--  Switches have no On/Off label, like GitHub's. The label keeps its space and its UI Automation state.  -->
+                    <StaticResource x:Key="ToggleSwitchContentForeground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ToggleSwitchContentForegroundDisabled"
+                                    ResourceKey="GitHubTransparentBrush" />
                     <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked"
                                     ResourceKey="GitHubAccentBrush" />
                     <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver"
@@ -639,6 +683,38 @@
                                     ResourceKey="GitHubBorderBrush" />
                     <StaticResource x:Key="SliderTrackFillPressed"
                                     ResourceKey="GitHubBorderMutedBrush" />
+
+                    <!--  Toggle buttons are flat. This also keeps an expanded expander's header (a ToggleButton) from showing a fill.  -->
+                    <StaticResource x:Key="ToggleButtonBackground"
+                                    ResourceKey="GitHubTransparentBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundPointerOver"
+                                    ResourceKey="GitHubHoverBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundPressed"
+                                    ResourceKey="GitHubSelectedBrush" />
+                    <StaticResource x:Key="ToggleButtonBorderBrush"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ToggleButtonBorderBrushPointerOver"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ToggleButtonBorderBrushPressed"
+                                    ResourceKey="GitHubBorderBrush" />
+                    <StaticResource x:Key="ToggleButtonForeground"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundPointerOver"
+                                    ResourceKey="GitHubForegroundBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundPressed"
+                                    ResourceKey="GitHubForegroundMutedBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundChecked"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver"
+                                    ResourceKey="GitHubAccentHoverBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed"
+                                    ResourceKey="GitHubAccentBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundChecked"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed"
+                                    ResourceKey="GitHubOnEmphasisBrush" />
 
                     <!--  Text boxes, the search box and combo boxes  -->
                     <StaticResource x:Key="TextControlBackground"
