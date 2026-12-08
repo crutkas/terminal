@@ -84,6 +84,10 @@ namespace TerminalApp
         void IdentifyWindow();
         void OpenCommandPalette();
         String CommandPaletteKeyChordText { get; };
+        void ToggleVerticalTabsPane();
+        Boolean VerticalTabsEnabled { get; };
+        Boolean VerticalTabsPaneOpen { get; };
+        String VerticalTabsPaneKeyChordText { get; };
         Boolean FocusTab(TerminalApp.Tab tab);
         void SetPersistedLayoutIdx(UInt32 idx);
         void RequestExitFullscreen();
@@ -132,6 +136,7 @@ namespace TerminalApp
         event Windows.Foundation.TypedEventHandler<Object, Object> CloseWindowRequested;
         event Windows.Foundation.TypedEventHandler<Object, Microsoft.Terminal.Settings.Model.Theme> RequestedThemeChanged;
         event Windows.Foundation.TypedEventHandler<Object, Object> FocusModeChanged;
+        event Windows.Foundation.TypedEventHandler<Object, Object> VerticalTabsPaneChanged;
         event Windows.Foundation.TypedEventHandler<Object, Object> FullscreenChanged;
         event Windows.Foundation.TypedEventHandler<Object, Object> ChangeMaximizeRequested;
         event Windows.Foundation.TypedEventHandler<Object, Object> AlwaysOnTopChanged;

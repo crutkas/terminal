@@ -145,6 +145,7 @@ private:
     void _updateTheme();
     void _updateThemeIfChanged();
     void _updateCommandSearchHint();
+    void _updateSidebarToggle();
     std::optional<WindowThemeState> _appliedWindowTheme;
 
     void _PropertyChangedHandler(const winrt::Windows::Foundation::IInspectable& sender,
@@ -175,6 +176,7 @@ private:
     // cause us to dtor the old one, which will immediately call revoke on all
     // the members as a part of their own dtors.
     winrt::Microsoft::UI::Xaml::Controls::Button::Click_revoker _commandSearchClickRevoker;
+    winrt::Microsoft::UI::Xaml::Controls::Primitives::ButtonBase::Click_revoker _sidebarToggleClickRevoker;
 
     struct Revokers
     {
@@ -207,6 +209,7 @@ private:
         winrt::TerminalApp::TerminalWindow::PropertyChanged_revoker PropertyChanged;
         winrt::TerminalApp::TerminalWindow::SettingsChanged_revoker SettingsChanged;
         winrt::TerminalApp::TerminalWindow::WindowSizeChanged_revoker WindowSizeChanged;
+        winrt::TerminalApp::TerminalWindow::VerticalTabsPaneChanged_revoker VerticalTabsPaneChanged;
     } _revokers{};
 
     // our IslandWindow is not a WinRT type. It can't make auto_revokers like

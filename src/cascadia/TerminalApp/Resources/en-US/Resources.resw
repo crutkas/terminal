@@ -1011,12 +1011,12 @@ For all available options, run 'wt new-tab --help'.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
   <data name="VerticalTabsPaneToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Collapse or expand tabs pane</value>
-    <comment>Accessible name for the button that collapses or expands the vertical tabs pane.</comment>
+    <value>Toggle sidebar</value>
+    <comment>Accessible name for the button that opens or closes the vertical tabs sidebar. Its tooltip adds the key binding.</comment>
   </data>
-  <data name="VerticalTabsPaneToggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Collapse or expand tabs pane</value>
-    <comment>Tooltip for the button that collapses or expands the vertical tabs pane.</comment>
+  <data name="SidebarToggleButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Toggle sidebar</value>
+    <comment>Accessible name for the title bar button that opens or closes the vertical tabs sidebar. Its tooltip adds the key binding.</comment>
   </data>
   <data name="VerticalTabsPaneTitle.Text" xml:space="preserve">
     <value>Tabs</value>

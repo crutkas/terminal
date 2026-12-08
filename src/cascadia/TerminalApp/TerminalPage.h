@@ -222,6 +222,10 @@ namespace winrt::TerminalApp::implementation
         void IdentifyWindow();
         void OpenCommandPalette();
         static winrt::hstring KeyChordDisplayText(const winrt::Microsoft::Terminal::Control::KeyChord& keyChord);
+        static winrt::hstring BoundKeyChordText(const winrt::Microsoft::Terminal::Settings::Model::ActionMap& actionMap, std::wstring_view actionId);
+        void ToggleVerticalTabsPane();
+        bool VerticalTabsEnabled() const noexcept { return _verticalTabsEnabled; }
+        bool VerticalTabsPaneOpen() const noexcept { return _verticalTabsEnabled && !_verticalTabsPaneCollapsed; }
         void ActionSaved(winrt::hstring input, winrt::hstring name, winrt::hstring keyChord);
         void ActionSaveFailed(winrt::hstring message);
         void ShowTerminalWorkingDirectory();
@@ -263,6 +267,7 @@ namespace winrt::TerminalApp::implementation
         til::typed_event<IInspectable, IInspectable> CloseWindowRequested;
         til::typed_event<IInspectable, winrt::Microsoft::UI::Xaml::UIElement> SetTitleBarContent;
         til::typed_event<IInspectable, IInspectable> FocusModeChanged;
+        til::typed_event<IInspectable, IInspectable> VerticalTabsPaneChanged;
         til::typed_event<IInspectable, IInspectable> FullscreenChanged;
         til::typed_event<IInspectable, IInspectable> ChangeMaximizeRequested;
         til::typed_event<IInspectable, IInspectable> AlwaysOnTopChanged;
@@ -481,11 +486,15 @@ namespace winrt::TerminalApp::implementation
         bool _verticalTabsEnabled{ false };
         bool _verticalTabsPaneCollapsed{ false };
         bool _syncingVerticalTabs{ false };
+        winrt::Microsoft::UI::Xaml::Media::Animation::Storyboard _verticalTabsRevealStoryboard{ nullptr };
         winrt::Microsoft::UI::Xaml::FrameworkElement::Loaded_revoker _tabViewLoadedRevoker;
         winrt::Windows::Foundation::Collections::IObservableVector<TerminalApp::Tab> _verticalTabItems{ winrt::single_threaded_observable_vector<TerminalApp::Tab>() };
         void _ApplyVerticalTabsSetting();
         void _RefreshVerticalTabs();
         void _SetHorizontalTabStripVisible(bool visible);
+        void _SetVerticalTabsPaneCollapsed(bool collapsed);
+        void _UpdateVerticalTabsPaneToggle(bool animate);
+        void _RevealVerticalTabsPane();
         void _VerticalTabsPaneToggleClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
         void _VerticalTabsNewTabClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
         void _VerticalTabCloseClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
@@ -494,6 +503,7 @@ namespace winrt::TerminalApp::implementation
         void _VerticalTabsDragItemsCompleted(const winrt::Microsoft::UI::Xaml::Controls::ListViewBase& sender, const winrt::Microsoft::UI::Xaml::Controls::DragItemsCompletedEventArgs& e);
         void _VerticalTabsDragOver(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::DragEventArgs& e);
         void _VerticalTabsDrop(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::DragEventArgs& e);
+
 
         safe_void_coroutine _NewTerminalByDrop(const winrt::Windows::Foundation::IInspectable&, winrt::Microsoft::UI::Xaml::DragEventArgs e);
 

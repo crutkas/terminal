@@ -1490,25 +1490,30 @@ namespace winrt::TerminalApp::implementation
     // The command palette's key binding as the menus show it ("Ctrl+Shift+P"), or empty when it has none.
     winrt::hstring TerminalWindow::CommandPaletteKeyChordText() const
     {
-        if (!_settings)
+        return _settings ? TerminalPage::BoundKeyChordText(_settings.ActionMap(), L"Terminal.ToggleCommandPalette") : winrt::hstring{};
+    }
+
+    void TerminalWindow::ToggleVerticalTabsPane()
+    {
+        if (_root)
         {
-            return {};
+            _root->ToggleVerticalTabsPane();
         }
-        static constexpr std::wstring_view id{ L"Terminal.ToggleCommandPalette" };
-        const auto actionMap{ _settings.ActionMap() };
-        // GetKeyBindingForAction still returns a default key that the user unbound ("id": null) or gave to
-        // another action, so only show it if it still runs the palette; otherwise use any key that does.
-        auto keyChord{ actionMap.GetKeyBindingForAction(id) };
-        if (keyChord)
-        {
-            const auto cmd{ actionMap.GetActionByKeyChord(keyChord) };
-            if (!cmd || cmd.ID() != id)
-            {
-                const auto all{ actionMap.AllKeyBindingsForAction(id) };
-                keyChord = all.Size() ? all.GetAt(0) : nullptr;
-            }
-        }
-        return keyChord ? TerminalPage::KeyChordDisplayText(keyChord) : winrt::hstring{};
+    }
+
+    bool TerminalWindow::VerticalTabsEnabled() const
+    {
+        return _root ? _root->VerticalTabsEnabled() : false;
+    }
+
+    bool TerminalWindow::VerticalTabsPaneOpen() const
+    {
+        return _root ? _root->VerticalTabsPaneOpen() : false;
+    }
+
+    winrt::hstring TerminalWindow::VerticalTabsPaneKeyChordText() const
+    {
+        return _settings ? TerminalPage::BoundKeyChordText(_settings.ActionMap(), L"Terminal.ToggleVerticalTabsPane") : winrt::hstring{};
     }
 
 };

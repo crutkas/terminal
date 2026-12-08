@@ -4794,6 +4794,7 @@ namespace winrt::TerminalApp::implementation
         {
             _isInFocusMode = newInFocusMode;
             _UpdateTabView();
+            _UpdateVerticalTabsPaneToggle(false);
             FocusModeChanged.raise(*this, nullptr);
         }
     }
@@ -5036,6 +5037,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         _showTabsFullscreen = newShowTabsFullscreen;
+        _UpdateVerticalTabsPaneToggle(false);
 
         // if we're currently in fullscreen, update tab view to make
         // sure tabs are given the correct visibility
@@ -5053,6 +5055,7 @@ namespace winrt::TerminalApp::implementation
         }
         _isFullscreen = newFullscreen;
         _UpdateTabView();
+        _UpdateVerticalTabsPaneToggle(false);
         FullscreenChanged.raise(*this, nullptr);
     }
 
@@ -6734,6 +6737,7 @@ namespace winrt::TerminalApp::implementation
             if (!_verticalTabsEnabled)
             {
                 _SetHorizontalTabStripVisible(true);
+                VerticalTabsPaneChanged.raise(*this, nullptr);
                 return;
             }
             std::ignore = FindName(L"VerticalTabsPane");
@@ -6769,6 +6773,7 @@ namespace winrt::TerminalApp::implementation
                                 true);
             }
             _RefreshVerticalTabs();
+            _UpdateVerticalTabsPaneToggle(false);
         }
         else
         {
@@ -6778,6 +6783,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         _SetHorizontalTabStripVisible(!_verticalTabsEnabled);
+        VerticalTabsPaneChanged.raise(*this, nullptr);
     }
 
     void TerminalPage::_SetHorizontalTabStripVisible(bool visible)
@@ -6844,17 +6850,9 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalPage::_VerticalTabsPaneToggleClick(const IInspectable& /*sender*/, const RoutedEventArgs& /*e*/)
     {
-        _verticalTabsPaneCollapsed = !_verticalTabsPaneCollapsed;
-        const auto collapsed = _verticalTabsPaneCollapsed;
-        const auto hiddenWhenCollapsed = collapsed ? Visibility::Collapsed : Visibility::Visible;
-
-        VerticalTabsPane().Width(collapsed ? 56 : 240);
-        VerticalTabsPaneTitle().Visibility(hiddenWhenCollapsed);
-        VerticalTabsNewTabButton().Visibility(hiddenWhenCollapsed);
-
-        const auto resources = Resources();
-        const auto templateKey = collapsed ? L"VerticalTabCompactTemplate" : L"VerticalTabTemplate";
-        VerticalTabsList().ItemTemplate(resources.Lookup(winrt::box_value(templateKey)).as<DataTemplate>());
+        ToggleVerticalTabsPane();
+        // Resync the check mark in case the toggle did nothing.
+        _UpdateVerticalTabsPaneToggle(false);
     }
 
     void TerminalPage::_VerticalTabsNewTabClick(const IInspectable& /*sender*/, const RoutedEventArgs& /*e*/)
@@ -8259,5 +8257,156 @@ namespace winrt::TerminalApp::implementation
             return KeyChordSerialization::ToString(keyChord);
         }
         return winrt::hstring{ _FormatOverrideShortcutText(keyChord.Modifiers()) + gsl::narrow_cast<wchar_t>(mappedCh) };
+    }
+
+    // GetKeyBindingForAction still returns a default key that the user unbound ("id": null) or gave to
+    // another action, so only show it if it still runs the action; otherwise use any key that does.
+    winrt::hstring TerminalPage::BoundKeyChordText(const ActionMap& actionMap, const std::wstring_view actionId)
+    {
+        const winrt::hstring id{ actionId };
+        auto keyChord{ actionMap.GetKeyBindingForAction(id) };
+        if (keyChord)
+        {
+            const auto cmd{ actionMap.GetActionByKeyChord(keyChord) };
+            if (!cmd || cmd.ID() != id)
+            {
+                const auto all{ actionMap.AllKeyBindingsForAction(id) };
+                keyChord = all.Size() ? all.GetAt(0) : nullptr;
+            }
+        }
+        return keyChord ? KeyChordDisplayText(keyChord) : winrt::hstring{};
+    }
+
+    void TerminalPage::ToggleVerticalTabsPane()
+    {
+        if (_verticalTabsEnabled && VerticalTabsPane())
+        {
+            _SetVerticalTabsPaneCollapsed(!_verticalTabsPaneCollapsed);
+        }
+    }
+
+    void TerminalPage::_HandleToggleVerticalTabsPane(const IInspectable& /*sender*/, const ActionEventArgs& args)
+    {
+        // Without vertical tabs there's no sidebar, so let the key reach the shell.
+        if (!_verticalTabsEnabled)
+        {
+            args.Handled(false);
+            return;
+        }
+        ToggleVerticalTabsPane();
+        args.Handled(true);
+    }
+
+    // Collapses the vertical tabs pane to an icon rail, or opens it again.
+    void TerminalPage::_SetVerticalTabsPaneCollapsed(const bool collapsed)
+    {
+        _verticalTabsPaneCollapsed = collapsed;
+        const auto hiddenWhenCollapsed = collapsed ? Visibility::Collapsed : Visibility::Visible;
+
+        VerticalTabsPane().Width(collapsed ? 56 : 240);
+        VerticalTabsPaneTitle().Visibility(hiddenWhenCollapsed);
+        VerticalTabsNewTabButton().Visibility(hiddenWhenCollapsed);
+
+        const auto resources = Resources();
+        const auto templateKey = collapsed ? L"VerticalTabCompactTemplate" : L"VerticalTabTemplate";
+        VerticalTabsList().ItemTemplate(resources.Lookup(winrt::box_value(templateKey)).as<DataTemplate>());
+
+        if (collapsed)
+        {
+            if (_verticalTabsRevealStoryboard)
+            {
+                // Stop() puts the content back where it belongs.
+                _verticalTabsRevealStoryboard.Stop();
+            }
+        }
+        else
+        {
+            _RevealVerticalTabsPane();
+        }
+
+        _UpdateVerticalTabsPaneToggle(true);
+        VerticalTabsPaneChanged.raise(*this, nullptr);
+    }
+
+    // The pane's own toggle is for windows whose title bar can't show one: tabs
+    // aren't in the title bar, or focus mode or fullscreen hides the title bar.
+    // Otherwise the title bar's toggle (TitlebarControl) does this job.
+    void TerminalPage::_UpdateVerticalTabsPaneToggle(const bool animate)
+    {
+        const auto toggle = VerticalTabsPaneToggle();
+        if (!toggle)
+        {
+            return;
+        }
+        const auto inPane = !_currentWindowSettings().ShowTabsInTitlebar() || _isInFocusMode || (_isFullscreen && !_showTabsFullscreen);
+        toggle.Visibility(inPane ? Visibility::Visible : Visibility::Collapsed);
+        // Nothing is left in the rail's header once the toggle lives in the title bar.
+        VerticalTabsPaneHeader().Visibility(_verticalTabsPaneCollapsed && !inPane ? Visibility::Collapsed : Visibility::Visible);
+        if (!inPane)
+        {
+            return;
+        }
+
+        const auto open = !_verticalTabsPaneCollapsed;
+        toggle.IsChecked(open);
+        toggle.ApplyTemplate();
+        VisualStateManager::GoToState(toggle, open ? L"SidebarOpen" : L"SidebarClosed", animate && winrt::Windows::UI::ViewManagement::UISettings{}.AnimationsEnabled());
+
+        const auto name = Automation::AutomationProperties::GetName(toggle);
+        const auto keyChord = BoundKeyChordText(_settings.ActionMap(), L"Terminal.ToggleVerticalTabsPane");
+        Controls::ToolTipService::SetToolTip(toggle, winrt::box_value(keyChord.empty() ? name : name + L" (" + keyChord + L")"));
+        Automation::AutomationProperties::SetAcceleratorKey(toggle, keyChord);
+    }
+
+    // Opening the pane slides its content in from the rail while it fades in,
+    // with the GitHub Copilot app's sidebar timing (640 ms, cubic-bezier(0.32, 0.72, 0, 1)).
+    // The pane itself snaps to its new width, so the terminals resize only once.
+    void TerminalPage::_RevealVerticalTabsPane()
+    {
+        using namespace winrt::Microsoft::UI::Xaml::Media::Animation;
+
+        if (_currentWindowSettings().DisableAnimations() || !winrt::Windows::UI::ViewManagement::UISettings{}.AnimationsEnabled())
+        {
+            return;
+        }
+
+        if (!_verticalTabsRevealStoryboard)
+        {
+            DoubleAnimationUsingKeyFrames slide;
+            DiscreteDoubleKeyFrame slideFrom;
+            slideFrom.KeyTime(KeyTimeHelper::FromTimeSpan(0ms));
+            slideFrom.Value(-(240.0 - 56.0));
+            SplineDoubleKeyFrame slideTo;
+            slideTo.KeyTime(KeyTimeHelper::FromTimeSpan(640ms));
+            slideTo.Value(0.0);
+            KeySpline spline;
+            spline.ControlPoint1({ 0.32f, 0.72f });
+            spline.ControlPoint2({ 0.0f, 1.0f });
+            slideTo.KeySpline(spline);
+            slide.KeyFrames().Append(slideFrom);
+            slide.KeyFrames().Append(slideTo);
+            Storyboard::SetTarget(slide, VerticalTabsPaneContentTransform());
+            Storyboard::SetTargetProperty(slide, L"X");
+
+            // Fully opaque halfway along the eased slide, about 100 ms in.
+            DoubleAnimationUsingKeyFrames fade;
+            DiscreteDoubleKeyFrame fadeFrom;
+            fadeFrom.KeyTime(KeyTimeHelper::FromTimeSpan(0ms));
+            fadeFrom.Value(0.0);
+            LinearDoubleKeyFrame fadeTo;
+            fadeTo.KeyTime(KeyTimeHelper::FromTimeSpan(100ms));
+            fadeTo.Value(1.0);
+            fade.KeyFrames().Append(fadeFrom);
+            fade.KeyFrames().Append(fadeTo);
+            Storyboard::SetTarget(fade, VerticalTabsPaneContent());
+            Storyboard::SetTargetProperty(fade, L"Opacity");
+
+            _verticalTabsRevealStoryboard = Storyboard{};
+            _verticalTabsRevealStoryboard.Children().Append(slide);
+            _verticalTabsRevealStoryboard.Children().Append(fade);
+        }
+
+        _verticalTabsRevealStoryboard.Stop();
+        _verticalTabsRevealStoryboard.Begin();
     }
 }

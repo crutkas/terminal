@@ -136,61 +136,67 @@
                   BorderThickness="0,0,1,0"
                   Visibility="Collapsed"
                   x:Load="False">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <Grid Padding="8,4,4,2"
-                      ColumnSpacing="2">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Button x:Name="VerticalTabsPaneToggle"
-                            x:Uid="VerticalTabsPaneToggle"
-                            Width="36"
-                            Height="32"
-                            Padding="0"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Click="_VerticalTabsPaneToggleClick">
-                        <FontIcon FontSize="14"
-                                  Glyph="&#xE700;" />
-                    </Button>
-                    <TextBlock x:Name="VerticalTabsPaneTitle"
-                               x:Uid="VerticalTabsPaneTitle"
-                               Grid.Column="1"
-                               Margin="6,0,0,0"
-                               VerticalAlignment="Center"
-                               Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                    <Button x:Name="VerticalTabsNewTabButton"
-                            x:Uid="VerticalTabsNewTabButton"
-                            Grid.Column="2"
-                            Width="36"
-                            Height="32"
-                            Padding="0"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Click="_VerticalTabsNewTabClick">
-                        <FontIcon FontSize="14"
-                                  Glyph="&#xE710;" />
-                    </Button>
+                <!--  The content slides in when the pane opens (_RevealVerticalTabsPane).  -->
+                <Grid x:Name="VerticalTabsPaneContent">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="VerticalTabsPaneContentTransform" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid x:Name="VerticalTabsPaneHeader"
+                          Padding="8,4,4,2"
+                          ColumnSpacing="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <!--
+                            The sidebar toggle lives in the title bar. This one is
+                            only shown when the tabs aren't in the title bar.
+                        -->
+                        <ToggleButton x:Name="VerticalTabsPaneToggle"
+                                      x:Uid="VerticalTabsPaneToggle"
+                                      AllowFocusOnInteraction="False"
+                                      Click="_VerticalTabsPaneToggleClick"
+                                      Style="{StaticResource SidebarToggleButtonStyle}"
+                                      Visibility="Collapsed" />
+                        <TextBlock x:Name="VerticalTabsPaneTitle"
+                                   x:Uid="VerticalTabsPaneTitle"
+                                   Grid.Column="1"
+                                   Margin="6,0,0,0"
+                                   VerticalAlignment="Center"
+                                   Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                        <Button x:Name="VerticalTabsNewTabButton"
+                                x:Uid="VerticalTabsNewTabButton"
+                                Grid.Column="2"
+                                Width="36"
+                                Height="32"
+                                Padding="0"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="_VerticalTabsNewTabClick">
+                            <FontIcon FontSize="14"
+                                      Glyph="&#xE710;" />
+                        </Button>
+                    </Grid>
+                    <ListView x:Name="VerticalTabsList"
+                              Grid.Row="1"
+                              Padding="0,2,0,8"
+                              AllowDrop="True"
+                              CanDragItems="True"
+                              CanReorderItems="True"
+                              DragItemsCompleted="_VerticalTabsDragItemsCompleted"
+                              DragItemsStarting="_VerticalTabsDragItemsStarting"
+                              DragOver="_VerticalTabsDragOver"
+                              Drop="_VerticalTabsDrop"
+                              ItemContainerStyle="{StaticResource VerticalTabItemStyle}"
+                              ItemTemplate="{StaticResource VerticalTabTemplate}"
+                              SelectionChanged="_VerticalTabsSelectionChanged"
+                              SelectionMode="Single" />
                 </Grid>
-                <ListView x:Name="VerticalTabsList"
-                          Grid.Row="1"
-                          Padding="0,2,0,8"
-                          AllowDrop="True"
-                          CanDragItems="True"
-                          CanReorderItems="True"
-                          DragItemsCompleted="_VerticalTabsDragItemsCompleted"
-                          DragItemsStarting="_VerticalTabsDragItemsStarting"
-                          DragOver="_VerticalTabsDragOver"
-                          Drop="_VerticalTabsDrop"
-                          ItemContainerStyle="{StaticResource VerticalTabItemStyle}"
-                          ItemTemplate="{StaticResource VerticalTabTemplate}"
-                          SelectionChanged="_VerticalTabsSelectionChanged"
-                          SelectionMode="Single" />
             </Grid>
 
             <Grid x:Name="TabContent"
