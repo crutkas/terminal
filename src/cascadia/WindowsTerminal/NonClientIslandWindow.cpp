@@ -113,7 +113,7 @@ LRESULT NonClientIslandWindow::_dragBarNcHitTest(const til::point pointer)
     // its drag areas are all caption, but for the top resize border.
     if (_fullBleed)
     {
-        const auto isOnResizeBorder = !_isMaximized && pointer.y < rcParent.top + _GetResizeHandleHeight();
+        const auto isOnResizeBorder = !_isMaximized && pointer.y < rcParent.top + _FullBleedTopResizeHeight();
         return isOnResizeBorder ? HTTOP : HTCAPTION;
     }
 
@@ -1392,16 +1392,16 @@ void NonClientIslandWindow::SetFullBleedChrome(const bool enabled, std::vector<w
 }
 
 // Method Description:
-// - Full-bleed chrome has no title bar under the top frame, so the XAML island
-//   would take the top resize border and only the 1px frame line would resize.
-//   Cover the same band Top layout's title bar does (the resize handle height,
-//   starting at the window's top) across the whole width; _dragBarNcHitTest
-//   answers HTTOP there. The sidebar header's buttons start below it. A pill
-//   the page shows (window or pane buttons) stays clickable: the band goes
-//   around it. In island pixels, like the page's drag rects.
+// - Full-bleed chrome has no title bar, so the XAML island would take the
+//   window's top edge. Cover a strip across its whole width instead, as tall
+//   as the terminals' top padding (8 DIPs, the gap above their text): its top
+//   4 DIPs resize the window and the rest drags it like a title bar
+//   (_dragBarNcHitTest; maximized, it all drags). The sidebar header's buttons
+//   start below it. A pill the page shows (its buttons) stays clickable: the
+//   strip goes around it. In island pixels, like the page's drag rects.
 void NonClientIslandWindow::_AddTopResizeBand(std::vector<RECT>& rects, RECT& bounds) const noexcept
 {
-    if (_isMaximized || _fullscreen)
+    if (_fullscreen)
     {
         return;
     }
@@ -1411,13 +1411,13 @@ void NonClientIslandWindow::_AddTopResizeBand(std::vector<RECT>& rects, RECT& bo
         return;
     }
     // The island starts below the top frame line.
-    const auto height = _GetResizeHandleHeight() - _GetTopBorderHeight();
+    const auto scale = GetCurrentDpiScale();
+    const auto height = std::max<int>(_GetResizeHandleHeight() - _GetTopBorderHeight(), std::lround(8 * scale));
     if (height <= 0 || client.right <= client.left)
     {
         return;
     }
     std::vector<RECT> pieces{ RECT{ 0, 0, client.right - client.left, height } };
-    const auto scale = GetCurrentDpiScale();
     for (const auto& h : _fullBleedBandHoles)
     {
         const RECT hole{
@@ -1477,4 +1477,13 @@ void NonClientIslandWindow::_OnSinkPointerMoved(const LPARAM lparam)
     {
         SinkPointerMoved.raise(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
     }
+}
+
+// Method Description:
+// - Full-bleed's top strip (_AddTopResizeBand): how far down from the
+//   window's top, counting the frame line, it resizes the window rather than
+//   dragging it. About 4 DIPs, like a thin top edge.
+int NonClientIslandWindow::_FullBleedTopResizeHeight() const noexcept
+{
+    return static_cast<int>(std::lround(4 * GetCurrentDpiScale()));
 }
