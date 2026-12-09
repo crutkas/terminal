@@ -83,7 +83,7 @@ private:
 
     void _ResizeDragBarWindow() noexcept;
     bool _ResizeFullBleedDragWindow() noexcept;
-
+    void _AddTopResizeBand(std::vector<RECT>& rects, RECT& bounds) const noexcept;
     int _GetResizeHandleHeight() const noexcept;
     til::rect _GetDragAreaRect() const noexcept;
     int _GetTopBorderHeight() const noexcept;

@@ -158,6 +158,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Microsoft::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _actionsViewModelChangedRevoker;
         Microsoft::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _ntmViewModelChangedRevoker;
         Microsoft::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _extensionsViewModelChangedRevoker;
+
+        void _HookEscapeToClose();
+        bool _EscapeBelongsToOpenUi();
+        bool _imeComposing{ false };
+        winrt::Microsoft::UI::Xaml::Controls::TextBox::TextCompositionStarted_revoker _compositionStartedRevoker;
+        winrt::Microsoft::UI::Xaml::Controls::TextBox::TextCompositionEnded_revoker _compositionEndedRevoker;
     };
 }
 

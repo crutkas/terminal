@@ -392,7 +392,7 @@ void NonClientIslandWindow::_ResizeDragBarWindow() noexcept
 // Method Description:
 // - With full-bleed chrome there's no title bar. The input sink covers the
 //   page's drag rects instead (the sidebar's header gap, the space under its
-//   tabs, the top center capsule), so they drag the window like one.
+//   tabs, the top center capsule, and the top resize border), so they act like one.
 // Return Value:
 // - false when the window has a title bar, for _ResizeDragBarWindow to handle.
 bool NonClientIslandWindow::_ResizeFullBleedDragWindow() noexcept
@@ -426,7 +426,7 @@ bool NonClientIslandWindow::_ResizeFullBleedDragWindow() noexcept
             bounds.bottom = std::max(bounds.bottom, pixels.bottom);
         }
     }
-
+    _AddTopResizeBand(rects, bounds);
     if (rects.empty())
     {
         SetWindowPos(_dragBarWindow.get(), HWND_BOTTOM, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE);
@@ -1389,4 +1389,36 @@ void NonClientIslandWindow::SetFullBleedChrome(const bool enabled, std::vector<w
         _UpdateFrameMargins();
     }
     _ResizeDragBarWindow();
+}
+
+// Method Description:
+// - Full-bleed chrome has no title bar under the top frame, so the XAML island
+//   would take the top resize border and only the 1px frame line would resize.
+//   Cover the same band Top layout's title bar does (the resize handle height,
+//   starting at the window's top) across the whole width; _dragBarNcHitTest
+//   answers HTTOP there. Nothing below it: the sidebar header's buttons and the
+//   pills start lower. In island pixels, like the page's drag rects.
+void NonClientIslandWindow::_AddTopResizeBand(std::vector<RECT>& rects, RECT& bounds) const noexcept
+{
+    if (_isMaximized || _fullscreen)
+    {
+        return;
+    }
+    RECT client{};
+    if (!GetClientRect(_window.get(), &client))
+    {
+        return;
+    }
+    // The island starts below the top frame line.
+    const auto height = _GetResizeHandleHeight() - _GetTopBorderHeight();
+    if (height <= 0 || client.right <= client.left)
+    {
+        return;
+    }
+    const RECT band{ 0, 0, client.right - client.left, height };
+    rects.push_back(band);
+    bounds.left = std::min(bounds.left, band.left);
+    bounds.top = std::min(bounds.top, band.top);
+    bounds.right = std::max(bounds.right, band.right);
+    bounds.bottom = std::max(bounds.bottom, band.bottom);
 }

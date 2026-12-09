@@ -146,7 +146,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _ApplySheetChrome();
         _UpdateBackgroundForMica();
 
-        // GitHub style: Esc closes the settings sheet, unless a control inside it used the key.
+        _HookEscapeToClose(); // Esc closes the GitHub-style sheet from anywhere; this KeyDown is the fallback.
         KeyDown([weakThis = get_weak()](auto&&, const Input::KeyRoutedEventArgs& args) {
             if (const auto self = weakThis.get(); self && !args.Handled() && args.Key() == VirtualKey::Escape &&
                                                   self->_settingsUiStyle == Model::SettingsUiStyle::GitHub)
@@ -1872,5 +1872,71 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
             SearchIndex::Instance().Reset();
         }
+    }
+
+    // GitHub style: Esc closes the sheet from anywhere in it, a text box
+    // included (it would otherwise keep the key), and saves the way X does.
+    // An IME composition, or an open dropdown, suggestion list, flyout or
+    // dialog, gets the key first; the constructor's KeyDown handler still
+    // closes the sheet if one of those passes it on.
+    void MainPage::_HookEscapeToClose()
+    {
+        PreviewKeyDown([weakThis = get_weak()](auto&&, const Input::KeyRoutedEventArgs& args) {
+            if (const auto self = weakThis.get(); self && args.Key() == VirtualKey::Escape &&
+                                                  self->_settingsUiStyle == Model::SettingsUiStyle::GitHub &&
+                                                  !self->_EscapeBelongsToOpenUi())
+            {
+                args.Handled(true);
+                self->_RequestClose();
+            }
+        });
+        // An IME composes in the focused text box: watch whichever one has focus.
+        GotFocus([weakThis = get_weak()](auto&&, const RoutedEventArgs& args) {
+            const auto self = weakThis.get();
+            if (!self)
+            {
+                return;
+            }
+            self->_imeComposing = false;
+            self->_compositionStartedRevoker.revoke();
+            self->_compositionEndedRevoker.revoke();
+            if (const auto textBox = args.OriginalSource().try_as<winrt::Microsoft::UI::Xaml::Controls::TextBox>())
+            {
+                self->_compositionStartedRevoker = textBox.TextCompositionStarted(winrt::auto_revoke, [weakThis](auto&&, auto&&) {
+                    if (const auto page = weakThis.get())
+                    {
+                        page->_imeComposing = true;
+                    }
+                });
+                self->_compositionEndedRevoker = textBox.TextCompositionEnded(winrt::auto_revoke, [weakThis](auto&&, auto&&) {
+                    if (const auto page = weakThis.get())
+                    {
+                        page->_imeComposing = false;
+                    }
+                });
+            }
+        });
+    }
+
+    bool MainPage::_EscapeBelongsToOpenUi()
+    {
+        if (_imeComposing)
+        {
+            return true;
+        }
+        const auto root = XamlRoot();
+        if (!root)
+        {
+            return false;
+        }
+        // Tooltips are popups too, but they don't take Esc.
+        for (const auto& popup : winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetOpenPopupsForXamlRoot(root))
+        {
+            if (!popup.Child().try_as<winrt::Microsoft::UI::Xaml::Controls::ToolTip>())
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }
