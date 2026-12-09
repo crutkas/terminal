@@ -255,7 +255,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         OpenJsonNavItem().Icon(_fontIconForNavTag(openJsonTag));
         WUX::Controls::ToolTipService::SetToolTip(OpenJsonNavItem(), box_value(RS_(L"Nav_OpenJSON/Content")));
         _UpdateSheetNavIcons();
-
+        _savedJson = _settingsClone.SerializeToJson(); // What's on disk, before any edit (_updateSaveBar compares against it).
         Automation::AutomationProperties::SetHelpText(SaveButton(), RS_(L"Settings_SaveSettingsButton/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
         Automation::AutomationProperties::SetHelpText(ResetButton(), RS_(L"Settings_ResetSettingsButton/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
         Automation::AutomationProperties::SetHelpText(OpenJsonNavItem(), RS_(L"Nav_OpenJSON/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
@@ -308,7 +308,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         _settingsSource = settings;
         _settingsClone = settings.Copy();
-        _savedJson = {};
+        _savedJson = _settingsClone.SerializeToJson();
         _windowSettingsSource = windowSettings;
         // NOTE: explicitly using the default window settings for the settings editor.
         // The settings editor isn't really per-window-name aware currently. We can fix that in the future.
