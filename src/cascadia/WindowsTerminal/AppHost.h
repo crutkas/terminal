@@ -147,7 +147,7 @@ private:
     void _updateCommandSearchHint();
     void _updateSidebarToggle();
     std::optional<WindowThemeState> _appliedWindowTheme;
-
+    static std::vector<winrt::Windows::Foundation::Rect> _ToRects(const winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect>& rects);
     void _PropertyChangedHandler(const winrt::Windows::Foundation::IInspectable& sender,
                                  const winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs& args);
 
@@ -226,7 +226,7 @@ private:
         winrt::event_token DragRegionClicked;
         winrt::event_token WindowVisibilityChanged;
         winrt::event_token MaximizeChanged;
-        // LOAD BEARING!!
-        //If you add events here, make sure they're revoked in AppHost::_revokeWindowCallbacks
+        winrt::event_token SinkPointerMoved;
+        // LOAD BEARING!! If you add events here, make sure they're revoked in AppHost::_revokeWindowCallbacks
     } _windowCallbacks{};
 };

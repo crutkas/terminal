@@ -9861,7 +9861,7 @@ namespace winrt::TerminalApp::implementation
                 }
             });
         }
-
+        _UpdateChromeBandHoles();
         if (const auto whisper = UnifiedWhisperBar())
         {
             const auto target = shown && _pillIsWindowPill ? 0.0 : 1.0;
@@ -10019,4 +10019,66 @@ namespace winrt::TerminalApp::implementation
             _newTabButton.Flyout().ShowAt(target);
         }
     }
+    winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect> TerminalPage::ChromeBandHoles() const
+    {
+        return winrt::single_threaded_vector<winrt::Windows::Foundation::Rect>(std::vector<winrt::Windows::Foundation::Rect>(_chromeBandHoles)).GetView();
+    }
+
+    // The host's top resize band (and its drag areas) take the pointer from
+    // XAML, so the host forwards its moves there (screen pixels). They get the
+    // same test as _PaneOverlayPointerMoved: the top center's 112x8 DIP strip
+    // reveals the drag capsule, and the watch timer puts it away.
+    void TerminalPage::ChromeSinkPointerMoved(const winrt::Windows::Foundation::Point& screenPoint)
+    {
+        const auto xamlRoot = XamlRoot();
+        if (!_fullBleedChrome || _topCenterHover || _isFullscreen || !_hostingHwnd || !xamlRoot || !_topCenterWatchTimer)
+        {
+            return;
+        }
+        POINT point{ std::lround(screenPoint.X), std::lround(screenPoint.Y) };
+        if (!ScreenToClient(*_hostingHwnd, &point))
+        {
+            return;
+        }
+        try
+        {
+            const auto scale = xamlRoot.RasterizationScale();
+            const auto origin = _tabContent.TransformToVisual(nullptr).TransformPoint({ 0, 0 });
+            const auto x = point.x / scale - origin.X;
+            const auto y = point.y / scale - origin.Y;
+            if (y < 8 && std::abs(x - _tabContent.ActualWidth() / 2) <= 56)
+            {
+                _topCenterHover = true;
+                _UpdateTopCenterPill();
+                _topCenterWatchTimer.Start();
+            }
+        }
+        CATCH_LOG();
+    }
+
+    // While a pill shows (the window's, or a pane's), the host keeps its top
+    // resize band off it, so all of its buttons take clicks.
+    void TerminalPage::_UpdateChromeBandHoles()
+    {
+        std::vector<winrt::Windows::Foundation::Rect> holes;
+        const auto pill = _paneCornerPillShown && _fullBleedChrome ? PaneCornerPill() : nullptr;
+        if (const auto layer = pill ? PaneOverlayLayer() : nullptr)
+        {
+            try
+            {
+                const auto origin = layer.TransformToVisual(Root()).TransformPoint({ static_cast<float>(Canvas::GetLeft(pill)), static_cast<float>(Canvas::GetTop(pill)) });
+                const auto size = pill.DesiredSize();
+                const auto width = std::max(size.Width, static_cast<float>(pill.ActualWidth()));
+                const auto height = std::max(size.Height, static_cast<float>(pill.ActualHeight()));
+                holes.push_back({ origin.X, origin.Y, width, height });
+            }
+            CATCH_LOG();
+        }
+        if (holes != _chromeBandHoles)
+        {
+            _chromeBandHoles = std::move(holes);
+            VerticalTabsPaneChanged.raise(*this, nullptr);
+        }
+    }
+
 }

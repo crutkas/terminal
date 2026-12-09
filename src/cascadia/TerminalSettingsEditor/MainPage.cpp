@@ -146,9 +146,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _ApplySheetChrome();
         _UpdateBackgroundForMica();
 
-        _HookEscapeToClose(); // Esc closes the GitHub-style sheet from anywhere; this KeyDown is the fallback.
+        _HookEscapeToClose(); // Esc works like X unless a control owns it (_HookEscapeToClose); this KeyDown closes when none did.
         KeyDown([weakThis = get_weak()](auto&&, const Input::KeyRoutedEventArgs& args) {
-            if (const auto self = weakThis.get(); self && !args.Handled() && args.Key() == VirtualKey::Escape &&
+            if (const auto self = weakThis.get(); self && !args.Handled() && args.Key() == VirtualKey::Escape && !self->_imeComposing &&
                                                   self->_settingsUiStyle == Model::SettingsUiStyle::GitHub)
             {
                 args.Handled(true);
@@ -1874,17 +1874,22 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    // GitHub style: Esc closes the sheet from anywhere in it, a text box
-    // included (it would otherwise keep the key), and saves the way X does.
-    // An IME composition, or an open dropdown, suggestion list, flyout or
-    // dialog, gets the key first; the constructor's KeyDown handler still
-    // closes the sheet if one of those passes it on.
+    // GitHub style: Esc works like X (it saves, then closes the sheet), except
+    // where a control owns it. A control owns Esc by handling it: the scheme
+    // NameBox reverts the name, KeyChordListener records Esc as a key, an
+    // open ComboBox closes its dropdown. So the sheet closes from the
+    // constructor's KeyDown handler, after the focused control had its turn,
+    // and only if nothing handled the key. An IME composition keeps Esc too.
+    // The exception is AutoSuggestBox: it marks Esc handled even with its
+    // suggestion list closed, when it does nothing with it. With focus in one
+    // and no popup open (a suggestion list, dropdown, flyout or dialog), the
+    // page takes Esc first, here in PreviewKeyDown.
     void MainPage::_HookEscapeToClose()
     {
         PreviewKeyDown([weakThis = get_weak()](auto&&, const Input::KeyRoutedEventArgs& args) {
             if (const auto self = weakThis.get(); self && args.Key() == VirtualKey::Escape &&
                                                   self->_settingsUiStyle == Model::SettingsUiStyle::GitHub &&
-                                                  !self->_EscapeBelongsToOpenUi())
+                                                  self->_FocusInAutoSuggestBox() && !self->_EscapeBelongsToOpenUi())
             {
                 args.Handled(true);
                 self->_RequestClose();
@@ -1935,6 +1940,31 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             if (!popup.Child().try_as<winrt::Microsoft::UI::Xaml::Controls::ToolTip>())
             {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether keyboard focus is in an AutoSuggestBox (its text box, usually)
+    // on this page: the search box, font face, icon and shortcut action boxes.
+    bool MainPage::_FocusInAutoSuggestBox()
+    {
+        const auto root = XamlRoot();
+        if (!root)
+        {
+            return false;
+        }
+        const IInspectable page{ *this };
+        for (auto node = Input::FocusManager::GetFocusedElement(root).try_as<DependencyObject>(); node;
+             node = winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent(node))
+        {
+            if (node.try_as<winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox>())
+            {
+                return true;
+            }
+            if (node == page)
+            {
+                break;
             }
         }
         return false;

@@ -106,10 +106,10 @@ namespace winrt::TerminalApp::implementation
         bool FullBleedChrome() const;
         winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect> ChromeDragRects() const;
         bool FocusTab(const winrt::TerminalApp::Tab& tab);
-
+        winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect> ChromeBandHoles() const;
         std::optional<uint32_t> LoadPersistedLayoutIdx() const;
         winrt::Microsoft::Terminal::Settings::Model::WindowLayout LoadPersistedLayout();
-
+        void ChromeSinkPointerMoved(const winrt::Windows::Foundation::Point& screenPoint);
         void SetPersistedLayoutIdx(const uint32_t idx);
 
         void RequestExitFullscreen();

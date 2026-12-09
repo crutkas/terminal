@@ -47,7 +47,7 @@ public:
     void SetCommandPaletteShortcut(const winrt::hstring& keyChord);
     winrt::Microsoft::UI::Xaml::Controls::Primitives::ToggleButton SidebarToggleButton() const;
     void SetSidebarToggleState(const bool visible, const bool open, const winrt::hstring& keyChord, const double sidebarWidth);
-    void SetFullBleedChrome(const bool enabled, std::vector<winrt::Windows::Foundation::Rect> dragRects);
+    void SetFullBleedChrome(const bool enabled, std::vector<winrt::Windows::Foundation::Rect> dragRects, std::vector<winrt::Windows::Foundation::Rect> bandHoles = {});
     void OnApplicationThemeChanged(const winrt::Microsoft::UI::Xaml::ElementTheme& requestedTheme) override;
 
     void SetTitlebarBackground(winrt::Microsoft::UI::Xaml::Media::Brush brush);
@@ -77,10 +77,10 @@ private:
     // Full-bleed chrome: no title bar; the page's rects (DIPs) drag the window.
     bool _fullBleed{ false };
     std::vector<winrt::Windows::Foundation::Rect> _fullBleedDragRects;
-
+    std::vector<winrt::Windows::Foundation::Rect> _fullBleedBandHoles; // The page's pills (DIPs): the top resize band goes around them.
     [[nodiscard]] static LRESULT __stdcall _StaticInputSinkWndProc(HWND const window, UINT const message, WPARAM const wparam, LPARAM const lparam) noexcept;
     [[nodiscard]] LRESULT _InputSinkMessageHandler(UINT const message, WPARAM const wparam, LPARAM const lparam) noexcept;
-
+    void _OnSinkPointerMoved(const LPARAM lparam);
     void _ResizeDragBarWindow() noexcept;
     bool _ResizeFullBleedDragWindow() noexcept;
     void _AddTopResizeBand(std::vector<RECT>& rects, RECT& bounds) const noexcept;

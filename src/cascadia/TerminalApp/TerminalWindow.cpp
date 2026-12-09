@@ -1540,4 +1540,21 @@ namespace winrt::TerminalApp::implementation
         return _root ? _root->ChromeDragRects() : nullptr;
     }
 
+    // Full-bleed chrome: the host's input sink (top resize band, drag areas)
+    // hides the pointer from XAML, so the host forwards its moves (screen px).
+    void TerminalWindow::ChromeSinkPointerMoved(const winrt::Windows::Foundation::Point& screenPoint)
+    {
+        if (_root)
+        {
+            _root->ChromeSinkPointerMoved(screenPoint);
+        }
+    }
+
+    // The page's pills (DIPs, relative to the page): the host's top resize
+    // band goes around them, so their buttons stay clickable.
+    winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect> TerminalWindow::ChromeBandHoles() const
+    {
+        return _root ? _root->ChromeBandHoles() : nullptr;
+    }
+
 };

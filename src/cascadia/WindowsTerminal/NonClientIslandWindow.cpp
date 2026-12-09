@@ -199,7 +199,7 @@ LRESULT NonClientIslandWindow::_InputSinkMessageHandler(UINT const message,
         case HTCAPTION:
         {
             _titlebar.ReleaseButtons();
-
+            _OnSinkPointerMoved(lparam);
             // Pass caption-related nonclient messages to the parent window.
             // Make sure to do this for the HTTOP, which is the top resize
             // border, so we can resize the window on the top.
@@ -1375,12 +1375,12 @@ void NonClientIslandWindow::SetSidebarToggleState(const bool visible, const bool
 // - Full-bleed chrome ("tabsPosition": "left"): the page's sidebar runs the
 //   window's full height, so hide the title bar like focus mode does, and drag
 //   the window from the page's rects instead.
-// Arguments:
-// - enabled: whether the page uses full-bleed chrome.
-// - dragRects: the areas that drag the window, in DIPs relative to the page.
-void NonClientIslandWindow::SetFullBleedChrome(const bool enabled, std::vector<winrt::Windows::Foundation::Rect> dragRects)
+// - dragRects: the areas that drag the window; bandHoles: the page's pills,
+//   which the top resize band goes around. In DIPs relative to the page.
+void NonClientIslandWindow::SetFullBleedChrome(const bool enabled, std::vector<winrt::Windows::Foundation::Rect> dragRects, std::vector<winrt::Windows::Foundation::Rect> bandHoles)
 {
     _fullBleedDragRects = std::move(dragRects);
+    _fullBleedBandHoles = std::move(bandHoles);
     if (_fullBleed != enabled)
     {
         _fullBleed = enabled;
@@ -1396,8 +1396,9 @@ void NonClientIslandWindow::SetFullBleedChrome(const bool enabled, std::vector<w
 //   would take the top resize border and only the 1px frame line would resize.
 //   Cover the same band Top layout's title bar does (the resize handle height,
 //   starting at the window's top) across the whole width; _dragBarNcHitTest
-//   answers HTTOP there. Nothing below it: the sidebar header's buttons and the
-//   pills start lower. In island pixels, like the page's drag rects.
+//   answers HTTOP there. The sidebar header's buttons start below it. A pill
+//   the page shows (window or pane buttons) stays clickable: the band goes
+//   around it. In island pixels, like the page's drag rects.
 void NonClientIslandWindow::_AddTopResizeBand(std::vector<RECT>& rects, RECT& bounds) const noexcept
 {
     if (_isMaximized || _fullscreen)
@@ -1415,10 +1416,65 @@ void NonClientIslandWindow::_AddTopResizeBand(std::vector<RECT>& rects, RECT& bo
     {
         return;
     }
-    const RECT band{ 0, 0, client.right - client.left, height };
-    rects.push_back(band);
-    bounds.left = std::min(bounds.left, band.left);
-    bounds.top = std::min(bounds.top, band.top);
-    bounds.right = std::max(bounds.right, band.right);
-    bounds.bottom = std::max(bounds.bottom, band.bottom);
+    std::vector<RECT> pieces{ RECT{ 0, 0, client.right - client.left, height } };
+    const auto scale = GetCurrentDpiScale();
+    for (const auto& h : _fullBleedBandHoles)
+    {
+        const RECT hole{
+            static_cast<LONG>(std::floor(h.X * scale)),
+            static_cast<LONG>(std::floor(h.Y * scale)),
+            static_cast<LONG>(std::ceil((h.X + h.Width) * scale)),
+            static_cast<LONG>(std::ceil((h.Y + h.Height) * scale)),
+        };
+        std::vector<RECT> rest;
+        for (const auto& p : pieces)
+        {
+            RECT overlap{};
+            if (!IntersectRect(&overlap, &p, &hole))
+            {
+                rest.push_back(p);
+                continue;
+            }
+            // What's left of p: the strips above and below the hole, then beside it.
+            if (p.top < overlap.top)
+            {
+                rest.push_back({ p.left, p.top, p.right, overlap.top });
+            }
+            if (overlap.bottom < p.bottom)
+            {
+                rest.push_back({ p.left, overlap.bottom, p.right, p.bottom });
+            }
+            if (p.left < overlap.left)
+            {
+                rest.push_back({ p.left, overlap.top, overlap.left, overlap.bottom });
+            }
+            if (overlap.right < p.right)
+            {
+                rest.push_back({ overlap.right, overlap.top, p.right, overlap.bottom });
+            }
+        }
+        pieces = std::move(rest);
+    }
+    for (const auto& piece : pieces)
+    {
+        rects.push_back(piece);
+        bounds.left = std::min(bounds.left, piece.left);
+        bounds.top = std::min(bounds.top, piece.top);
+        bounds.right = std::max(bounds.right, piece.right);
+        bounds.bottom = std::max(bounds.bottom, piece.bottom);
+    }
+}
+
+// Method Description:
+// - Full-bleed chrome: XAML doesn't see the pointer over the input sink (the
+//   top resize band and the page's drag areas), so tell the page where it is,
+//   for the hover that reveals the top center drag capsule.
+// Arguments:
+// - lparam: the WM_NCMOUSEMOVE position, in screen pixels.
+void NonClientIslandWindow::_OnSinkPointerMoved(const LPARAM lparam)
+{
+    if (_fullBleed)
+    {
+        SinkPointerMoved.raise(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+    }
 }

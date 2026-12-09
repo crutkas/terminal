@@ -91,6 +91,8 @@ namespace TerminalApp
         String VerticalTabsPaneKeyChordText { get; };
         Boolean FullBleedChrome { get; };
         Windows.Foundation.Collections.IVectorView<Windows.Foundation.Rect> ChromeDragRects { get; };
+        Windows.Foundation.Collections.IVectorView<Windows.Foundation.Rect> ChromeBandHoles { get; };
+        void ChromeSinkPointerMoved(Windows.Foundation.Point screenPoint);
         Boolean FocusTab(TerminalApp.Tab tab);
         void SetPersistedLayoutIdx(UInt32 idx);
         void RequestExitFullscreen();

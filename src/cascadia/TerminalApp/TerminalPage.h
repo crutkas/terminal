@@ -233,12 +233,12 @@ namespace winrt::TerminalApp::implementation
         void ActionSaved(winrt::hstring input, winrt::hstring name, winrt::hstring keyChord);
         void ActionSaveFailed(winrt::hstring message);
         void ShowTerminalWorkingDirectory();
-
+        void ChromeSinkPointerMoved(const winrt::Windows::Foundation::Point& screenPoint);
         safe_void_coroutine ProcessStartupActions(std::vector<Microsoft::Terminal::Settings::Model::ActionAndArgs> actions,
                                                   const winrt::hstring cwd = winrt::hstring{},
                                                   const winrt::hstring env = winrt::hstring{});
         safe_void_coroutine CreateTabFromConnection(winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection connection);
-
+        winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect> ChromeBandHoles() const;
         TerminalApp::WindowProperties WindowProperties() const noexcept { return _WindowProperties; };
 
         bool CanDragDrop() const noexcept;
@@ -592,9 +592,9 @@ namespace winrt::TerminalApp::implementation
         void _RailCommandPaletteClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
         void _RailNewTabClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
         void _RailNewTabMenuClick(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& e);
-
+        void _UpdateChromeBandHoles();
         safe_void_coroutine _NewTerminalByDrop(const winrt::Windows::Foundation::IInspectable&, winrt::Microsoft::UI::Xaml::DragEventArgs e);
-
+        std::vector<winrt::Windows::Foundation::Rect> _chromeBandHoles; // Pills the host keeps its top resize band off.
         __declspec(noinline) CommandPalette _loadCommandPaletteSlowPath();
         bool _commandPaletteIs(winrt::Microsoft::UI::Xaml::Visibility visibility);
         __declspec(noinline) SuggestionsControl _loadSuggestionsElementSlowPath();

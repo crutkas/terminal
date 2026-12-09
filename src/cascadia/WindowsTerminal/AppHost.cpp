@@ -263,7 +263,7 @@ void AppHost::Initialize()
     // Add an event handler to plumb clicks in the titlebar area down to the
     // application layer.
     _windowCallbacks.DragRegionClicked = _window->DragRegionClicked([this]() { _windowLogic.TitlebarClicked(); });
-
+    _windowCallbacks.SinkPointerMoved = _window->SinkPointerMoved([this](int32_t x, int32_t y) { if (_windowLogic) { _windowLogic.ChromeSinkPointerMoved({ static_cast<float>(x), static_cast<float>(y) }); } });
     _windowCallbacks.WindowVisibilityChanged = _window->WindowVisibilityChanged([this](bool showOrHide) { _windowLogic.WindowVisibilityChanged(showOrHide); });
 
     _revokers.Initialized = _windowLogic.Initialized(winrt::auto_revoke, { this, &AppHost::_WindowInitializedHandler });
@@ -433,9 +433,9 @@ IslandWindow* AppHost::GetWindow() const noexcept
 
 void AppHost::_revokeWindowCallbacks()
 {
-    // You'll recall, IslandWindow isn't a WinRT type so it can't have auto-revokers.
-    //
-    // Instead, we need to manually remove our callbacks we registered on the window object.
+    // You'll recall, IslandWindow isn't a WinRT type so it can't have auto-revokers:
+    // we need to manually remove our callbacks we registered on the window object.
+    _window->SinkPointerMoved(_windowCallbacks.SinkPointerMoved);
     _window->MouseScrolled(_windowCallbacks.MouseScrolled);
     _window->WindowActivated(_windowCallbacks.WindowActivated);
     _window->WindowMoved(_windowCallbacks.WindowMoved);
@@ -1708,6 +1708,19 @@ void AppHost::_updateSidebarToggle()
                 dragRects.push_back(rect);
             }
         }
-        window->SetFullBleedChrome(_windowLogic.FullBleedChrome(), std::move(dragRects));
+        window->SetFullBleedChrome(_windowLogic.FullBleedChrome(), std::move(dragRects), _ToRects(_windowLogic.ChromeBandHoles()));
     }
+}
+
+std::vector<winrt::Windows::Foundation::Rect> AppHost::_ToRects(const winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect>& rects)
+{
+    std::vector<winrt::Windows::Foundation::Rect> result;
+    if (rects)
+    {
+        for (const auto& rect : rects)
+        {
+            result.push_back(rect);
+        }
+    }
+    return result;
 }

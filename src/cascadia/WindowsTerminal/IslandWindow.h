@@ -82,7 +82,7 @@ public:
     til::event<winrt::delegate<void()>> NotifyReAddNotificationIcon;
     til::event<winrt::delegate<void()>> ShouldExitFullscreen;
     til::event<winrt::delegate<void(bool)>> MaximizeChanged;
-
+    til::event<winrt::delegate<void(int32_t, int32_t)>> SinkPointerMoved; // Full-bleed: the pointer over the input sink, screen px.
     til::event<winrt::delegate<void()>> WindowMoved;
     til::event<winrt::delegate<void(bool)>> WindowVisibilityChanged;
 
