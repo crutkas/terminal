@@ -344,6 +344,8 @@ namespace winrt::TerminalApp::implementation
         // The corner hover pill watches the pointer over panes, including moves the terminal handled.
         _tabContent.AddHandler(UIElement::PointerMovedEvent(), winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ get_weak(), &TerminalPage::_PaneOverlayPointerMoved }), true);
         _tabContent.AddHandler(UIElement::PointerExitedEvent(), winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ get_weak(), &TerminalPage::_PaneOverlayPointerExited }), true);
+        // A pointer that jumps straight in (one move from outside) only raises Entered: test it like a move (#30).
+        _tabContent.AddHandler(UIElement::PointerEnteredEvent(), winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ get_weak(), &TerminalPage::_PaneOverlayPointerMoved }), true);
         _tabRow = this->TabRow();
         _tabView = _tabRow.TabView();
         _rearranging = false;
@@ -10276,20 +10278,20 @@ namespace winrt::TerminalApp::implementation
     bool TerminalPage::_IsCursorInTopCenterZone()
     {
         const auto xamlRoot = XamlRoot();
-        if (!_fullBleedChrome || !_hostingHwnd || !xamlRoot)
+        if (!_fullBleedChrome || !xamlRoot)
         {
             return false;
         }
         POINT cursor{};
-        if (!GetCursorPos(&cursor) || !ScreenToClient(*_hostingHwnd, &cursor))
+        if (!GetCursorPos(&cursor))
         {
             return false;
         }
-        const auto scale = xamlRoot.RasterizationScale();
-        const auto x = cursor.x / scale;
-        const auto y = cursor.y / scale;
         try
         {
+            const auto local = xamlRoot.CoordinateConverter().ConvertScreenToLocal(winrt::Windows::Graphics::PointInt32{ static_cast<int32_t>(cursor.x), static_cast<int32_t>(cursor.y) });
+            const auto x = local.X;
+            const auto y = local.Y;
             const auto origin = _tabContent.TransformToVisual(nullptr).TransformPoint({ 0, 0 });
             const auto center = origin.X + _tabContent.ActualWidth() / 2;
             return x >= center - 64 && x <= center + 64 && y >= -4 && y <= 30;
@@ -10382,21 +10384,18 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::ChromeSinkPointerMoved(const winrt::Windows::Foundation::Point& screenPoint)
     {
         const auto xamlRoot = XamlRoot();
-        if (!_fullBleedChrome || _topCenterHover || _isFullscreen || !_hostingHwnd || !xamlRoot || !_topCenterWatchTimer)
-        {
-            return;
-        }
-        POINT point{ std::lround(screenPoint.X), std::lround(screenPoint.Y) };
-        if (!ScreenToClient(*_hostingHwnd, &point))
+        if (!_fullBleedChrome || _topCenterHover || _isFullscreen || !xamlRoot || !_topCenterWatchTimer)
         {
             return;
         }
         try
         {
-            const auto scale = xamlRoot.RasterizationScale();
+            // Screen to the island's own DIPs: the host window's client area starts a
+            // frame line above the island, so its client coordinates were 1 px off (#30).
+            const auto local = xamlRoot.CoordinateConverter().ConvertScreenToLocal(winrt::Windows::Graphics::PointInt32{ static_cast<int32_t>(std::lround(screenPoint.X)), static_cast<int32_t>(std::lround(screenPoint.Y)) });
             const auto origin = _tabContent.TransformToVisual(nullptr).TransformPoint({ 0, 0 });
-            const auto x = point.x / scale - origin.X;
-            const auto y = point.y / scale - origin.Y;
+            const auto x = local.X - origin.X;
+            const auto y = local.Y - origin.Y;
             if (y < 8 && std::abs(x - _tabContent.ActualWidth() / 2) <= 56)
             {
                 _topCenterHover = true;
