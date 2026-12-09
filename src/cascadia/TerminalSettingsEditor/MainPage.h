@@ -160,11 +160,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Microsoft::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _extensionsViewModelChangedRevoker;
 
         void _HookEscapeToClose();
-        bool _EscapeBelongsToOpenUi();
-        bool _FocusInAutoSuggestBox();
-        bool _imeComposing{ false };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox::TextCompositionStarted_revoker _compositionStartedRevoker;
-        winrt::Microsoft::UI::Xaml::Controls::TextBox::TextCompositionEnded_revoker _compositionEndedRevoker;
+        winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox _FocusedAutoSuggestBox();
     };
 }
 

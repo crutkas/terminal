@@ -148,7 +148,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         _HookEscapeToClose(); // Esc works like X unless a control owns it (_HookEscapeToClose); this KeyDown closes when none did.
         KeyDown([weakThis = get_weak()](auto&&, const Input::KeyRoutedEventArgs& args) {
-            if (const auto self = weakThis.get(); self && !args.Handled() && args.Key() == VirtualKey::Escape && !self->_imeComposing &&
+            if (const auto self = weakThis.get(); self && !args.Handled() && args.Key() == VirtualKey::Escape &&
                                                   self->_settingsUiStyle == Model::SettingsUiStyle::GitHub)
             {
                 args.Handled(true);
@@ -1879,94 +1879,52 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // NameBox reverts the name, KeyChordListener records Esc as a key, an
     // open ComboBox closes its dropdown. So the sheet closes from the
     // constructor's KeyDown handler, after the focused control had its turn,
-    // and only if nothing handled the key. An IME composition keeps Esc too.
+    // and only if nothing handled the key. An IME composition keeps Esc too:
+    // the IME takes the key, so it never arrives here as Escape.
     // The exception is AutoSuggestBox: it marks Esc handled even with its
     // suggestion list closed, when it does nothing with it. With focus in one
-    // and no popup open (a suggestion list, dropdown, flyout or dialog), the
-    // page takes Esc first, here in PreviewKeyDown.
+    // and its list closed, the page takes Esc first, here in PreviewKeyDown.
+    // Only the box's own list counts, not any popup that happens to be open:
+    // a stale one would leave Esc doing nothing.
     void MainPage::_HookEscapeToClose()
     {
         PreviewKeyDown([weakThis = get_weak()](auto&&, const Input::KeyRoutedEventArgs& args) {
-            if (const auto self = weakThis.get(); self && args.Key() == VirtualKey::Escape &&
-                                                  self->_settingsUiStyle == Model::SettingsUiStyle::GitHub &&
-                                                  self->_FocusInAutoSuggestBox() && !self->_EscapeBelongsToOpenUi())
+            const auto self = weakThis.get();
+            if (!self || args.Key() != VirtualKey::Escape || self->_settingsUiStyle != Model::SettingsUiStyle::GitHub)
+            {
+                return;
+            }
+            if (const auto box = self->_FocusedAutoSuggestBox(); box && !box.IsSuggestionListOpen())
             {
                 args.Handled(true);
                 self->_RequestClose();
             }
         });
-        // An IME composes in the focused text box: watch whichever one has focus.
-        GotFocus([weakThis = get_weak()](auto&&, const RoutedEventArgs& args) {
-            const auto self = weakThis.get();
-            if (!self)
-            {
-                return;
-            }
-            self->_imeComposing = false;
-            self->_compositionStartedRevoker.revoke();
-            self->_compositionEndedRevoker.revoke();
-            if (const auto textBox = args.OriginalSource().try_as<winrt::Microsoft::UI::Xaml::Controls::TextBox>())
-            {
-                self->_compositionStartedRevoker = textBox.TextCompositionStarted(winrt::auto_revoke, [weakThis](auto&&, auto&&) {
-                    if (const auto page = weakThis.get())
-                    {
-                        page->_imeComposing = true;
-                    }
-                });
-                self->_compositionEndedRevoker = textBox.TextCompositionEnded(winrt::auto_revoke, [weakThis](auto&&, auto&&) {
-                    if (const auto page = weakThis.get())
-                    {
-                        page->_imeComposing = false;
-                    }
-                });
-            }
-        });
     }
 
-    bool MainPage::_EscapeBelongsToOpenUi()
-    {
-        if (_imeComposing)
-        {
-            return true;
-        }
-        const auto root = XamlRoot();
-        if (!root)
-        {
-            return false;
-        }
-        // Tooltips are popups too, but they don't take Esc.
-        for (const auto& popup : winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetOpenPopupsForXamlRoot(root))
-        {
-            if (!popup.Child().try_as<winrt::Microsoft::UI::Xaml::Controls::ToolTip>())
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Whether keyboard focus is in an AutoSuggestBox (its text box, usually)
-    // on this page: the search box, font face, icon and shortcut action boxes.
-    bool MainPage::_FocusInAutoSuggestBox()
+    // The AutoSuggestBox on this page that has keyboard focus (in its text
+    // box, usually), if any: the search box, font face, icon and shortcut
+    // action boxes.
+    winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox MainPage::_FocusedAutoSuggestBox()
     {
         const auto root = XamlRoot();
         if (!root)
         {
-            return false;
+            return nullptr;
         }
         const IInspectable page{ *this };
         for (auto node = Input::FocusManager::GetFocusedElement(root).try_as<DependencyObject>(); node;
              node = winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent(node))
         {
-            if (node.try_as<winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox>())
+            if (const auto box = node.try_as<winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox>())
             {
-                return true;
+                return box;
             }
             if (node == page)
             {
                 break;
             }
         }
-        return false;
+        return nullptr;
     }
 }
