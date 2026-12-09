@@ -1010,4 +1010,8 @@
   <data name="SplitSizeActionArgumentLocalized" xml:space="preserve">
     <value>Split size</value>
   </data>
+  <data name="PositionActionArgumentLocalized" xml:space="preserve">
+    <value>Position</value>
+    <comment>The name of the "position" argument of the "Tabs position" action (which edge of the window shows the tabs).</comment>
+  </data>
 </root>
