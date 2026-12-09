@@ -186,7 +186,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::Windows::Foundation::IInspectable _EnumValue{ nullptr };
         winrt::Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::EnumEntry> _EnumList;
         winrt::Windows::Foundation::Collections::IObservableVector<Microsoft::Terminal::Settings::Editor::FlagEntry> _FlagList;
-
+        bool _TryInitializeTabsPosition();
         template<typename EnumType>
         void _InitializeEnumListAndValue(
             const winrt::Windows::Foundation::Collections::IMapView<winrt::hstring, EnumType>& mappings,

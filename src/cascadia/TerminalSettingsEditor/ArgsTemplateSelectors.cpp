@@ -46,6 +46,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 { L"winrt::Windows::Foundation::IReference<TabSwitcherMode>", &ArgsTemplateSelectors::EnumTemplate },
                 { L"Model::SplitDirection", &ArgsTemplateSelectors::EnumTemplate },
                 { L"SplitType", &ArgsTemplateSelectors::EnumTemplate },
+                { L"Model::TabsPosition", &ArgsTemplateSelectors::EnumTemplate },
             };
 
         if (const auto argWrapper{ item.try_as<Microsoft::Terminal::Settings::Editor::ArgWrapper>() })

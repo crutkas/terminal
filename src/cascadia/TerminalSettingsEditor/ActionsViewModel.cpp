@@ -492,7 +492,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void ArgWrapper::Initialize()
     {
-        if (_descriptor.Type == L"Model::ResizeDirection")
+        if (!_TryInitializeTabsPosition() && _descriptor.Type == L"Model::ResizeDirection")
         {
             _InitializeEnumListAndValue<Model::ResizeDirection>(
                 winrt::Microsoft::Terminal::Settings::Model::EnumMappings::ResizeDirection().GetView(),
@@ -1643,5 +1643,22 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 }
             }
         });
+    }
+
+    // setTabsPosition's Position: a dropdown of top, left, right and bottom.
+    // Initialize checks this before its chain of arg types, so the chain
+    // (and the code after it) keeps its line numbers for the PGO profiles.
+    bool ArgWrapper::_TryInitializeTabsPosition()
+    {
+        if (_descriptor.Type != L"Model::TabsPosition")
+        {
+            return false;
+        }
+        _InitializeEnumListAndValue<Model::TabsPosition>(
+            winrt::Microsoft::Terminal::Settings::Model::EnumMappings::TabsPosition().GetView(),
+            L"Actions_TabsPosition",
+            L"Content",
+            false);
+        return true;
     }
 }

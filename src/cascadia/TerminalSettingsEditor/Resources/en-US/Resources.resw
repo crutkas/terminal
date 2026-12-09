@@ -2194,6 +2194,22 @@
     <value>Next</value>
     <comment>An option to choose from for the "select output direction". Selects the next output.</comment>
   </data>
+  <data name="Actions_TabsPositionTop.Content" xml:space="preserve">
+    <value>Top</value>
+    <comment>An option to choose from for the "tabs position". Shows the tabs at the top of the window.</comment>
+  </data>
+  <data name="Actions_TabsPositionLeft.Content" xml:space="preserve">
+    <value>Left</value>
+    <comment>An option to choose from for the "tabs position". Shows the tabs in a sidebar on the left of the window.</comment>
+  </data>
+  <data name="Actions_TabsPositionRight.Content" xml:space="preserve">
+    <value>Right</value>
+    <comment>An option to choose from for the "tabs position". Shows the tabs in a sidebar on the right of the window.</comment>
+  </data>
+  <data name="Actions_TabsPositionBottom.Content" xml:space="preserve">
+    <value>Bottom</value>
+    <comment>An option to choose from for the "tabs position". Shows the tabs in a strip at the bottom of the window.</comment>
+  </data>
   <data name="Actions_TabSwitcherModeMru.Content" xml:space="preserve">
     <value>Most Recently Used</value>
     <comment>An option to choose from for the "tab switcher mode". Switches tabs based on most recently used order.</comment>
