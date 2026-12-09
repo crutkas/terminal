@@ -9262,10 +9262,7 @@ namespace winrt::TerminalApp::implementation
             RailHeader().Visibility(side == TabsPosition::Left ? Visibility::Visible : Visibility::Collapsed);
             RailRightHeader().Visibility(right ? Visibility::Visible : Visibility::Collapsed);
             RailTrayHost().Visibility(sidebar ? Visibility::Visible : Visibility::Collapsed);
-            if (!right)
-            {
-                RailRightButtonsBar().Visibility(Visibility::Collapsed);
-            }
+            RailFooterWorkspacesButton().Visibility(sidebar && _ShowWorkspacesButton() ? Visibility::Visible : Visibility::Collapsed);
             // While its width animates, the sidebar overlaps the terminals (see _SetRailCollapsed).
             Grid::SetColumn(pane, right ? 1 : 0);
             Grid::SetColumnSpan(pane, sidebar ? 2 : 1);
@@ -9545,7 +9542,8 @@ namespace winrt::TerminalApp::implementation
         RailExpandedActions().IsHitTestVisible(!collapsed && !right);
         RailRightExpandedActions().IsHitTestVisible(!collapsed && right);
         RailTrayHost().IsHitTestVisible(collapsed);
-        RailRightButtonsBar().Visibility(right && !collapsed && _ShowWorkspacesButton() ? Visibility::Visible : Visibility::Collapsed);
+        // The footer keeps its icon in the collapsed rail; its label fades like the tabs' titles.
+        RailFooterLabel().Opacity(collapsed ? 0.0 : 1.0);
         if (right)
         {
             // The right sidebar's window buttons move between its header (open)
@@ -9827,7 +9825,8 @@ namespace winrt::TerminalApp::implementation
             describe(RailNewTabButton(), L"Terminal.OpenNewTab");
             describe(RailRightNewTabButton(), L"Terminal.OpenNewTab");
             describe(RailTrayNewTabButton(), L"Terminal.OpenNewTab");
-            RailWorkspacesButton().Visibility(workspaces);
+            describe(RailFooterWorkspacesButton(), L"Terminal.Workspaces");
+            RailFooterWorkspacesButton().Visibility(_fullBleedChrome && !_tabsAtBottom ? workspaces : Visibility::Collapsed);
         }
         if (BottomTabsStrip())
         {
@@ -10343,7 +10342,13 @@ namespace winrt::TerminalApp::implementation
     {
         if (const auto target = sender.try_as<FrameworkElement>(); target && _workspaceFlyout)
         {
-            _workspaceFlyout.ShowAt(target, _chromeFlyoutOptions(_tabsAtBottom));
+            // Both of its buttons (the sidebar's footer, the bottom strip) are at the window's bottom.
+            auto options = _chromeFlyoutOptions(true);
+            if (_fullBleedSide == TabsPosition::Right && !_tabsAtBottom)
+            {
+                options.Placement(Controls::Primitives::FlyoutPlacementMode::TopEdgeAlignedRight);
+            }
+            _workspaceFlyout.ShowAt(target, options);
         }
     }
 

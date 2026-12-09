@@ -1072,11 +1072,15 @@ For all available options, run 'wt new-tab --help'.</value>
   </data>
   <data name="RailWorkspacesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Workspaces</value>
-    <comment>Accessible name for the sidebar header button that opens the workspaces menu.</comment>
+    <comment>Accessible name for the button at the bottom of the tabs sidebar that opens the workspaces menu.</comment>
   </data>
   <data name="RailWorkspacesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Workspaces</value>
-    <comment>Tooltip for the sidebar header button that opens the workspaces menu.</comment>
+    <comment>Tooltip for the button at the bottom of the tabs sidebar that opens the workspaces menu.</comment>
+  </data>
+  <data name="RailFooterWorkspacesLabel.Text" xml:space="preserve">
+    <value>Workspaces</value>
+    <comment>Label of the button at the bottom of the tabs sidebar that opens the workspaces menu.</comment>
   </data>
   <data name="RailCommandPaletteButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Command palette</value>

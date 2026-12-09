@@ -1635,14 +1635,15 @@ namespace winrt::TerminalApp::implementation
         {
             target = BottomWorkspacesButton();
         }
-        else if (_fullBleedChrome && RailHeader() && !_verticalTabsPaneCollapsed)
+        else if (_fullBleedChrome && RailHeader())
         {
-            target = _fullBleedSide == TabsPosition::Right ? RailRightWorkspacesButton() : RailWorkspacesButton();
+            target = RailFooterWorkspacesButton();
         }
         if (_workspaceFlyout && target && target.Visibility() == Visibility::Visible && target.ActualWidth() > 0)
         {
             Controls::Primitives::FlyoutShowOptions options;
-            options.Placement(_tabsAtBottom ? Controls::Primitives::FlyoutPlacementMode::TopEdgeAlignedLeft : Controls::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);
+            // The bottom strip and the sidebar's footer are both at the window's bottom.
+            options.Placement(_fullBleedSide == TabsPosition::Right && !_tabsAtBottom ? Controls::Primitives::FlyoutPlacementMode::TopEdgeAlignedRight : Controls::Primitives::FlyoutPlacementMode::TopEdgeAlignedLeft);
             _workspaceFlyout.ShowAt(target, options);
         }
         else if (_workspaceFlyout && _workspaceDropdown)

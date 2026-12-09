@@ -246,6 +246,22 @@
             <Setter Property="MinHeight" Value="24" />
             <Setter Property="CornerRadius" Value="4,0,0,4" />
         </Style>
+        <!--  A sidebar row, like the tabs: the footer's workspaces button.  -->
+        <Style x:Key="RailFooterButtonStyle"
+               BasedOn="{StaticResource DefaultButtonStyle}"
+               TargetType="Button">
+            <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="AllowFocusOnInteraction" Value="False" />
+        </Style>
         <Style x:Key="RailSplitChevronButtonStyle"
                BasedOn="{StaticResource RailChromeButtonStyle}"
                TargetType="Button">
@@ -575,6 +591,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <!--
                         The sidebar toggle lives in the title bar, which also holds
@@ -656,14 +673,6 @@
                             <StackPanel.RenderTransform>
                                 <TranslateTransform x:Name="RailExpandedActionsTransform" />
                             </StackPanel.RenderTransform>
-                            <!--  EE40 is TaskViewSettings, like the title bar's workspaces button.  -->
-                            <Button x:Name="RailWorkspacesButton"
-                                    x:Uid="RailWorkspacesButton"
-                                    Click="_RailWorkspacesClick"
-                                    Style="{StaticResource RailChromeButtonStyle}">
-                                <FontIcon FontSize="12.5"
-                                          Glyph="&#xEE40;" />
-                            </Button>
                             <!--  E945 is LightningBolt: the command palette.  -->
                             <Button x:Name="RailCommandPaletteButton"
                                     x:Uid="RailCommandPaletteButton"
@@ -811,23 +820,6 @@
                                 IsHitTestVisible="False" />
                     </Grid>
 
-                    <!--  The right header has no room for more buttons: they get a row of their own.  -->
-                    <Border x:Name="RailRightButtonsBar"
-                            Grid.Row="2"
-                            Padding="8,2,8,4"
-                            Visibility="Collapsed">
-                        <StackPanel Orientation="Horizontal"
-                                    Spacing="2">
-                            <Button x:Name="RailRightWorkspacesButton"
-                                    x:Uid="RailWorkspacesButton"
-                                    Click="_RailWorkspacesClick"
-                                    Style="{StaticResource RailChromeButtonStyle}">
-                                <FontIcon FontSize="12.5"
-                                          Glyph="&#xEE40;" />
-                            </Button>
-                        </StackPanel>
-                    </Border>
-
                     <!--  While collapsed, the actions stack under the toggle. Its height animates with the width.  -->
                     <Grid x:Name="RailTrayHost"
                           Grid.Row="3"
@@ -912,6 +904,47 @@
                               ScrollViewer.HorizontalScrollMode="Disabled"
                               SelectionChanged="_VerticalTabsSelectionChanged"
                               SelectionMode="Single" />
+
+                    <!--
+                        Full-bleed sidebar footer (left and right): workspaces, pinned
+                        under the tabs. Its icon lines up with the tabs' badges, so the
+                        collapsed rail keeps just the icon (_SetRailCollapsed fades the label).
+                        EE40 is TaskViewSettings, like the title bar's workspaces button.
+                    -->
+                    <Button x:Name="RailFooterWorkspacesButton"
+                            x:Uid="RailWorkspacesButton"
+                            Grid.Row="5"
+                            Margin="4,2,4,8"
+                            HorizontalAlignment="Stretch"
+                            Click="_RailWorkspacesClick"
+                            Style="{StaticResource RailFooterButtonStyle}"
+                            Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="42" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="32"
+                                  Margin="4,0,0,0"
+                                  HorizontalAlignment="Left">
+                                <FontIcon HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          FontSize="14"
+                                          Glyph="&#xEE40;" />
+                            </Grid>
+                            <TextBlock x:Name="RailFooterLabel"
+                                       x:Uid="RailFooterWorkspacesLabel"
+                                       Grid.Column="1"
+                                       Margin="4,0,8,0"
+                                       VerticalAlignment="Center"
+                                       FontSize="12.5"
+                                       TextTrimming="CharacterEllipsis">
+                                <TextBlock.OpacityTransition>
+                                    <ScalarTransition Duration="0:0:0.14" />
+                                </TextBlock.OpacityTransition>
+                            </TextBlock>
+                        </Grid>
+                    </Button>
                 </Grid>
             </Grid>
 
