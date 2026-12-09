@@ -30,6 +30,11 @@ namespace winrt::TerminalApp::implementation
 
         InitializeComponent();
 
+        // Screen readers name each button like its tooltip (GH#26 in WinUI3_Terminal).
+        Automation::AutomationProperties::SetName(MinimizeButton(), RS_(L"WindowMinimizeButtonToolTip/Text"));
+        Automation::AutomationProperties::SetName(MaximizeButton(), RS_(L"WindowMaximizeButtonToolTip"));
+        Automation::AutomationProperties::SetName(CloseButton(), RS_(L"WindowCloseButtonToolTip/Text"));
+
         // Get the tooltip hover time from the system, or default to 400ms
         // (which should be the default, see:
         // https://docs.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-trackmouseevent#remarks)
@@ -143,6 +148,7 @@ namespace winrt::TerminalApp::implementation
             MaximizeButton().Height(maximizedHeight);
             CloseButton().Height(maximizedHeight);
             MaximizeToolTip().Text(RS_(L"WindowRestoreDownButtonToolTip"));
+            Automation::AutomationProperties::SetName(MaximizeButton(), MaximizeToolTip().Text());
             break;
         case WindowVisualState::WindowVisualStateNormal:
         default:
@@ -152,6 +158,7 @@ namespace winrt::TerminalApp::implementation
             MaximizeButton().Height(windowedHeight);
             CloseButton().Height(windowedHeight);
             MaximizeToolTip().Text(RS_(L"WindowMaximizeButtonToolTip"));
+            Automation::AutomationProperties::SetName(MaximizeButton(), MaximizeToolTip().Text());
             break;
         }
     }

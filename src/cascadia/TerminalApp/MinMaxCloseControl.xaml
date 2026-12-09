@@ -274,7 +274,7 @@
             Width="46.0"
             Height="{StaticResource CaptionButtonHeightWindowed}"
             MinWidth="46.0"
-            AutomationProperties.AccessibilityView="Raw"
+            AutomationProperties.AccessibilityView="Control"
             Click="_MinimizeClick"
             Style="{StaticResource CaptionButton}">
         <Button.Resources>
@@ -306,7 +306,7 @@
             Width="46.0"
             Height="{StaticResource CaptionButtonHeightWindowed}"
             MinWidth="46.0"
-            AutomationProperties.AccessibilityView="Raw"
+            AutomationProperties.AccessibilityView="Control"
             Click="_MaximizeClick"
             Style="{StaticResource CaptionButton}">
         <Button.Resources>
@@ -340,7 +340,7 @@
             Width="46.0"
             Height="{StaticResource CaptionButtonHeightWindowed}"
             MinWidth="46.0"
-            AutomationProperties.AccessibilityView="Raw"
+            AutomationProperties.AccessibilityView="Control"
             Click="_CloseClick"
             Style="{StaticResource CaptionButton}">
         <Button.Resources>
