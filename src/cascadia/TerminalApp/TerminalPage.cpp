@@ -10402,7 +10402,8 @@ namespace winrt::TerminalApp::implementation
     }
 
     // While a pill shows (the window's, or a pane's), the host keeps its top
-    // resize band off it, so all of its buttons take clicks.
+    // resize band off its buttons, so they all take clicks. Only the buttons:
+    // the band still resizes above them, over the pill's border (#29).
     void TerminalPage::_UpdateChromeBandHoles()
     {
         std::vector<winrt::Windows::Foundation::Rect> holes;
@@ -10415,7 +10416,13 @@ namespace winrt::TerminalApp::implementation
                 const auto size = pill.DesiredSize();
                 const auto width = std::max(size.Width, static_cast<float>(pill.ActualWidth()));
                 const auto height = std::max(size.Height, static_cast<float>(pill.ActualHeight()));
-                holes.push_back({ origin.X, origin.Y, width, height });
+                const auto border = pill.BorderThickness();
+                const auto padding = pill.Padding();
+                const auto left = static_cast<float>(border.Left + padding.Left);
+                const auto top = static_cast<float>(border.Top + padding.Top);
+                const auto right = static_cast<float>(border.Right + padding.Right);
+                const auto bottom = static_cast<float>(border.Bottom + padding.Bottom);
+                holes.push_back({ origin.X + left, origin.Y + top, std::max(0.0f, width - left - right), std::max(0.0f, height - top - bottom) });
             }
             CATCH_LOG();
         }
