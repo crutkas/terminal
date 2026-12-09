@@ -1528,7 +1528,7 @@ namespace winrt::TerminalApp::implementation
         return _settings ? TerminalPage::BoundKeyChordText(_settings.ActionMap(), L"Terminal.ToggleVerticalTabsPane") : winrt::hstring{};
     }
 
-    // Full-bleed chrome ("tabsPosition": "left"): the host hides the title bar
+    // Full-bleed chrome ("tabsPosition" not "top"): the host hides the title bar
     // and drags the window from these rects (DIPs, relative to the page).
     bool TerminalWindow::FullBleedChrome() const
     {

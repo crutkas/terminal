@@ -342,6 +342,165 @@
                 </Grid>
             </Grid>
         </DataTemplate>
+
+        <!--
+            Bottom tabs hang down from the strip's top edge: square tops with
+            a 2 DIP selection bar, rounded bottoms, a separator between tabs.
+            Only the selected and hovered tabs show their close button
+            (_SetRailTabContent), so the others are narrower.
+        -->
+        <Style x:Key="BottomTabItemStyle"
+               TargetType="ListViewItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1,0,1,1" />
+            <Setter Property="CornerRadius" Value="0,0,6,6" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListViewItem">
+                        <Grid x:Name="LayoutRoot"
+                              Height="{TemplateBinding Height}"
+                              Margin="1,0,1,3"
+                              VerticalAlignment="Top">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="TabContainer.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                                            <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="TabContainer.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}" />
+                                            <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Selected">
+                                        <VisualState.Setters>
+                                            <Setter Target="TabContainer.Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+                                            <Setter Target="TabContainer.BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                            <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                            <Setter Target="TabSeparator.Opacity" Value="0" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="PointerOverSelected">
+                                        <VisualState.Setters>
+                                            <Setter Target="TabContainer.Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+                                            <Setter Target="TabContainer.BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                            <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                            <Setter Target="TabSeparator.Opacity" Value="0" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="PressedSelected">
+                                        <VisualState.Setters>
+                                            <Setter Target="TabContainer.Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+                                            <Setter Target="TabContainer.BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                            <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                            <Setter Target="TabSeparator.Opacity" Value="0" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                                <VisualStateGroup x:Name="DisabledStates">
+                                    <VisualState x:Name="Enabled" />
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="LayoutRoot.Opacity" Value="0.45" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Grid x:Name="TabContainer"
+                                  Background="{TemplateBinding Background}"
+                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                  BorderThickness="{TemplateBinding BorderThickness}"
+                                  CornerRadius="{TemplateBinding CornerRadius}">
+                                <ContentPresenter x:Name="ContentPresenter"
+                                                  HorizontalAlignment="Stretch"
+                                                  VerticalAlignment="Stretch"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  ContentTransitions="{TemplateBinding ContentTransitions}"
+                                                  FontSize="12.5"
+                                                  Foreground="{TemplateBinding Foreground}" />
+                            </Grid>
+                            <Border x:Name="TabSeparator"
+                                    Width="1"
+                                    Height="16"
+                                    Margin="0,0,-1,0"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                    IsHitTestVisible="False"
+                                    Opacity="0.45" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="BottomTabTemplate"
+                      x:DataType="local:Tab">
+            <Grid Background="Transparent"
+                  ContextFlyout="{x:Bind TabViewItem.ContextFlyout}"
+                  PointerEntered="_BottomTabPointerEntered"
+                  PointerExited="_BottomTabPointerExited"
+                  ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}">
+                <Grid Margin="10,0,6,0"
+                      ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <IconSourceElement Width="14"
+                                       Height="14"
+                                       VerticalAlignment="Center"
+                                       IconSource="{x:Bind TabViewItem.IconSource, Mode=OneWay}" />
+                    <TextBlock Grid.Column="1"
+                               MaxWidth="130"
+                               HorizontalAlignment="Left"
+                               VerticalAlignment="Center"
+                               Text="{x:Bind Title, Mode=OneWay}"
+                               TextTrimming="CharacterEllipsis" />
+                    <Button x:Name="BottomTabCloseButton"
+                            x:Uid="VerticalTabCloseButton"
+                            Grid.Column="2"
+                            Width="20"
+                            Height="20"
+                            MinWidth="20"
+                            MinHeight="20"
+                            VerticalAlignment="Center"
+                            Click="_VerticalTabCloseClick"
+                            IsTabStop="False"
+                            Style="{StaticResource RailTabCloseButtonStyle}"
+                            Tag="{x:Bind}"
+                            Visibility="Collapsed">
+                        <FontIcon FontSize="9.5"
+                                  Glyph="&#xE711;" />
+                    </Button>
+                </Grid>
+                <!--  The selected tab's bar along the strip, in its tab color if it has one.  -->
+                <Grid x:Name="BottomTabSelectedMark"
+                      Height="2"
+                      VerticalAlignment="Top"
+                      IsHitTestVisible="False"
+                      Visibility="Collapsed">
+                    <Border Background="{ThemeResource AccentFillColorDefaultBrush}" />
+                    <Border Background="{x:Bind mtu:Converters.ColorToBrush(TabStatus.TabColorIndicator), Mode=OneWay}" />
+                </Grid>
+            </Grid>
+        </DataTemplate>
     </Page.Resources>
 
     <Grid x:Name="Root"
@@ -374,10 +533,17 @@
         </StackPanel>
 
         <Grid Grid.Row="2">
+            <!--  The bottom row and the right column hold full-bleed tabs ("tabsPosition": "bottom" / "right").  -->
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="VerticalTabsColumn"
                                   Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="RightTabsColumn"
+                                  Width="0" />
             </Grid.ColumnDefinitions>
 
             <!--
@@ -404,6 +570,7 @@
                         <TranslateTransform x:Name="VerticalTabsPaneContentTransform" />
                     </Grid.RenderTransform>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -533,9 +700,137 @@
                         </StackPanel>
                     </Grid>
 
+                    <!--
+                        Right sidebar ("tabsPosition": "right"): its actions sit at the
+                        left, the toggle glides from under them (collapsed) to their
+                        right (expanded), and the window's buttons slide into the open
+                        space at the right (_ShowWindowPill), which otherwise drags.
+                    -->
+                    <Grid x:Name="RailRightHeader"
+                          Grid.Row="1"
+                          Height="44"
+                          Background="Transparent"
+                          Visibility="Collapsed">
+                        <Grid x:Name="RailRightHeaderDragGap"
+                              Margin="128,0,0,0"
+                              Background="Transparent" />
+                        <StackPanel x:Name="RailRightExpandedActions"
+                                    Margin="8,0,0,0"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal"
+                                    Spacing="4">
+                            <StackPanel.RenderTransform>
+                                <TranslateTransform x:Name="RailRightExpandedActionsTransform" />
+                            </StackPanel.RenderTransform>
+                            <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="5">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="RailRightNewTabButton"
+                                            x:Uid="RailNewTabButton"
+                                            Click="_RailNewTabClick"
+                                            Style="{StaticResource RailSplitPrimaryButtonStyle}">
+                                        <FontIcon FontSize="11"
+                                                  Glyph="&#xE710;" />
+                                    </Button>
+                                    <Border Width="1"
+                                            Height="14"
+                                            VerticalAlignment="Center"
+                                            Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <Button x:Name="RailRightNewTabMenuButton"
+                                            x:Uid="RailNewTabMenuButton"
+                                            Click="_RailNewTabMenuClick"
+                                            Style="{StaticResource RailSplitChevronButtonStyle}">
+                                        <FontIcon FontSize="8.5"
+                                                  Glyph="&#xE70D;" />
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                            <Button x:Name="RailRightCommandPaletteButton"
+                                    x:Uid="RailCommandPaletteButton"
+                                    Width="28"
+                                    MinWidth="28"
+                                    Click="_RailCommandPaletteClick"
+                                    Style="{StaticResource RailChromeButtonStyle}">
+                                <FontIcon FontSize="13"
+                                          Glyph="&#xE945;" />
+                            </Button>
+                        </StackPanel>
+                        <Button x:Name="RailRightToggleButton"
+                                x:Uid="RailToggleButton"
+                                Width="32"
+                                Height="28"
+                                Margin="8,0,0,0"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Click="_RailToggleClick"
+                                Style="{StaticResource RailChromeButtonStyle}">
+                            <Button.RenderTransform>
+                                <TranslateTransform x:Name="RailRightToggleTransform" />
+                            </Button.RenderTransform>
+                            <!--  [ |]: the right sidebar's divider is on the right.  -->
+                            <Grid x:Name="RailRightToggleIcon"
+                                  Width="16"
+                                  Height="14"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  IsHitTestVisible="False"
+                                  Opacity="0.84"
+                                  RenderTransformOrigin="0.5,0.5">
+                                <Grid.RenderTransform>
+                                    <ScaleTransform x:Name="RailRightToggleIconScale" />
+                                </Grid.RenderTransform>
+                                <Border BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                                        BorderThickness="1.5"
+                                        CornerRadius="2.8" />
+                                <Border Width="1.5"
+                                        Height="11.4"
+                                        Margin="0,0,4.5,0"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="{ThemeResource TextFillColorPrimaryBrush}"
+                                        CornerRadius="0.75"
+                                        RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform>
+                                        <CompositeTransform x:Name="RailRightToggleIconDividerTransform" />
+                                    </Border.RenderTransform>
+                                </Border>
+                            </Grid>
+                        </Button>
+                        <!--  Where the window's buttons appear while the right sidebar is open.  -->
+                        <Border x:Name="CaptionWhisperBar"
+                                Width="36"
+                                Height="3"
+                                Margin="0,0,14,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Background="{ThemeResource ChromeWhisperBarBrush}"
+                                CornerRadius="0,0,3,3"
+                                IsHitTestVisible="False" />
+                    </Grid>
+
+                    <!--  The right header has no room for more buttons: they get a row of their own.  -->
+                    <Border x:Name="RailRightButtonsBar"
+                            Grid.Row="2"
+                            Padding="8,2,8,4"
+                            Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="2">
+                            <Button x:Name="RailRightWorkspacesButton"
+                                    x:Uid="RailWorkspacesButton"
+                                    Click="_RailWorkspacesClick"
+                                    Style="{StaticResource RailChromeButtonStyle}">
+                                <FontIcon FontSize="12.5"
+                                          Glyph="&#xEE40;" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
                     <!--  While collapsed, the actions stack under the toggle. Its height animates with the width.  -->
                     <Grid x:Name="RailTrayHost"
-                          Grid.Row="2"
+                          Grid.Row="3"
                           Height="0"
                           VerticalAlignment="Top"
                           IsHitTestVisible="False"
@@ -602,7 +897,7 @@
                     </Grid>
 
                     <ListView x:Name="VerticalTabsList"
-                              Grid.Row="3"
+                              Grid.Row="4"
                               Padding="0,2,0,8"
                               AllowDrop="True"
                               CanDragItems="True"
@@ -620,6 +915,115 @@
                 </Grid>
             </Grid>
 
+            <!--
+                Bottom tabs ("tabsPosition": "bottom"): a strip along the window's
+                bottom edge, with tabs that hang down from it, the new tab button
+                after them, space that drags the window, and the command palette.
+                It mirrors the TabView's tabs like the sidebar does.
+            -->
+            <Border x:Name="BottomTabsStrip"
+                    Grid.Row="1"
+                    Grid.ColumnSpan="3"
+                    Height="38"
+                    BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                    BorderThickness="0,1,0,0"
+                    Visibility="Collapsed"
+                    x:Load="False">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ListView x:Name="BottomTabsList"
+                              Margin="12,0,0,0"
+                              Padding="0"
+                              VerticalAlignment="Top"
+                              AllowDrop="True"
+                              CanDragItems="False"
+                              CanReorderItems="False"
+                              DragOver="_VerticalTabsDragOver"
+                              Drop="_VerticalTabsDrop"
+                              ItemContainerStyle="{StaticResource BottomTabItemStyle}"
+                              ItemTemplate="{StaticResource BottomTabTemplate}"
+                              ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                              ScrollViewer.HorizontalScrollMode="Enabled"
+                              ScrollViewer.IsHorizontalRailEnabled="True"
+                              ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                              ScrollViewer.VerticalScrollMode="Disabled"
+                              SelectionChanged="_VerticalTabsSelectionChanged"
+                              SelectionMode="Single">
+                        <ListView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <ItemsStackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ListView.ItemsPanel>
+                    </ListView>
+                    <StackPanel x:Name="BottomTabsActions"
+                                Grid.Column="1"
+                                Margin="8,0,4,0"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="4">
+                        <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="5">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BottomNewTabButton"
+                                        x:Uid="RailNewTabButton"
+                                        Click="_RailNewTabClick"
+                                        Style="{StaticResource RailSplitPrimaryButtonStyle}">
+                                    <FontIcon FontSize="11"
+                                              Glyph="&#xE710;" />
+                                </Button>
+                                <Border Width="1"
+                                        Height="14"
+                                        VerticalAlignment="Center"
+                                        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                <Button x:Name="BottomNewTabMenuButton"
+                                        x:Uid="RailNewTabMenuButton"
+                                        Click="_RailNewTabMenuClick"
+                                        Style="{StaticResource RailSplitChevronButtonStyle}">
+                                    <FontIcon FontSize="8.5"
+                                              Glyph="&#xE70D;" />
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="BottomWorkspacesButton"
+                                x:Uid="RailWorkspacesButton"
+                                Click="_RailWorkspacesClick"
+                                Style="{StaticResource RailChromeButtonStyle}">
+                            <FontIcon FontSize="12.5"
+                                      Glyph="&#xEE40;" />
+                        </Button>
+                    </StackPanel>
+                    <Grid x:Name="BottomTabsDragGap"
+                          Grid.Column="2"
+                          MinWidth="36"
+                          Background="Transparent" />
+                    <StackPanel x:Name="BottomTabsEndActions"
+                                Grid.Column="3"
+                                Margin="4,0,8,0"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="4">
+                        <Border Width="1"
+                                Height="16"
+                                VerticalAlignment="Center"
+                                Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                        <Button x:Name="BottomCommandPaletteButton"
+                                x:Uid="RailCommandPaletteButton"
+                                Click="_RailCommandPaletteClick"
+                                Style="{StaticResource RailChromeButtonStyle}">
+                            <FontIcon FontSize="13"
+                                      Glyph="&#xE945;" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
             <Grid x:Name="TabContent"
                   Grid.Column="1"
                   HorizontalAlignment="Stretch"
@@ -630,7 +1034,7 @@
             </Grid>
 
             <!--
-                Full-bleed chrome marks ("tabsPosition": "left"): faint bars
+                Full-bleed chrome marks ("tabsPosition" not "top"): faint bars
                 where the window's drag capsule (top center) and the pane and
                 window pill (top right) appear on hover or while Alt is held,
                 and one in each other pane's corner. They never take input; the
@@ -840,7 +1244,8 @@
                                     Spacing="2"
                                     Visibility="Collapsed">
                             <!--  5 on the left, like the prototype's gap after its (empty) custom button slot.  -->
-                            <Border Width="1"
+                            <Border x:Name="PaneWindowButtonsDivider"
+                                    Width="1"
                                     Height="16"
                                     Margin="5,0,3,0"
                                     VerticalAlignment="Center"

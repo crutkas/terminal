@@ -1372,8 +1372,8 @@ void NonClientIslandWindow::SetSidebarToggleState(const bool visible, const bool
 }
 
 // Method Description:
-// - Full-bleed chrome ("tabsPosition": "left"): the page's sidebar runs the
-//   window's full height, so hide the title bar like focus mode does, and drag
+// - Full-bleed chrome ("tabsPosition" left/right/bottom): the page's tabs run the
+//   window's full height or width, so hide the title bar like focus mode does, and drag
 //   the window from the page's rects instead.
 // - dragRects: the areas that drag the window; bandHoles: the page's pills,
 //   which the top resize band goes around. In DIPs relative to the page.

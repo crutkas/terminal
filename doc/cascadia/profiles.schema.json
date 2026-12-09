@@ -1589,9 +1589,11 @@
     "TabsPosition": {
       "enum": [
         "top",
-        "left"
+        "left",
+        "right",
+        "bottom"
       ],
-      "description": "Where the window shows its tabs. \"top\": in the title bar (the default). \"left\": in a sidebar that runs the full height of the window's left edge, with no title bar; pane and window buttons appear in a pill at the top-right on hover or while Alt is held.",
+      "description": "Where the window shows its tabs. \"top\": in the title bar (the default). \"left\" and \"right\": in a sidebar that runs the full height of that edge, with no title bar. \"bottom\": in a strip along the bottom edge, with no title bar. Pane and window buttons appear in a pill at the top-right on hover or while Alt is held; with \"right\" and the sidebar open, the window buttons appear on hover over the sidebar's top-right corner.",
       "type": "string"
     },
     "MultipleActionsAction": {

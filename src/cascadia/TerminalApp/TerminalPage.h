@@ -224,8 +224,8 @@ namespace winrt::TerminalApp::implementation
         static winrt::hstring KeyChordDisplayText(const winrt::Microsoft::Terminal::Control::KeyChord& keyChord);
         static winrt::hstring BoundKeyChordText(const winrt::Microsoft::Terminal::Settings::Model::ActionMap& actionMap, std::wstring_view actionId);
         void ToggleVerticalTabsPane();
-        bool VerticalTabsEnabled() const noexcept { return _verticalTabsEnabled; }
-        bool VerticalTabsPaneOpen() const noexcept { return _verticalTabsEnabled && !_verticalTabsPaneCollapsed; }
+        bool VerticalTabsEnabled() const noexcept { return _verticalTabsEnabled && !_tabsAtBottom; }
+        bool VerticalTabsPaneOpen() const noexcept { return VerticalTabsEnabled() && !_verticalTabsPaneCollapsed; }
         double VerticalTabsPaneWidth();
         bool FullBleedChrome() const noexcept { return _fullBleedChrome; }
         winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect> ChromeDragRects() const;
@@ -526,8 +526,8 @@ namespace winrt::TerminalApp::implementation
         void _ShowPanePreview(const winrt::Microsoft::UI::Xaml::UIElement& preview);
         void _PaneCornerPillInvoke(std::wstring_view actionId);
 
-        // Full-bleed chrome ("tabsPosition": "left", or setTabsPosition): the
-        // sidebar runs the window's full height and the title bar goes away.
+        // Full-bleed chrome ("tabsPosition" left/right/bottom, or setTabsPosition): the
+        // tabs run the window's full height or width and the title bar goes away.
         // The window's buttons join the corner pill at the top-right, and a
         // capsule at the top center drags the window. Both appear on hover or
         // while Alt is held on its own.
@@ -542,6 +542,13 @@ namespace winrt::TerminalApp::implementation
         };
         std::optional<winrt::Microsoft::Terminal::Settings::Model::TabsPosition> _tabsPositionOverride;
         bool _fullBleedChrome{ false };
+        // Which edge the full-bleed tabs are on (Top while there are none).
+        winrt::Microsoft::Terminal::Settings::Model::TabsPosition _fullBleedSide{ winrt::Microsoft::Terminal::Settings::Model::TabsPosition::Top };
+        // "tabsPosition": "bottom" mirrors the tabs into BottomTabsList instead of the sidebar.
+        bool _tabsAtBottom{ false };
+        bool _verticalTabsListWired{ false };
+        bool _bottomTabsListWired{ false };
+        winrt::weak_ref<winrt::Microsoft::UI::Xaml::FrameworkElement> _hoveredBottomTab;
         bool _fullBleedInitialized{ false };
         bool _railAnimating{ false };
         bool _railToggleHovered{ false };
@@ -569,7 +576,18 @@ namespace winrt::TerminalApp::implementation
         bool _ChromeAnimationsEnabled();
         void _AnimateChrome(const winrt::Windows::Foundation::IInspectable& key, std::initializer_list<ChromeAnimation> animations, std::function<void()> completed = nullptr);
         void _SlideFadeChrome(const winrt::Microsoft::UI::Xaml::UIElement& element, const winrt::Microsoft::UI::Xaml::Media::TranslateTransform& transform, bool show, double offsetX, double offsetY, int slideMs, int fadeMs, std::function<void()> completed = nullptr);
-        void _ApplyFullBleedChrome(bool enabled);
+        void _ApplyFullBleedChrome(winrt::Microsoft::Terminal::Settings::Model::TabsPosition side);
+        winrt::Microsoft::UI::Xaml::Controls::ListView _TabsList();
+        winrt::Microsoft::UI::Xaml::FrameworkElement _TabsPane();
+        void _WireTabsList(const winrt::Microsoft::UI::Xaml::Controls::ListView& list);
+        bool _UsesUnifiedPill() const noexcept;
+        bool _UsesCaptionPill() const noexcept;
+        void _UpdateWhisperBars();
+        void _UpdateBottomStripLayout();
+        bool _ShowWorkspacesButton();
+        void _RailRightHeaderPointerMoved(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e);
+        void _BottomTabPointerEntered(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e);
+        void _BottomTabPointerExited(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e);
         void _InitializeFullBleedChrome();
         void _SetRailCollapsed(bool collapsed, bool animate);
         void _SetRailTabContent(const winrt::Microsoft::UI::Xaml::Controls::ListViewItem& container, bool animate);

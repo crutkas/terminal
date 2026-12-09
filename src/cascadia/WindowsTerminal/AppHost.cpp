@@ -1691,7 +1691,7 @@ void AppHost::_updateCommandSearchHint()
 }
 
 // The title bar's sidebar toggle follows the page's vertical tabs pane. With
-// full-bleed chrome ("tabsPosition": "left") there's no title bar at all: the
+// full-bleed chrome ("tabsPosition" not "top") there's no title bar at all: the
 // window drags from the areas the page reports.
 void AppHost::_updateSidebarToggle()
 {

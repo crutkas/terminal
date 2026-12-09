@@ -1506,10 +1506,18 @@ namespace winrt::TerminalApp::implementation
     // Shows the dropdown flyout.
     void TerminalPage::_OpenNewTabDropdown()
     {
-        // Full-bleed chrome has no title bar: open it from the sidebar's chevron.
+        // Full-bleed chrome has no title bar: open it from the tabs' own chevron.
+        if (_fullBleedChrome && _tabsAtBottom && BottomTabsStrip())
+        {
+            Controls::Primitives::FlyoutShowOptions options;
+            options.Placement(Controls::Primitives::FlyoutPlacementMode::TopEdgeAlignedLeft);
+            _newTabButton.Flyout().ShowAt(BottomNewTabMenuButton(), options);
+            return;
+        }
         if (_fullBleedChrome && RailHeader())
         {
-            _newTabButton.Flyout().ShowAt(_verticalTabsPaneCollapsed ? RailTrayNewTabMenuButton() : RailNewTabMenuButton());
+            const auto right = _fullBleedSide == TabsPosition::Right;
+            _newTabButton.Flyout().ShowAt(_verticalTabsPaneCollapsed ? RailTrayNewTabMenuButton() : right ? RailRightNewTabMenuButton() : RailNewTabMenuButton());
             return;
         }
         _newTabButton.Flyout().ShowAt(_newTabButton);
@@ -2365,7 +2373,7 @@ namespace winrt::TerminalApp::implementation
                     page->_UpdateTitle(*tab);
                     if (page->_verticalTabsEnabled)
                     {
-                        if (const auto container = page->VerticalTabsList().ContainerFromItem(*tab))
+                        if (const auto container = page->_TabsList().ContainerFromItem(*tab))
                         {
                             Automation::AutomationProperties::SetName(container, tab->Title());
                         }
@@ -5758,6 +5766,10 @@ namespace winrt::TerminalApp::implementation
             {
                 pane.Background(TitlebarBrush());
             }
+            if (const auto strip = BottomTabsStrip())
+            {
+                strip.Background(pane.Background());
+            }
         }
 
         // The built-in themes use a transparent tab row so Mica shows through.
@@ -6817,18 +6829,20 @@ namespace winrt::TerminalApp::implementation
     //   in the title bar), or the reverse.
     void TerminalPage::_ApplyVerticalTabsSetting()
     {
-        // "tabsPosition": "left" is the full-bleed sidebar: vertical tabs
-        // without a title bar. Right and bottom use today's layout for now.
+        // "tabsPosition" left, right and bottom are full-bleed: the tabs run
+        // along that edge of the window, and the title bar goes away. The
+        // sidebars use the vertical tabs pane; the bottom has its own strip.
         const auto position = _tabsPositionOverride.value_or(_currentWindowSettings().TabsPosition());
-        const auto fullBleed = position == TabsPosition::Left;
+        const auto fullBleed = position != TabsPosition::Top;
         _verticalTabsEnabled = _currentWindowSettings().UseVerticalTabs() || fullBleed;
+        _tabsAtBottom = position == TabsPosition::Bottom;
 
         // The pane is x:Load="False": it's created the first time vertical tabs are turned on.
         if (!VerticalTabsPane())
         {
             if (!_verticalTabsEnabled)
             {
-                _ApplyFullBleedChrome(false);
+                _ApplyFullBleedChrome(TabsPosition::Top);
                 _SetHorizontalTabStripVisible(true);
                 VerticalTabsPaneChanged.raise(*this, nullptr);
                 return;
@@ -6837,70 +6851,39 @@ namespace winrt::TerminalApp::implementation
             // Give the new pane the title bar's material.
             _updateThemeColors();
         }
+        if (_tabsAtBottom && !BottomTabsStrip())
+        {
+            std::ignore = FindName(L"BottomTabsStrip");
+            _updateThemeColors();
+        }
 
-        const auto list = VerticalTabsList();
-        VerticalTabsPane().Visibility(_verticalTabsEnabled ? Visibility::Visible : Visibility::Collapsed);
+        VerticalTabsPane().Visibility(_verticalTabsEnabled && !_tabsAtBottom ? Visibility::Visible : Visibility::Collapsed);
+        if (const auto strip = BottomTabsStrip())
+        {
+            strip.Visibility(_tabsAtBottom ? Visibility::Visible : Visibility::Collapsed);
+        }
         if (_verticalTabsEnabled)
         {
-            const auto canDragDrop = _tabDragDropEnabled();
-            // Dragging is driven by _VerticalTabsPointerPressed (live reorder,
-            // tear-out and merge); the ListView's own item drag would only act
-            // on release, so keep it off.
-            list.CanDragItems(false);
-            list.CanReorderItems(false);
-            list.AllowDrop(canDragDrop);
+            // Only the list in use mirrors the tabs.
+            const auto list = _TabsList();
+            _WireTabsList(list);
+            if (const auto other = _tabsAtBottom ? VerticalTabsList() : BottomTabsList(); other && other.ItemsSource())
+            {
+                _syncingVerticalTabs = true;
+                other.ItemsSource(nullptr);
+                _syncingVerticalTabs = false;
+            }
             if (!list.ItemsSource())
             {
                 list.ItemsSource(_verticalTabItems);
-                // Give each vertical tab a UIA name (the ListViewItem otherwise
-                // has none, since its content is a Tab object).
-                list.ContainerContentChanging([weakThis = get_weak()](const auto&, const ContainerContentChangingEventArgs& args) {
-                    if (const auto tab = args.Item().try_as<TerminalApp::Tab>())
-                    {
-                        Automation::AutomationProperties::SetName(args.ItemContainer(), tab.Title());
-                    }
-                    if (const auto page = weakThis.get(); page && page->_fullBleedChrome)
-                    {
-                        if (const auto container = args.ItemContainer().try_as<ListViewItem>())
-                        {
-                            page->_SetRailTabContent(container, false);
-                        }
-                    }
-                });
-                // The ListViewItem marks presses handled, so listen for handled ones too.
-                list.AddHandler(UIElement::PointerPressedEvent(),
-                                winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ get_weak(), &TerminalPage::_VerticalTabsPointerPressed }),
-                                true);
-                // The title bar lines its buttons up with the pane's right edge.
-                VerticalTabsPane().SizeChanged([weakThis = get_weak()](auto&&, const SizeChangedEventArgs& args) {
-                    const auto page = weakThis.get();
-                    if (!page)
-                    {
-                        return;
-                    }
-                    // Full-bleed has no title bar to line up; the window's drag
-                    // areas follow the sidebar once it stops moving.
-                    if (page->_fullBleedChrome)
-                    {
-                        if (!page->_railAnimating)
-                        {
-                            page->_UpdateChromeDragRects();
-                        }
-                        return;
-                    }
-                    if (args.NewSize().Width != args.PreviousSize().Width)
-                    {
-                        page->VerticalTabsPaneChanged.raise(*page, nullptr);
-                    }
-                });
             }
-            _ApplyFullBleedChrome(fullBleed);
+            _ApplyFullBleedChrome(position);
             _RefreshVerticalTabs();
             _UpdateVerticalTabsPaneToggle(false);
         }
         else
         {
-            _ApplyFullBleedChrome(false);
+            _ApplyFullBleedChrome(TabsPosition::Top);
             _syncingVerticalTabs = true;
             _verticalTabItems.Clear();
             _syncingVerticalTabs = false;
@@ -6908,6 +6891,106 @@ namespace winrt::TerminalApp::implementation
 
         _SetHorizontalTabStripVisible(!_verticalTabsEnabled);
         VerticalTabsPaneChanged.raise(*this, nullptr);
+    }
+
+    // The list that mirrors the tabs: the sidebar's, or the bottom strip's.
+    ListView TerminalPage::_TabsList()
+    {
+        return _tabsAtBottom ? BottomTabsList() : VerticalTabsList();
+    }
+
+    // The element that holds that list: the sidebar, or the bottom strip.
+    FrameworkElement TerminalPage::_TabsPane()
+    {
+        if (_tabsAtBottom)
+        {
+            return BottomTabsStrip();
+        }
+        return VerticalTabsPane();
+    }
+
+    void TerminalPage::_WireTabsList(const ListView& list)
+    {
+        // Dragging is driven by _VerticalTabsPointerPressed (live reorder,
+        // tear-out and merge); the ListView's own item drag would only act
+        // on release, so keep it off.
+        list.CanDragItems(false);
+        list.CanReorderItems(false);
+        list.AllowDrop(_tabDragDropEnabled());
+
+        const auto bottom = list == BottomTabsList();
+        if (std::exchange(bottom ? _bottomTabsListWired : _verticalTabsListWired, true))
+        {
+            return;
+        }
+
+        // Give each tab a UIA name (the ListViewItem otherwise has none,
+        // since its content is a Tab object).
+        list.ContainerContentChanging([weakThis = get_weak()](const auto&, const ContainerContentChangingEventArgs& args) {
+            if (const auto tab = args.Item().try_as<TerminalApp::Tab>())
+            {
+                Automation::AutomationProperties::SetName(args.ItemContainer(), tab.Title());
+            }
+            if (const auto page = weakThis.get(); page && page->_fullBleedChrome)
+            {
+                if (const auto container = args.ItemContainer().try_as<ListViewItem>())
+                {
+                    page->_SetRailTabContent(container, false);
+                }
+            }
+        });
+        // The ListViewItem marks presses handled, so listen for handled ones too.
+        list.AddHandler(UIElement::PointerPressedEvent(),
+                        winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ get_weak(), &TerminalPage::_VerticalTabsPointerPressed }),
+                        true);
+
+        if (bottom)
+        {
+            // The tabs scroll once they don't fit beside the strip's buttons.
+            BottomTabsStrip().SizeChanged([weakThis = get_weak()](auto&&, auto&&) {
+                if (const auto page = weakThis.get())
+                {
+                    page->_UpdateBottomStripLayout();
+                    page->_UpdateChromeDragRects();
+                }
+            });
+            BottomTabsActions().SizeChanged([weakThis = get_weak()](auto&&, auto&&) {
+                if (const auto page = weakThis.get())
+                {
+                    page->_UpdateBottomStripLayout();
+                }
+            });
+            list.SizeChanged([weakThis = get_weak()](auto&&, auto&&) {
+                if (const auto page = weakThis.get())
+                {
+                    page->_UpdateChromeDragRects();
+                }
+            });
+            return;
+        }
+
+        // The title bar lines its buttons up with the pane's right edge.
+        VerticalTabsPane().SizeChanged([weakThis = get_weak()](auto&&, const SizeChangedEventArgs& args) {
+            const auto page = weakThis.get();
+            if (!page)
+            {
+                return;
+            }
+            // Full-bleed has no title bar to line up; the window's drag
+            // areas follow the sidebar once it stops moving.
+            if (page->_fullBleedChrome)
+            {
+                if (!page->_railAnimating)
+                {
+                    page->_UpdateChromeDragRects();
+                }
+                return;
+            }
+            if (args.NewSize().Width != args.PreviousSize().Width)
+            {
+                page->VerticalTabsPaneChanged.raise(*page, nullptr);
+            }
+        });
     }
 
     void TerminalPage::_SetHorizontalTabStripVisible(bool visible)
@@ -6962,7 +7045,7 @@ namespace winrt::TerminalApp::implementation
             _verticalTabItems.ReplaceAll(items);
         }
 
-        const auto list = VerticalTabsList();
+        const auto list = _TabsList();
         if (const auto focused = _GetFocusedTab())
         {
             if (list.SelectedItem() != focused)
@@ -7000,7 +7083,7 @@ namespace winrt::TerminalApp::implementation
         {
             return;
         }
-        if (const auto tab = VerticalTabsList().SelectedItem().try_as<TerminalApp::Tab>())
+        if (const auto tab = _TabsList().SelectedItem().try_as<TerminalApp::Tab>())
         {
             uint32_t index{};
             if (_tabs.IndexOf(tab, index))
@@ -7052,7 +7135,7 @@ namespace winrt::TerminalApp::implementation
         _stashed.listDragActive = false;
         POINT cursor{};
         GetCursorPos(&cursor);
-        const auto overOwnPane = _IsScreenPointOverElement(VerticalTabsPane(), cursor);
+        const auto overOwnPane = _IsScreenPointOverElement(_TabsPane(), cursor);
         const auto overOtherWindow = _IsPointOverAnyTerminalWindow(cursor, this);
         TearOutLog::Log("page vertical DragItemsCompleted window=%llu dropResult=%d cursor=%ld,%ld overOwnPane=%d overOtherWindow=%d pendingSend=%d tabs=%u",
                         static_cast<unsigned long long>(_WindowProperties.WindowId()),
@@ -7147,7 +7230,7 @@ namespace winrt::TerminalApp::implementation
             }
             if (const auto container = node.try_as<ListViewItem>())
             {
-                if (const auto tab = VerticalTabsList().ItemFromContainer(container).try_as<TerminalApp::Tab>())
+                if (const auto tab = _TabsList().ItemFromContainer(container).try_as<TerminalApp::Tab>())
                 {
                     pressedTab.copy_from(winrt::get_self<Tab>(tab));
                 }
@@ -7266,7 +7349,7 @@ namespace winrt::TerminalApp::implementation
     {
         if (_verticalTabsEnabled)
         {
-            return VerticalTabsPane();
+            return _TabsPane();
         }
         return _tabRow ? _tabRow.try_as<FrameworkElement>() : nullptr;
     }
@@ -7289,7 +7372,7 @@ namespace winrt::TerminalApp::implementation
         }
         if (_verticalTabsEnabled)
         {
-            return _ElementScreenRect(VerticalTabsList().ContainerFromIndex(index).try_as<FrameworkElement>());
+            return _ElementScreenRect(_TabsList().ContainerFromIndex(index).try_as<FrameworkElement>());
         }
         return _ElementScreenRect(_tabs.GetAt(index).TabViewItem());
     }
@@ -7306,8 +7389,10 @@ namespace winrt::TerminalApp::implementation
             {
                 return std::nullopt;
             }
-            const auto coordinate = _verticalTabsEnabled ? screenPoint.y : screenPoint.x;
-            const auto middle = _verticalTabsEnabled ? (rect->top + rect->bottom) / 2 : (rect->left + rect->right) / 2;
+            // The sidebar's tabs run down; the bottom strip's and the TabView's across.
+            const auto vertical = _verticalTabsEnabled && !_tabsAtBottom;
+            const auto coordinate = vertical ? screenPoint.y : screenPoint.x;
+            const auto middle = vertical ? (rect->top + rect->bottom) / 2 : (rect->left + rect->right) / 2;
             if (coordinate < middle)
             {
                 return i;
@@ -7426,7 +7511,7 @@ namespace winrt::TerminalApp::implementation
             {
                 if (page->_verticalTabsEnabled)
                 {
-                    page->VerticalTabsList().SelectedItem(nullptr);
+                    page->_TabsList().SelectedItem(nullptr);
                     page->_RefreshVerticalTabs();
                 }
                 page->_UpdateTitle(*winrt::get_self<Tab>(focused));
@@ -7495,12 +7580,12 @@ namespace winrt::TerminalApp::implementation
             }
             else
             {
-                // Measure where the tab sits in our list before it leaves, so
+                // Measure where the tab sits in our list (down the sidebar, or across the bottom) before it leaves, so
                 // the new window lands with its (first) tab under the pointer.
                 LONG itemOffset = 0;
                 if (const auto first = _TabItemScreenRect(0), mine = _TabItemScreenRect(index); first && mine)
                 {
-                    itemOffset = mine->top - first->top;
+                    itemOffset = _tabsAtBottom ? mine->left - first->left : mine->top - first->top;
                 }
                 if (IsZoomed(*_hostingHwnd))
                 {
@@ -7546,7 +7631,7 @@ namespace winrt::TerminalApp::implementation
                     }
                     CATCH_LOG();
                 });
-                press.grab.y -= itemOffset;
+                (_tabsAtBottom ? press.grab.x : press.grab.y) -= itemOffset;
                 SetWindowPos(*torn->_hostingHwnd,
                              HWND_TOP,
                              cursor.x - press.grab.x,
@@ -7749,7 +7834,7 @@ namespace winrt::TerminalApp::implementation
                 }
                 if (const auto focused = page->_GetFocusedTab())
                 {
-                    if (const auto list = page->VerticalTabsList())
+                    if (const auto list = page->_TabsList())
                     {
                         list.SelectedItem(nullptr);
                     }
@@ -7792,14 +7877,16 @@ namespace winrt::TerminalApp::implementation
         }
         const auto src{ winrt::unbox_value<uint64_t>(windowIdObj) };
 
-        // Insert above the first item whose vertical midpoint is below the pointer.
+        // Insert before the first item whose midpoint is past the pointer
+        // (below it in the sidebar, right of it in the bottom strip).
         auto index = -1;
-        const auto list = VerticalTabsList();
+        const auto list = _TabsList();
         for (uint32_t i = 0; i < _verticalTabItems.Size(); i++)
         {
             if (const auto item{ list.ContainerFromIndex(i).try_as<ListViewItem>() })
             {
-                if (e.GetPosition(item).Y < item.ActualHeight() / 2)
+                const auto position = e.GetPosition(item);
+                if (_tabsAtBottom ? position.X < item.ActualWidth() / 2 : position.Y < item.ActualHeight() / 2)
                 {
                     index = gsl::narrow_cast<int>(i);
                     break;
@@ -8249,7 +8336,7 @@ namespace winrt::TerminalApp::implementation
             }
             try
             {
-                const auto pane = target->VerticalTabsPane();
+                const auto pane = target->_TabsPane();
                 const auto root = pane.XamlRoot();
                 if (!root)
                 {
@@ -8267,13 +8354,13 @@ namespace winrt::TerminalApp::implementation
                 }
 
                 auto index = static_cast<uint32_t>(-1);
-                const auto list = target->VerticalTabsList();
+                const auto list = target->_TabsList();
                 for (uint32_t i = 0; i < target->_verticalTabItems.Size(); i++)
                 {
                     if (const auto container = list.ContainerFromIndex(i).try_as<ListViewItem>())
                     {
                         const auto r = container.TransformToVisual(nullptr).TransformBounds({ 0, 0, static_cast<float>(container.ActualWidth()), static_cast<float>(container.ActualHeight()) });
-                        if (pt.Y < r.Y + r.Height / 2)
+                        if (target->_tabsAtBottom ? pt.X < r.X + r.Width / 2 : pt.Y < r.Y + r.Height / 2)
                         {
                             index = i;
                             break;
@@ -8402,7 +8489,8 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalPage::ToggleVerticalTabsPane()
     {
-        if (_verticalTabsEnabled && VerticalTabsPane())
+        // The bottom strip doesn't collapse.
+        if (_verticalTabsEnabled && !_tabsAtBottom && VerticalTabsPane())
         {
             _SetVerticalTabsPaneCollapsed(!_verticalTabsPaneCollapsed);
         }
@@ -8411,7 +8499,7 @@ namespace winrt::TerminalApp::implementation
     // The pane's width as set (it changes before layout catches up), or as laid out.
     double TerminalPage::VerticalTabsPaneWidth()
     {
-        const auto pane = _verticalTabsEnabled ? VerticalTabsPane() : nullptr;
+        const auto pane = VerticalTabsEnabled() ? VerticalTabsPane() : nullptr;
         if (!pane)
         {
             return 0.0;
@@ -8422,8 +8510,8 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalPage::_HandleToggleVerticalTabsPane(const IInspectable& /*sender*/, const ActionEventArgs& args)
     {
-        // Without vertical tabs there's no sidebar, so let the key reach the shell.
-        if (!_verticalTabsEnabled)
+        // Without a sidebar (no vertical tabs, or tabs at the bottom), let the key reach the shell.
+        if (!_verticalTabsEnabled || _tabsAtBottom)
         {
             args.Handled(false);
             return;
@@ -8447,7 +8535,10 @@ namespace winrt::TerminalApp::implementation
                 _railTogglePressed = false;
                 _railToggleSuppressHover = _railToggleHovered;
             }
-            _SetRailCollapsed(collapsed, animate);
+            if (!_tabsAtBottom)
+            {
+                _SetRailCollapsed(collapsed, animate);
+            }
             VerticalTabsPaneChanged.raise(*this, nullptr);
             return;
         }
@@ -8639,8 +8730,9 @@ namespace winrt::TerminalApp::implementation
                 _UpdateTopCenterPill();
                 _topCenterWatchTimer.Start();
             }
-            // The window's top-right 248x44 corner reveals the window's pill.
-            if (pos.X >= contentWidth - 248 && pos.Y < 44 && !_isOverTerminalControl(e.OriginalSource(), _tabContent))
+            // The window's top-right 248x44 corner reveals the window's pill
+            // (the open right sidebar has its window buttons in its header).
+            if (_UsesUnifiedPill() && pos.X >= contentWidth - 248 && pos.Y < 44 && !_isOverTerminalControl(e.OriginalSource(), _tabContent))
             {
                 hint.Visibility(Visibility::Collapsed);
                 _pointerInPillCorner = true;
@@ -8661,7 +8753,7 @@ namespace winrt::TerminalApp::implementation
         // The hot corner: 148x46 DIPs at the pane's top-right. With full-bleed
         // chrome, the window's pill owns the top-right pane's corner.
         const auto right = bounds.X + bounds.Width;
-        const auto ownedByWindowPill = _fullBleedChrome && right >= contentWidth - 1 && bounds.Y <= 1;
+        const auto ownedByWindowPill = _UsesUnifiedPill() && right >= contentWidth - 1 && bounds.Y <= 1;
         const auto inCorner = !ownedByWindowPill && pos.X >= right - 148 && pos.Y < bounds.Y + 46;
         if (inCorner && !_isOverTerminalControl(e.OriginalSource(), _tabContent) &&
             (_pillPane.lock() == pane || !_hasOpenSearchBox(pane->GetRootElement())))
@@ -8864,6 +8956,10 @@ namespace winrt::TerminalApp::implementation
         _ShowPanePreview(nullptr);
         PaneWindowButtons().Visibility(Visibility::Collapsed);
         PaneCornerPillDivider().Visibility(Visibility::Visible);
+        for (const auto& button : { PaneSplitRightButton(), PaneSplitDownButton(), PanePopOutButton(), PaneCloseButton() })
+        {
+            button.Visibility(Visibility::Visible);
+        }
         PaneSplitRightButton().IsEnabled(true);
         PaneSplitDownButton().IsEnabled(true);
         PanePopOutButton().IsEnabled(true);
@@ -9126,13 +9222,17 @@ namespace winrt::TerminalApp::implementation
                        std::move(completed));
     }
 
-    // "tabsPosition": "left": the vertical tabs pane becomes a sidebar that
-    // runs the window's full height (the host hides the title bar), with its
-    // own header and a tray of buttons while it's collapsed.
-    void TerminalPage::_ApplyFullBleedChrome(const bool enabled)
+    // Full-bleed chrome ("tabsPosition" left, right or bottom): the tabs run
+    // along one edge of the window and the host hides the title bar. The
+    // sidebars are the vertical tabs pane, with their own header and a tray
+    // of buttons while collapsed; the bottom is BottomTabsStrip. Top turns it off.
+    void TerminalPage::_ApplyFullBleedChrome(const TabsPosition side)
     {
-        const auto changed = _fullBleedChrome != enabled;
+        const auto enabled = side != TabsPosition::Top;
+        const auto changed = _fullBleedChrome != enabled || _fullBleedSide != side;
+        const auto restyle = _fullBleedChrome != enabled || !_fullBleedInitialized;
         _fullBleedChrome = enabled;
+        _fullBleedSide = side;
 
         if (changed)
         {
@@ -9153,19 +9253,28 @@ namespace winrt::TerminalApp::implementation
             }
         }
 
+        const auto right = side == TabsPosition::Right;
+        const auto sidebar = side == TabsPosition::Left || right;
         if (const auto pane = VerticalTabsPane())
         {
             const auto list = VerticalTabsList();
-            RailHeader().Visibility(enabled ? Visibility::Visible : Visibility::Collapsed);
-            RailTrayHost().Visibility(enabled ? Visibility::Visible : Visibility::Collapsed);
+            RailHeader().Visibility(side == TabsPosition::Left ? Visibility::Visible : Visibility::Collapsed);
+            RailRightHeader().Visibility(right ? Visibility::Visible : Visibility::Collapsed);
+            RailTrayHost().Visibility(sidebar ? Visibility::Visible : Visibility::Collapsed);
+            if (!right)
+            {
+                RailRightButtonsBar().Visibility(Visibility::Collapsed);
+            }
             // While its width animates, the sidebar overlaps the terminals (see _SetRailCollapsed).
-            Grid::SetColumnSpan(pane, enabled ? 2 : 1);
-            Canvas::SetZIndex(pane, enabled ? 1 : 0);
+            Grid::SetColumn(pane, right ? 1 : 0);
+            Grid::SetColumnSpan(pane, sidebar ? 2 : 1);
+            pane.HorizontalAlignment(right ? winrt::Microsoft::UI::Xaml::HorizontalAlignment::Right : winrt::Microsoft::UI::Xaml::HorizontalAlignment::Left);
+            pane.BorderThickness(right ? ThicknessHelper::FromLengths(1, 0, 0, 0) : ThicknessHelper::FromLengths(0, 0, 1, 0));
+            Canvas::SetZIndex(pane, sidebar ? 1 : 0);
             const auto visual = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(pane);
-            visual.Clip(enabled ? visual.Compositor().CreateInsetClip() : nullptr);
-            _UpdateRailOverlapClip(enabled);
+            visual.Clip(sidebar ? visual.Compositor().CreateInsetClip() : nullptr);
 
-            if (changed || !_fullBleedInitialized)
+            if (restyle)
             {
                 const auto resources = Resources();
                 list.ItemContainerStyle(resources.Lookup(winrt::box_value(enabled ? L"RailTabItemStyle" : L"VerticalTabItemStyle")).as<winrt::Microsoft::UI::Xaml::Style>());
@@ -9199,6 +9308,10 @@ namespace winrt::TerminalApp::implementation
                 _fullBleedInitialized = true;
             }
         }
+        // A sidebar sizes its own column (_SetRailCollapsed); today's layout sizes to the pane.
+        VerticalTabsColumn().Width(enabled ? GridLengthHelper::FromPixels(0) : GridLengthHelper::Auto());
+        RightTabsColumn().Width(GridLengthHelper::FromPixels(0));
+        _UpdateRailOverlapClip(sidebar);
 
         if (enabled)
         {
@@ -9216,6 +9329,8 @@ namespace winrt::TerminalApp::implementation
         {
             _SetVerticalTabsPaneCollapsed(_verticalTabsPaneCollapsed, false);
         }
+        _UpdateWhisperBars();
+        _UpdateBottomStripLayout();
         _UpdateTopCenterPill();
         _QueuePaneWhisperRefresh();
         _UpdateChromeDragRects();
@@ -9271,43 +9386,7 @@ namespace winrt::TerminalApp::implementation
                           winrt::box_value(winrt::Microsoft::UI::Xaml::Input::KeyEventHandler{ get_weak(), &TerminalPage::_ChromePreviewKeyDown }),
                           true);
 
-        // The toggle's icon previews the next state on hover and gives on press.
-        const auto toggle = RailToggleButton();
-        toggle.PointerEntered([weakThis = get_weak()](auto&&, auto&&) {
-            if (const auto page = weakThis.get())
-            {
-                page->_railToggleHovered = true;
-                page->_railToggleSuppressHover = false;
-                page->_UpdateRailToggleIcon(true);
-            }
-        });
-        toggle.PointerExited([weakThis = get_weak()](auto&&, auto&&) {
-            if (const auto page = weakThis.get())
-            {
-                page->_railToggleHovered = false;
-                page->_railTogglePressed = false;
-                page->_railToggleSuppressHover = false;
-                page->_UpdateRailToggleIcon(true);
-            }
-        });
-        toggle.AddHandler(UIElement::PointerPressedEvent(),
-                          winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ [weakThis = get_weak()](const IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e) {
-                              const auto page = weakThis.get();
-                              if (!page)
-                              {
-                                  return;
-                              }
-                              if (e.Pointer().PointerDeviceType() == winrt::Microsoft::UI::Input::PointerDeviceType::Mouse &&
-                                  !e.GetCurrentPoint(sender.try_as<UIElement>()).Properties().IsLeftButtonPressed())
-                              {
-                                  return;
-                              }
-                              page->_railToggleHovered = true;
-                              page->_railTogglePressed = true;
-                              page->_railToggleSuppressHover = false;
-                              page->_UpdateRailToggleIcon(true);
-                          } }),
-                          true);
+        // The toggles' icons preview the next state on hover and give on press.
         const auto release = winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ [weakThis = get_weak()](auto&&, auto&&) {
             if (const auto page = weakThis.get(); page && page->_railTogglePressed)
             {
@@ -9315,10 +9394,58 @@ namespace winrt::TerminalApp::implementation
                 page->_UpdateRailToggleIcon(true);
             }
         } });
-        toggle.AddHandler(UIElement::PointerReleasedEvent(), release, true);
-        toggle.AddHandler(UIElement::PointerCanceledEvent(), release, true);
-        toggle.AddHandler(UIElement::PointerCaptureLostEvent(), release, true);
+        for (const auto& toggle : { RailToggleButton(), RailRightToggleButton() })
+        {
+            toggle.PointerEntered([weakThis = get_weak()](auto&&, auto&&) {
+                if (const auto page = weakThis.get())
+                {
+                    page->_railToggleHovered = true;
+                    page->_railToggleSuppressHover = false;
+                    page->_UpdateRailToggleIcon(true);
+                }
+            });
+            toggle.PointerExited([weakThis = get_weak()](auto&&, auto&&) {
+                if (const auto page = weakThis.get())
+                {
+                    page->_railToggleHovered = false;
+                    page->_railTogglePressed = false;
+                    page->_railToggleSuppressHover = false;
+                    page->_UpdateRailToggleIcon(true);
+                }
+            });
+            toggle.AddHandler(UIElement::PointerPressedEvent(),
+                              winrt::box_value(winrt::Microsoft::UI::Xaml::Input::PointerEventHandler{ [weakThis = get_weak()](const IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e) {
+                                  const auto page = weakThis.get();
+                                  if (!page)
+                                  {
+                                      return;
+                                  }
+                                  if (e.Pointer().PointerDeviceType() == winrt::Microsoft::UI::Input::PointerDeviceType::Mouse &&
+                                      !e.GetCurrentPoint(sender.try_as<UIElement>()).Properties().IsLeftButtonPressed())
+                                  {
+                                      return;
+                                  }
+                                  page->_railToggleHovered = true;
+                                  page->_railTogglePressed = true;
+                                  page->_railToggleSuppressHover = false;
+                                  page->_UpdateRailToggleIcon(true);
+                              } }),
+                              true);
+            toggle.AddHandler(UIElement::PointerReleasedEvent(), release, true);
+            toggle.AddHandler(UIElement::PointerCanceledEvent(), release, true);
+            toggle.AddHandler(UIElement::PointerCaptureLostEvent(), release, true);
+        }
 
+        // The open right sidebar's top-right 120x44 corner shows the window's buttons.
+        const auto rightHeader = RailRightHeader();
+        rightHeader.PointerMoved({ get_weak(), &TerminalPage::_RailRightHeaderPointerMoved });
+        rightHeader.PointerExited([weakThis = get_weak()](auto&&, auto&&) {
+            if (const auto page = weakThis.get(); page && page->_UsesCaptionPill())
+            {
+                page->_pointerInPillCorner = false;
+                page->_ScheduleHidePaneCornerPill();
+            }
+        });
         // The window's drag areas follow the tabs and the window's size.
         _verticalTabItems.VectorChanged([weakThis = get_weak()](auto&&, auto&&) {
             if (const auto page = weakThis.get(); page && page->_fullBleedChrome)
@@ -9356,38 +9483,47 @@ namespace winrt::TerminalApp::implementation
 
     // The sidebar's background is the title bar's material, which is usually
     // see-through (Mica). While it animates over the terminals, clip them to
-    // its edge instead, so they don't show through it. An expression follows
-    // the sidebar's size every frame; ContentLeft is where the terminals start
-    // (it changes with the column, during the same layout pass).
+    // its edge instead, so they don't show through it. The expressions follow
+    // both elements' layout every frame, and only the sidebar's side applies.
     void TerminalPage::_UpdateRailOverlapClip(const bool enabled)
     {
         using namespace winrt::Microsoft::UI::Composition;
         const auto pane = VerticalTabsPane();
         const auto contentVisual = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(_tabContent);
-        if (!enabled || !pane)
+        // The bottom strip never overlaps; the hidden sidebar keeps its last size.
+        if (!enabled || !pane || _tabsAtBottom)
         {
             contentVisual.Clip(nullptr);
             return;
         }
-        const auto contentLeft = static_cast<float>(VerticalTabsColumn().ActualWidth());
         if (!_railOverlapClip)
         {
             const auto compositor = contentVisual.Compositor();
             const auto props = compositor.CreatePropertySet();
-            props.InsertScalar(L"ContentLeft", contentLeft);
+            props.InsertScalar(L"Left", 1.0f);
+            props.InsertScalar(L"Right", 0.0f);
             const auto clip = compositor.CreateInsetClip();
-            const auto expression = compositor.CreateExpressionAnimation(L"Max(0, pane.Size.X - props.ContentLeft)");
-            expression.SetReferenceParameter(L"pane", winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(pane));
-            expression.SetReferenceParameter(L"props", props);
-            clip.StartAnimation(L"LeftInset", expression);
+            const auto paneVisual = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(pane);
+            const auto start = [&](const wchar_t* property, const wchar_t* expressionText) {
+                const auto expression = compositor.CreateExpressionAnimation(expressionText);
+                expression.SetReferenceParameter(L"pane", paneVisual);
+                expression.SetReferenceParameter(L"content", contentVisual);
+                expression.SetReferenceParameter(L"props", props);
+                clip.StartAnimation(property, expression);
+            };
+            start(L"LeftInset", L"props.Left * Max(0, pane.Offset.X + pane.Size.X - content.Offset.X)");
+            start(L"RightInset", L"props.Right * Max(0, content.Offset.X + content.Size.X - pane.Offset.X)");
             _railOverlapClip = clip;
             _railOverlapProps = props;
         }
-        _railOverlapProps.as<CompositionPropertySet>().InsertScalar(L"ContentLeft", contentLeft);
+        const auto right = _fullBleedSide == TabsPosition::Right;
+        const auto props = _railOverlapProps.as<CompositionPropertySet>();
+        props.InsertScalar(L"Left", right ? 0.0f : 1.0f);
+        props.InsertScalar(L"Right", right ? 1.0f : 0.0f);
         contentVisual.Clip(_railOverlapClip.as<CompositionClip>());
     }
 
-    // Collapses the full-bleed sidebar to its 50 DIP rail, or opens it to 264.
+    // Collapses a full-bleed sidebar to its 50 DIP rail, or opens it to 264.
     // The sidebar animates its width over the terminals, which resize only
     // once: right away when it collapses, at the end when it expands.
     void TerminalPage::_SetRailCollapsed(const bool collapsed, const bool animate)
@@ -9395,20 +9531,42 @@ namespace winrt::TerminalApp::implementation
         static constexpr auto expandedWidth = 264.0;
         static constexpr auto collapsedWidth = 50.0;
         static constexpr auto trayHeight = 68.0;
+        // The right sidebar's toggle sits under its actions while collapsed, and right of them while open.
+        static constexpr auto rightToggleOffset = 84.0;
 
         const auto pane = VerticalTabsPane();
-        const auto column = VerticalTabsColumn();
+        const auto right = _fullBleedSide == TabsPosition::Right;
+        const auto column = right ? RightTabsColumn() : VerticalTabsColumn();
         const auto width = collapsed ? collapsedWidth : expandedWidth;
         const auto canAnimate = animate && pane.IsLoaded() && _ChromeAnimationsEnabled();
 
         // Hit testing flips right away, so outgoing buttons can't take stray clicks.
-        RailExpandedActions().IsHitTestVisible(!collapsed);
+        RailExpandedActions().IsHitTestVisible(!collapsed && !right);
+        RailRightExpandedActions().IsHitTestVisible(!collapsed && right);
         RailTrayHost().IsHitTestVisible(collapsed);
+        RailRightButtonsBar().Visibility(right && !collapsed && _ShowWorkspacesButton() ? Visibility::Visible : Visibility::Collapsed);
+        if (right)
+        {
+            // The right sidebar's window buttons move between its header (open)
+            // and the window's pill (collapsed).
+            if (_pillIsWindowPill)
+            {
+                _HidePaneCornerPill();
+            }
+            _UpdateWhisperBars();
+            _QueuePaneWhisperRefresh();
+        }
         _UpdateRailTabs(canAnimate);
         _UpdateRailToggleIcon(canAnimate);
 
-        const auto actions = RailExpandedActions();
+        const auto actions = right ? RailRightExpandedActions() : RailExpandedActions();
+        const auto actionsTransform = right ? RailRightExpandedActionsTransform() : RailExpandedActionsTransform();
+        const auto otherActions = right ? RailExpandedActions() : RailRightExpandedActions();
+        const auto otherActionsTransform = right ? RailExpandedActionsTransform() : RailRightExpandedActionsTransform();
+        const auto toggleTransform = RailRightToggleTransform();
+        const auto toggleX = right && !collapsed ? rightToggleOffset : 0.0;
         const auto tray = RailTray();
+        _SlideFadeChrome(otherActions, otherActionsTransform, false, -10, 0, 0, 0);
         if (!canAnimate)
         {
             _railAnimating = false;
@@ -9416,8 +9574,9 @@ namespace winrt::TerminalApp::implementation
                                      { pane, FrameworkElement::WidthProperty(), L"Width", width, 0 },
                                      { RailTrayHost(), FrameworkElement::HeightProperty(), L"Height", collapsed ? trayHeight : 0.0, 0 },
                                  });
+            _AnimateChrome(toggleTransform, { { toggleTransform, TranslateTransform::XProperty(), L"X", toggleX, 0 } });
             column.Width(GridLengthHelper::FromPixels(width));
-            _SlideFadeChrome(actions, RailExpandedActionsTransform(), !collapsed, -10, 0, 0, 0);
+            _SlideFadeChrome(actions, actionsTransform, !collapsed, -10, 0, 0, 0);
             _SlideFadeChrome(tray, RailTrayTransform(), collapsed, 0, -8, 0, 0);
             _UpdateChromeDragRects();
             return;
@@ -9433,31 +9592,37 @@ namespace winrt::TerminalApp::implementation
                            { pane, FrameworkElement::WidthProperty(), L"Width", width, 210, true },
                            { RailTrayHost(), FrameworkElement::HeightProperty(), L"Height", collapsed ? trayHeight : 0.0, 210, true },
                        },
-                       [weakThis = get_weak(), collapsed, width]() {
+                       [weakThis = get_weak(), collapsed, width, right]() {
                            if (const auto page = weakThis.get(); page && page->_fullBleedChrome && page->_verticalTabsPaneCollapsed == collapsed)
                            {
                                page->_railAnimating = false;
-                               page->VerticalTabsColumn().Width(GridLengthHelper::FromPixels(width));
+                               (right ? page->RightTabsColumn() : page->VerticalTabsColumn()).Width(GridLengthHelper::FromPixels(width));
                                page->_UpdateChromeDragRects();
                            }
                        });
+        if (right)
+        {
+            _AnimateChrome(toggleTransform, { { toggleTransform, TranslateTransform::XProperty(), L"X", toggleX, 210 } });
+        }
 
         // The header's actions slide away to the left as the tray drops in under the toggle, and back.
         if (collapsed)
         {
-            _SlideFadeChrome(actions, RailExpandedActionsTransform(), false, -10, 0, 130, 110);
+            _SlideFadeChrome(actions, actionsTransform, false, -10, 0, right ? 120 : 130, right ? 100 : 110);
             _SlideFadeChrome(tray, RailTrayTransform(), true, 0, -8, 190, 165);
         }
         else
         {
             _SlideFadeChrome(tray, RailTrayTransform(), false, 0, -8, 130, 110);
-            _SlideFadeChrome(actions, RailExpandedActionsTransform(), true, -10, 0, 190, 165);
+            _SlideFadeChrome(actions, actionsTransform, true, -10, 0, 190, 165);
         }
         _UpdateChromeDragRects();
     }
 
-    // A full-bleed tab keeps its badge in place; its title and close button
-    // fade while the sidebar collapses (the template's OpacityTransition).
+    // A sidebar tab keeps its badge in place; its title and close button fade
+    // while the sidebar collapses (the template's OpacityTransition). Bottom
+    // tabs show their close button only while selected or hovered. Both mark
+    // the selected tab themselves.
     void TerminalPage::_SetRailTabContent(const ListViewItem& container, const bool animate)
     {
         const auto root = container.ContentTemplateRoot().try_as<FrameworkElement>();
@@ -9472,6 +9637,8 @@ namespace winrt::TerminalApp::implementation
             }
             return _findDescendantByName(root, name);
         };
+        const auto tab = container.Content().try_as<TerminalApp::Tab>();
+        const auto selected = tab && tab == _GetFocusedTab();
         if (const auto content = find(L"RailTabExpandedContent"))
         {
             const auto open = !_verticalTabsPaneCollapsed;
@@ -9492,16 +9659,23 @@ namespace winrt::TerminalApp::implementation
             }
             content.IsHitTestVisible(open);
         }
-        if (const auto mark = find(L"RailTabSelectedMark"))
+        for (const auto name : { L"RailTabSelectedMark", L"BottomTabSelectedMark" })
         {
-            const auto tab = container.Content().try_as<TerminalApp::Tab>();
-            mark.Visibility(tab && tab == _GetFocusedTab() ? Visibility::Visible : Visibility::Collapsed);
+            if (const auto mark = find(name))
+            {
+                mark.Visibility(selected ? Visibility::Visible : Visibility::Collapsed);
+            }
+        }
+        if (const auto close = find(L"BottomTabCloseButton"))
+        {
+            const auto hovered = _hoveredBottomTab.get() == root;
+            close.Visibility(selected || hovered ? Visibility::Visible : Visibility::Collapsed);
         }
     }
 
     void TerminalPage::_UpdateRailTabs(const bool animate)
     {
-        const auto list = VerticalTabsList();
+        const auto list = _TabsList();
         if (!list)
         {
             return;
@@ -9516,17 +9690,71 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
+    void TerminalPage::_BottomTabPointerEntered(const IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& /*e*/)
+    {
+        if (const auto root = sender.try_as<FrameworkElement>())
+        {
+            _hoveredBottomTab = winrt::make_weak(root);
+            if (const auto close = root.FindName(L"BottomTabCloseButton").try_as<UIElement>())
+            {
+                close.Visibility(Visibility::Visible);
+            }
+        }
+    }
+
+    void TerminalPage::_BottomTabPointerExited(const IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& /*e*/)
+    {
+        if (const auto root = sender.try_as<FrameworkElement>())
+        {
+            if (_hoveredBottomTab.get() == root)
+            {
+                _hoveredBottomTab = {};
+            }
+            if (const auto close = root.FindName(L"BottomTabCloseButton").try_as<UIElement>())
+            {
+                const auto tab = root.DataContext().try_as<TerminalApp::Tab>();
+                close.Visibility(tab && tab == _GetFocusedTab() ? Visibility::Visible : Visibility::Collapsed);
+            }
+        }
+    }
+
+    // The bottom strip's tabs get the room its buttons and the drag space
+    // (at least 36 DIPs) leave, and scroll past that.
+    void TerminalPage::_UpdateBottomStripLayout()
+    {
+        const auto strip = _tabsAtBottom ? BottomTabsStrip() : nullptr;
+        if (!strip)
+        {
+            return;
+        }
+        const auto actions = BottomTabsActions();
+        const auto end = BottomTabsEndActions();
+        const auto used = 12.0 + actions.ActualWidth() + 12.0 + 36.0 + end.ActualWidth() + 12.0;
+        BottomTabsList().MaxWidth(std::max(0.0, strip.ActualWidth() - used));
+    }
+
+    bool TerminalPage::_ShowWorkspacesButton()
+    {
+        if (const auto theme = _settings.GlobalSettings().CurrentTheme(_currentWindowSettings()))
+        {
+            return theme.Window() ? theme.Window().ShowWorkspacesButton() : true;
+        }
+        return true;
+    }
+
     // The [| ] icon: its divider shrinks to a floating bar while the sidebar
     // is collapsed. Hovering previews the other state; pressing gives a little.
+    // The right sidebar's icon is the mirror image, [ |].
     void TerminalPage::_UpdateRailToggleIcon(const bool animate)
     {
-        const auto icon = RailToggleIcon();
+        const auto right = _fullBleedSide == TabsPosition::Right;
+        const auto icon = right ? RailRightToggleIcon() : RailToggleIcon();
         if (!icon)
         {
             return;
         }
-        // The divider is on the left, so it moves left (-1) as it shrinks.
-        static constexpr auto direction = -1.0;
+        // The divider moves toward its own edge as it shrinks.
+        const auto direction = right ? 1.0 : -1.0;
         const auto collapsed = _verticalTabsPaneCollapsed;
         const auto hover = _railToggleHovered && !_railToggleSuppressHover;
         double barScaleY;
@@ -9562,8 +9790,8 @@ namespace winrt::TerminalApp::implementation
         {
             durationMs = 0;
         }
-        const auto iconScale = RailToggleIconScale();
-        const auto divider = RailToggleIconDividerTransform();
+        const auto iconScale = right ? RailRightToggleIconScale() : RailToggleIconScale();
+        const auto divider = right ? RailRightToggleIconDividerTransform() : RailToggleIconDividerTransform();
         _AnimateChrome(icon, {
                                  { iconScale, ScaleTransform::ScaleXProperty(), L"ScaleX", scale, durationMs },
                                  { iconScale, ScaleTransform::ScaleYProperty(), L"ScaleY", scale, durationMs },
@@ -9576,40 +9804,46 @@ namespace winrt::TerminalApp::implementation
     // Tooltips show each button's current key, like the title bar does.
     void TerminalPage::_UpdateRailTooltips()
     {
-        if (!RailHeader())
-        {
-            return;
-        }
         const auto actionMap = _settings.ActionMap();
         const auto describe = [&](const Button& button, std::wstring_view actionId) {
+            if (!button)
+            {
+                return;
+            }
             const auto name = Automation::AutomationProperties::GetName(button);
             const auto keyChord = BoundKeyChordText(actionMap, actionId);
             Controls::ToolTipService::SetToolTip(button, winrt::box_value(keyChord.empty() ? name : name + L" (" + keyChord + L")"));
             Automation::AutomationProperties::SetAcceleratorKey(button, keyChord);
         };
-        describe(RailToggleButton(), L"Terminal.ToggleVerticalTabsPane");
-        describe(RailCommandPaletteButton(), L"Terminal.ToggleCommandPalette");
-        describe(RailTrayCommandPaletteButton(), L"Terminal.ToggleCommandPalette");
-        describe(RailNewTabButton(), L"Terminal.OpenNewTab");
-        describe(RailTrayNewTabButton(), L"Terminal.OpenNewTab");
-
-        auto showWorkspaces = true;
-        if (const auto theme = _settings.GlobalSettings().CurrentTheme(_currentWindowSettings()))
+        const auto workspaces = _ShowWorkspacesButton() ? Visibility::Visible : Visibility::Collapsed;
+        if (RailHeader())
         {
-            showWorkspaces = theme.Window() ? theme.Window().ShowWorkspacesButton() : true;
+            describe(RailToggleButton(), L"Terminal.ToggleVerticalTabsPane");
+            describe(RailRightToggleButton(), L"Terminal.ToggleVerticalTabsPane");
+            describe(RailCommandPaletteButton(), L"Terminal.ToggleCommandPalette");
+            describe(RailRightCommandPaletteButton(), L"Terminal.ToggleCommandPalette");
+            describe(RailTrayCommandPaletteButton(), L"Terminal.ToggleCommandPalette");
+            describe(RailNewTabButton(), L"Terminal.OpenNewTab");
+            describe(RailRightNewTabButton(), L"Terminal.OpenNewTab");
+            describe(RailTrayNewTabButton(), L"Terminal.OpenNewTab");
+            RailWorkspacesButton().Visibility(workspaces);
         }
-        RailWorkspacesButton().Visibility(showWorkspaces ? Visibility::Visible : Visibility::Collapsed);
+        if (BottomTabsStrip())
+        {
+            describe(BottomNewTabButton(), L"Terminal.OpenNewTab");
+            describe(BottomCommandPaletteButton(), L"Terminal.ToggleCommandPalette");
+            BottomWorkspacesButton().Visibility(workspaces);
+        }
     }
 
     // Without a title bar, these areas drag the window (the host's input sink
-    // covers them): the header between the toggle and its buttons, the space
-    // under the last tab, and the top center capsule while it's shown.
-    // In DIPs, relative to the page.
+    // covers them): a sidebar header's empty space, the space under the
+    // sidebar's tabs, the bottom strip's space after its buttons, and the top
+    // center capsule while it's shown. In DIPs, relative to the page.
     void TerminalPage::_UpdateChromeDragRects()
     {
         std::vector<winrt::Windows::Foundation::Rect> rects;
-        const auto pane = VerticalTabsPane();
-        if (_fullBleedChrome && pane && pane.Visibility() == Visibility::Visible && !_isFullscreen)
+        if (_fullBleedChrome && !_isFullscreen)
         {
             const auto root = Root();
             const auto bounds = [&](const FrameworkElement& element) -> std::optional<winrt::Windows::Foundation::Rect> {
@@ -9627,11 +9861,39 @@ namespace winrt::TerminalApp::implementation
                 }
             };
 
-            if (!_railAnimating)
+            const auto pane = VerticalTabsPane();
+            if (_tabsAtBottom)
+            {
+                if (const auto strip = BottomTabsStrip())
+                {
+                    if (const auto gap = bounds(BottomTabsDragGap()))
+                    {
+                        rects.push_back(*gap);
+                    }
+                }
+            }
+            else if (pane && pane.Visibility() == Visibility::Visible && !_railAnimating)
             {
                 if (!_verticalTabsPaneCollapsed)
                 {
-                    if (const auto gap = bounds(RailHeaderDragGap()))
+                    if (_fullBleedSide == TabsPosition::Right)
+                    {
+                        // Stop short of the corner where the window's buttons appear.
+                        if (const auto gap = bounds(RailRightHeaderDragGap()))
+                        {
+                            auto reserved = 120.0f;
+                            if (_paneCornerPillShown && _pillIsWindowPill)
+                            {
+                                reserved = std::max(reserved, static_cast<float>(PaneCornerPill().ActualWidth()) + 10.0f);
+                            }
+                            const auto gapRight = std::min(gap->X + gap->Width, static_cast<float>(root.ActualWidth()) - reserved);
+                            if (gapRight - gap->X > 8.0f)
+                            {
+                                rects.push_back({ gap->X, gap->Y, gapRight - gap->X, gap->Height });
+                            }
+                        }
+                    }
+                    else if (const auto gap = bounds(RailHeaderDragGap()))
                     {
                         rects.push_back(*gap);
                     }
@@ -9738,7 +10000,7 @@ namespace winrt::TerminalApp::implementation
             try
             {
                 const auto r = root.TransformToVisual(_tabContent).TransformBounds({ 0, 0, static_cast<float>(root.ActualWidth()), static_cast<float>(root.ActualHeight()) });
-                if (r.X + r.Width >= width - 1 && r.Y <= 1)
+                if (_UsesUnifiedPill() && r.X + r.Width >= width - 1 && r.Y <= 1)
                 {
                     return;
                 }
@@ -9774,7 +10036,9 @@ namespace winrt::TerminalApp::implementation
     }
 
     // The window's pill: the pane buttons act on the top-right pane, followed
-    // by the window's own buttons. 6 DIPs in from the window's corner.
+    // by the window's own buttons. 6 DIPs in from the window's corner. With
+    // the right sidebar open, the window's buttons alone slide into the
+    // sidebar's header instead (the caption pill), 5 DIPs in.
     void TerminalPage::_ShowWindowPill()
     {
         if (!PaneOverlayLayer())
@@ -9785,9 +10049,10 @@ namespace winrt::TerminalApp::implementation
         _pillHideTimer.Stop();
         _pillHideTimer.Interval(130ms);
 
+        const auto caption = _UsesCaptionPill();
         const auto width = _tabContent.ActualWidth();
         winrt::Windows::Foundation::Rect bounds{};
-        const auto pane = _PaneUnderPoint({ static_cast<float>(width - 2), 2.0f }, bounds);
+        const auto pane = caption ? nullptr : _PaneUnderPoint({ static_cast<float>(width - 2), 2.0f }, bounds);
         const auto pill = PaneCornerPill();
         if (_paneCornerPillShown && _pillIsWindowPill && _pillPane.lock() == pane)
         {
@@ -9804,6 +10069,12 @@ namespace winrt::TerminalApp::implementation
         _ShowPanePreview(nullptr);
         PaneCornerHint().Visibility(Visibility::Collapsed);
         PaneCornerPillDivider().Visibility(Visibility::Collapsed);
+        const auto paneButtons = caption ? Visibility::Collapsed : Visibility::Visible;
+        for (const auto& button : { PaneSplitRightButton(), PaneSplitDownButton(), PanePopOutButton(), PaneCloseButton() })
+        {
+            button.Visibility(paneButtons);
+        }
+        PaneWindowButtonsDivider().Visibility(paneButtons);
         PaneWindowButtons().Visibility(Visibility::Visible);
         _UpdateWindowPillButtons();
 
@@ -9822,8 +10093,18 @@ namespace winrt::TerminalApp::implementation
         pill.Visibility(Visibility::Visible);
         pill.Measure({ std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity() });
         const auto size = pill.DesiredSize();
-        Canvas::SetLeft(pill, std::max(4.0, width - size.Width - 6));
-        Canvas::SetTop(pill, 6.0);
+        if (caption)
+        {
+            // The canvas covers the terminals; the window's corner is past the sidebar.
+            const auto origin = PaneOverlayLayer().TransformToVisual(Root()).TransformPoint({ 0, 0 });
+            Canvas::SetLeft(pill, Root().ActualWidth() - origin.X - size.Width - 5);
+            Canvas::SetTop(pill, 5.0);
+        }
+        else
+        {
+            Canvas::SetLeft(pill, std::max(4.0, width - size.Width - 6));
+            Canvas::SetTop(pill, 6.0);
+        }
 
         if (pane)
         {
@@ -9862,12 +10143,68 @@ namespace winrt::TerminalApp::implementation
             });
         }
         _UpdateChromeBandHoles();
-        if (const auto whisper = UnifiedWhisperBar())
+
+        // The resting mark where the window's buttons appear fades while they show.
+        const auto windowShown = shown && _pillIsWindowPill;
+        const auto captionWhisper = VerticalTabsPane() ? CaptionWhisperBar() : nullptr;
+        for (const auto& whisper : { UnifiedWhisperBar(), captionWhisper })
         {
-            const auto target = shown && _pillIsWindowPill ? 0.0 : 1.0;
-            _AnimateChrome(whisper, { { whisper, UIElement::OpacityProperty(), L"Opacity", target, target == 0.0 ? 120 : 140 } });
+            if (whisper)
+            {
+                _AnimateChrome(whisper, { { whisper, UIElement::OpacityProperty(), L"Opacity", windowShown ? 0.0 : 1.0, windowShown ? 120 : 140 } });
+            }
         }
         _FadePaneWhisper(_pillPane.lock(), !(shown && !_pillIsWindowPill));
+        if (_UsesCaptionPill())
+        {
+            // The header's drag space makes room for the caption pill.
+            _UpdateChromeDragRects();
+        }
+    }
+
+    // The window's pill with pane buttons: everywhere but the open right
+    // sidebar, which has the caption pill (window buttons only) instead.
+    bool TerminalPage::_UsesUnifiedPill() const noexcept
+    {
+        return _fullBleedChrome && !_UsesCaptionPill();
+    }
+
+    bool TerminalPage::_UsesCaptionPill() const noexcept
+    {
+        return _fullBleedChrome && _fullBleedSide == TabsPosition::Right && !_verticalTabsPaneCollapsed;
+    }
+
+    // Each pill's resting mark shows only where that pill can appear.
+    void TerminalPage::_UpdateWhisperBars()
+    {
+        if (const auto whisper = UnifiedWhisperBar())
+        {
+            whisper.Visibility(_UsesUnifiedPill() ? Visibility::Visible : Visibility::Collapsed);
+        }
+        if (VerticalTabsPane())
+        {
+            CaptionWhisperBar().Visibility(_UsesCaptionPill() ? Visibility::Visible : Visibility::Collapsed);
+        }
+    }
+
+    void TerminalPage::_RailRightHeaderPointerMoved(const IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs& e)
+    {
+        if (!_UsesCaptionPill() || e.Pointer().PointerDeviceType() != winrt::Microsoft::UI::Input::PointerDeviceType::Mouse)
+        {
+            return;
+        }
+        const auto header = RailRightHeader();
+        const auto inCorner = e.GetCurrentPoint(header).Position().X >= header.ActualWidth() - 120;
+        if (inCorner)
+        {
+            _pointerInPillCorner = true;
+            _ShowWindowPill();
+        }
+        else if (_pointerInPillCorner)
+        {
+            _pointerInPillCorner = false;
+            _ScheduleHidePaneCornerPill();
+        }
     }
 
     // Like the prototype, the window's pill can't close a lone pane (that would
@@ -9993,11 +10330,19 @@ namespace winrt::TerminalApp::implementation
         ToggleVerticalTabsPane();
     }
 
+    // Menus open toward the window: up from the bottom strip, down from a sidebar.
+    static Controls::Primitives::FlyoutShowOptions _chromeFlyoutOptions(const bool fromBottom)
+    {
+        Controls::Primitives::FlyoutShowOptions options;
+        options.Placement(fromBottom ? Controls::Primitives::FlyoutPlacementMode::TopEdgeAlignedLeft : Controls::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);
+        return options;
+    }
+
     void TerminalPage::_RailWorkspacesClick(const IInspectable& sender, const RoutedEventArgs& /*e*/)
     {
         if (const auto target = sender.try_as<FrameworkElement>(); target && _workspaceFlyout)
         {
-            _workspaceFlyout.ShowAt(target);
+            _workspaceFlyout.ShowAt(target, _chromeFlyoutOptions(_tabsAtBottom));
         }
     }
 
@@ -10016,7 +10361,7 @@ namespace winrt::TerminalApp::implementation
     {
         if (const auto target = sender.try_as<FrameworkElement>(); target && _newTabButton.Flyout())
         {
-            _newTabButton.Flyout().ShowAt(target);
+            _newTabButton.Flyout().ShowAt(target, _chromeFlyoutOptions(_tabsAtBottom));
         }
     }
     winrt::Windows::Foundation::Collections::IVectorView<winrt::Windows::Foundation::Rect> TerminalPage::ChromeBandHoles() const
