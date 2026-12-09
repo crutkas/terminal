@@ -5198,6 +5198,7 @@ namespace winrt::TerminalApp::implementation
         {
             return;
         }
+        _FocusPaneBeforeSheetCloses();
         SettingsSheetHost().Visibility(Visibility::Collapsed);
         SettingsSheetHost().Children().Clear();
         _settingsSheet = nullptr;
@@ -10430,6 +10431,32 @@ namespace winrt::TerminalApp::implementation
         {
             _chromeBandHoles = std::move(holes);
             VerticalTabsPaneChanged.raise(*this, nullptr);
+        }
+    }
+
+    // Closing the settings sheet takes its focused element out of the tree,
+    // and XAML then hands focus to the first tab stop (the workspace button,
+    // with a focus rectangle). While focus is still in the sheet, give it to
+    // the active pane instead (#27). Focus stays inside this window either way.
+    void TerminalPage::_FocusPaneBeforeSheetCloses()
+    {
+        const auto root = _settingsSheet ? _settingsSheet.XamlRoot() : nullptr;
+        if (!root)
+        {
+            return;
+        }
+        const winrt::Microsoft::UI::Xaml::DependencyObject sheet{ _settingsSheet };
+        for (auto node = winrt::Microsoft::UI::Xaml::Input::FocusManager::GetFocusedElement(root).try_as<winrt::Microsoft::UI::Xaml::DependencyObject>(); node;
+             node = winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent(node))
+        {
+            if (node == sheet)
+            {
+                if (const auto tab = _GetFocusedTab())
+                {
+                    tab.Focus(FocusState::Programmatic);
+                }
+                return;
+            }
         }
     }
 

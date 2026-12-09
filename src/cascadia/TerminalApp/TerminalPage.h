@@ -806,7 +806,7 @@ namespace winrt::TerminalApp::implementation
                                                                                      const winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection& connection);
         winrt::Microsoft::Terminal::Control::TermControl _SetupControl(const winrt::Microsoft::Terminal::Control::TermControl& term);
         winrt::Microsoft::Terminal::Control::TermControl _AttachControlToContent(const uint64_t& contentGuid);
-
+        void _FocusPaneBeforeSheetCloses();
         TerminalApp::IPaneContent _makeSettingsContent();
         void _hookUpSettingsUI(const winrt::Microsoft::Terminal::Settings::Editor::MainPage& sui);
         void _OpenSettingsSheet();
