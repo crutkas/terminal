@@ -324,12 +324,9 @@ namespace SettingsModelUnitTests
                 continue;
             }
             Log::Comment(NoThrowString().Format(L"%s (%d)", pair.Value().c_str(), static_cast<int>(pair.Key())));
-            // MultipleActionsArgs has no descriptors (a null view).
+            // Every action returns a view, empty if it has no arguments (#22: MultipleActionsArgs returned null).
             const auto descriptors = access.GetArgDescriptors();
-            if (!descriptors)
-            {
-                continue;
-            }
+            VERIFY_IS_NOT_NULL(descriptors);
             for (const auto& descriptor : descriptors)
             {
                 VERIFY_IS_FALSE(descriptor.Name.empty(), descriptor.Type.c_str());

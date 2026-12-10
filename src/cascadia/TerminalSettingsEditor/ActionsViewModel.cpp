@@ -1132,7 +1132,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void ActionArgsViewModel::Initialize()
     {
         const auto shortcutArgs = _actionAndArgs.Args().as<Model::IActionArgsDescriptorAccess>();
-        if (shortcutArgs)
+        if (shortcutArgs && shortcutArgs.GetArgDescriptors()) // #22: no descriptor view means no editable args
         {
             const auto shortcutArgsDescriptors = shortcutArgs.GetArgDescriptors();
             std::vector<Editor::ArgWrapper> argValues;

@@ -1032,7 +1032,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         }
         winrt::Windows::Foundation::Collections::IVectorView<Model::ArgDescriptor> GetArgDescriptors()
         {
-            return {};
+            return winrt::single_threaded_vector<Model::ArgDescriptor>().GetView();
         }
         IInspectable GetArgAt(uint32_t /*index*/) const
         {
