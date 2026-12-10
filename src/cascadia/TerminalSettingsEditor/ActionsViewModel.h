@@ -86,12 +86,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         void Delete_Click();
         til::typed_event<Editor::CommandViewModel, IInspectable> DeleteRequested;
-
+        Model::Command& _CommittedCommand();
         void AddKeybinding_Click();
-
+        static winrt::hstring _KeyChordCommandID(const winrt::weak_ref<CommandViewModel>& weakThis, const winrt::hstring& id);
         void CancelPendingKeyChordEdit();
         void RemoveMatchingKeyChord(const Control::KeyChord& keys, const Editor::KeyChordViewModel& exclude);
-
+        void _LeaveEditor(const Editor::ActionsViewModel& actionsPageVM);
         // UIA text
         winrt::hstring ActionNameTextBoxAutomationPropName() const;
         winrt::hstring ShortcutActionComboBoxAutomationPropName() const;
@@ -277,7 +277,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void AttemptAddOrModifyKeyChord(const Editor::KeyChordViewModel& senderVM, winrt::hstring commandID, const Control::KeyChord& newKeys, const Control::KeyChord& oldKeys);
         void AddCopiedCommand(const Model::Command& newCommand);
         void RegenerateCommandID(const Model::Command& command);
-
+        winrt::hstring _CommitCurrentCommand();
         Editor::KeyChordViewModel FindKeyChordEditInProgress(const Editor::KeyChordViewModel& exclude) const;
         void CancelPendingKeyChordEdit();
 

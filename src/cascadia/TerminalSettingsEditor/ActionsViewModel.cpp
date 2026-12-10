@@ -106,7 +106,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                     _command.ActionAndArgs(newActionAndArgs);
                     if (_IsNewCommand)
                     {
-                        actionsPageVM.RegenerateCommandID(_command);
+                        actionsPageVM.RegenerateCommandID(_CommittedCommand());
                     }
                     else if (!IsUserAction())
                     {
@@ -135,9 +135,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void CommandViewModel::Name(const winrt::hstring& newName)
     {
-        if (_command.Name() != newName)
+        if (Name() != newName)
         {
-            _command.Name(newName);
+            _CommittedCommand().Name(newName);
             _NotifyChanges(L"DisplayName", L"DisplayNameAndKeyChordAutomationPropName");
             _cachedDisplayName.clear();
         }
@@ -253,7 +253,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         if (const auto actionsPageVM{ _actionsPageVM.get() })
         {
-            get_self<ActionsViewModel>(actionsPageVM)->CancelPendingKeyChordEdit();
+            _LeaveEditor(actionsPageVM);
         }
     }
 
@@ -316,16 +316,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void CommandViewModel::_RegisterKeyChordVMEvents(Editor::KeyChordViewModel kcVM)
     {
         const auto id = ID();
-        kcVM.AddKeyChordRequested([actionsPageVMWeakRef = _actionsPageVM, id](const Editor::KeyChordViewModel& sender, const Control::KeyChord& keys) {
+        kcVM.AddKeyChordRequested([actionsPageVMWeakRef = _actionsPageVM, id, weakThis = get_weak()](const Editor::KeyChordViewModel& sender, const Control::KeyChord& keys) {
             if (const auto actionsPageVM{ actionsPageVMWeakRef.get() })
             {
-                actionsPageVM.AttemptAddOrModifyKeyChord(sender, id, keys, nullptr);
+                actionsPageVM.AttemptAddOrModifyKeyChord(sender, _KeyChordCommandID(weakThis, id), keys, nullptr);
             }
         });
-        kcVM.ModifyKeyChordRequested([actionsPageVMWeakRef = _actionsPageVM, id](const Editor::KeyChordViewModel& sender, const Editor::ModifyKeyChordEventArgs& args) {
+        kcVM.ModifyKeyChordRequested([actionsPageVMWeakRef = _actionsPageVM, id, weakThis = get_weak()](const Editor::KeyChordViewModel& sender, const Editor::ModifyKeyChordEventArgs& args) {
             if (const auto actionsPageVM{ actionsPageVMWeakRef.get() })
             {
-                actionsPageVM.AttemptAddOrModifyKeyChord(sender, id, args.NewKeys(), args.OldKeys());
+                actionsPageVM.AttemptAddOrModifyKeyChord(sender, _KeyChordCommandID(weakThis, id), args.NewKeys(), args.OldKeys());
             }
         });
         kcVM.DeleteKeyChordRequested([&, actionsPageVMWeakRef = _actionsPageVM](const Editor::KeyChordViewModel& sender, const Control::KeyChord& args) {
@@ -429,7 +429,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 {
                     if (const auto actionsPageVM{ weak->_actionsPageVM.get() })
                     {
-                        actionsPageVM.RegenerateCommandID(weak->_command);
+                        actionsPageVM.RegenerateCommandID(weak->_CommittedCommand());
                     }
                 }
                 else if (!weak->IsUserAction())
@@ -1377,7 +1377,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto shortcutAction = _AvailableActionsAndNamesMap.First().Current().Key();
         const auto args = ActionArgFactory::GetEmptyArgsForAction(shortcutAction);
         newCmd.ActionAndArgs(Model::ActionAndArgs{ shortcutAction, args });
-        _Settings.ActionMap().AddAction(newCmd, nullptr);
+        // Not in the settings model yet: it joins on its first real edit (CommandViewModel::_CommittedCommand, #33).
         auto cmdVM{ make_self<CommandViewModel>(newCmd, std::vector<Control::KeyChord>{}, *this, _AvailableActionsAndNamesMap, _NameToActionMap) };
         cmdVM->IsNewCommand(true);
         _RegisterCmdVMEvents(cmdVM);
@@ -1484,7 +1484,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
             if (!Model::KeyChordSerialization::ToString(newKeys).empty())
             {
-                _Settings.ActionMap().AddKeyBinding(newKeys, commandID);
+                _Settings.ActionMap().AddKeyBinding(newKeys, commandID.empty() ? _CommitCurrentCommand() : commandID);
 
                 // update view model
                 auto senderVMImpl{ get_self<KeyChordViewModel>(senderVM) };
@@ -1660,5 +1660,58 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             L"Content",
             false);
         return true;
+    }
+
+    // "Add new shortcut" makes a command that isn't in the settings model yet, so opening it and
+    // leaving again changes nothing (GitHub style would save that change at once, #33). Its first
+    // real edit (action, argument, name or key binding) adds it; AddAction gives it its ID.
+    Model::Command& CommandViewModel::_CommittedCommand()
+    {
+        if (_IsNewCommand && _command.ID().empty())
+        {
+            if (const auto actionsPageVM{ _actionsPageVM.get() })
+            {
+                actionsPageVM.AddCopiedCommand(_command);
+            }
+        }
+        return _command;
+    }
+
+    // A key chord row acts on its command's current ID: changing a new command's action or
+    // arguments regenerates it. Until the command is added, that's empty (see _CommitCurrentCommand).
+    winrt::hstring CommandViewModel::_KeyChordCommandID(const winrt::weak_ref<CommandViewModel>& weakThis, const winrt::hstring& id)
+    {
+        if (const auto self{ weakThis.get() })
+        {
+            return self->_command.ID();
+        }
+        return id;
+    }
+
+    // Leaving the editor: drop an unaccepted key chord, and a new command that was never edited
+    // (it was never added to the settings model, so only its row on the Actions page goes).
+    void CommandViewModel::_LeaveEditor(const Editor::ActionsViewModel& actionsPageVM)
+    {
+        get_self<ActionsViewModel>(actionsPageVM)->CancelPendingKeyChordEdit();
+        if (_IsNewCommand && _command.ID().empty())
+        {
+            const auto commands{ actionsPageVM.CommandList() };
+            uint32_t index{};
+            if (commands && commands.IndexOf(*this, index))
+            {
+                commands.RemoveAt(index);
+            }
+        }
+    }
+
+    // A key binding for a command that isn't in the settings model yet (the editor's new command,
+    // whose key chord rows have no ID) adds the command first, then binds to its new ID (#33).
+    winrt::hstring ActionsViewModel::_CommitCurrentCommand()
+    {
+        if (const auto current{ CurrentCommand() })
+        {
+            return get_self<CommandViewModel>(current)->_CommittedCommand().ID();
+        }
+        return {};
     }
 }
