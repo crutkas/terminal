@@ -1271,8 +1271,8 @@
     <comment>Title of a message shown when the settings file couldn't be written. The changes are kept so the save can be retried.</comment>
   </data>
   <data name="Settings_SaveFailedBar.Message" xml:space="preserve">
-    <value>Another program has settings.json open. Your changes are kept; retry once it's closed.</value>
-    <comment>Explains why saving failed (another program is using the settings file) and that the changes are not lost. Presented with "Settings_SaveFailedBar.Title".</comment>
+    <value>Another program has settings.json open, so this change isn't saved yet. Retry once it's closed. If you close Settings first, the change may be lost.</value>
+    <comment>Explains why saving failed (another program is using the settings file) and that the change can still be saved with Retry. Closing the settings UI tries to save it once more, but if the file is still in use then, the change is lost. Presented with "Settings_SaveFailedBar.Title".</comment>
   </data>
   <data name="Settings_SaveFailedRetryButton.Content" xml:space="preserve">
     <value>Retry</value>
