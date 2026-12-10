@@ -204,14 +204,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void EditAction::ShortcutActionBox_QuerySubmitted(const AutoSuggestBox& sender, const AutoSuggestBoxQuerySubmittedEventArgs& args)
     {
-        const auto submittedText = args.QueryText();
+        const auto submittedText = winrt::unbox_value_or<winrt::hstring>(args.ChosenSuggestion(), args.QueryText());
 
         for (const auto& action : _ViewModel.AvailableShortcutActions())
         {
-            if (action == submittedText)
+            if (til::compare_linguistic_insensitive(action, submittedText) == 0)
             {
-                _ViewModel.ProposedShortcutActionName(winrt::box_value(submittedText));
-                _lastValidAction = submittedText;
+                _ProposeAction(sender, action);
+                _lastValidAction = action;
                 return;
             }
         }
@@ -233,6 +233,18 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (currentText != _lastValidAction && !_lastValidAction.empty())
         {
             box.Text(_lastValidAction);
+        }
+    }
+
+    // Submitting picks an action (a chosen suggestion, or typed text in any case). The box shows
+    // its proper name, and the command only changes if the action did: proposing the same action
+    // again would reset its arguments, and copy an in-box action into the user's settings (#33).
+    void EditAction::_ProposeAction(const AutoSuggestBox& box, const winrt::hstring& action)
+    {
+        box.Text(action);
+        if (action != _lastValidAction)
+        {
+            _ViewModel.ProposedShortcutActionName(winrt::box_value(action));
         }
     }
 }

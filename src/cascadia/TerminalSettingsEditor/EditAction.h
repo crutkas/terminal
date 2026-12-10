@@ -20,7 +20,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         til::property_changed_event PropertyChanged;
 
         WINRT_OBSERVABLE_PROPERTY(Editor::CommandViewModel, ViewModel, PropertyChanged.raise, nullptr);
-
+        void _ProposeAction(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box, const winrt::hstring& action);
         void ShortcutActionBox_GotFocus(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& args);
         void ShortcutActionBox_GettingFocus(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::GettingFocusEventArgs& args);
         void ShortcutActionBox_TextChanged(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& sender, const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBoxTextChangedEventArgs& args);
