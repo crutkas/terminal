@@ -97,6 +97,50 @@ namespace SettingsModelUnitTests
                         "brightPurple": "#B4009E",
                         "brightCyan": "#61D6D6",
                         "brightWhite": "#F2F2F2"
+                    },
+                    {
+                        "name": "One Half Dark",
+                        "foreground": "#DCDFE4",
+                        "background": "#282C34",
+                        "cursorColor": "#FFFFFF",
+                        "black": "#282C34",
+                        "red": "#E06C75",
+                        "green": "#98C379",
+                        "yellow": "#E5C07B",
+                        "blue": "#61AFEF",
+                        "purple": "#C678DD",
+                        "cyan": "#56B6C2",
+                        "white": "#DCDFE4",
+                        "brightBlack": "#5A6374",
+                        "brightRed": "#E06C75",
+                        "brightGreen": "#98C379",
+                        "brightYellow": "#E5C07B",
+                        "brightBlue": "#61AFEF",
+                        "brightPurple": "#C678DD",
+                        "brightCyan": "#56B6C2",
+                        "brightWhite": "#DCDFE4"
+                    },
+                    {
+                        "name": "One Half Light",
+                        "foreground": "#383A42",
+                        "background": "#FAFAFA",
+                        "cursorColor": "#4F525D",
+                        "black": "#383A42",
+                        "red": "#E45649",
+                        "green": "#50A14F",
+                        "yellow": "#C18301",
+                        "blue": "#0184BC",
+                        "purple": "#A626A4",
+                        "cyan": "#0997B3",
+                        "white": "#FAFAFA",
+                        "brightBlack": "#4F525D",
+                        "brightRed": "#DF6C75",
+                        "brightGreen": "#98C379",
+                        "brightYellow": "#E4C07A",
+                        "brightBlue": "#61AFEF",
+                        "brightPurple": "#C577DD",
+                        "brightCyan": "#56B5C1",
+                        "brightWhite": "#FFFFFF"
                     }
                 ]
             })" };
@@ -728,7 +772,7 @@ namespace SettingsModelUnitTests
                 },
                 {
                     "name" : "profile2"
-                    // Will use the Profile default value, "Campbell"
+                    // Will use the Profile default value, "One Half Dark" / "One Half Light"
                 }
             ]
         })" };
@@ -739,10 +783,15 @@ namespace SettingsModelUnitTests
         VERIFY_ARE_EQUAL(SettingsLoadWarnings::UnknownColorScheme, settings->Warnings().GetAt(0));
 
         VERIFY_ARE_EQUAL(3u, settings->AllProfiles().Size());
-        for (const auto& profile : settings->AllProfiles())
+        const auto& profile0{ settings->AllProfiles().GetAt(0) };
+        VERIFY_ARE_EQUAL(L"Campbell", profile0.DefaultAppearance().DarkColorSchemeName());
+        VERIFY_ARE_EQUAL(L"Campbell", profile0.DefaultAppearance().LightColorSchemeName());
+        // The invalid scheme is cleared, so profile1 falls back to the default like profile2.
+        for (const auto i : { 1u, 2u })
         {
-            VERIFY_ARE_EQUAL(L"Campbell", profile.DefaultAppearance().DarkColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell", profile.DefaultAppearance().LightColorSchemeName());
+            const auto& profile{ settings->AllProfiles().GetAt(i) };
+            VERIFY_ARE_EQUAL(L"One Half Dark", profile.DefaultAppearance().DarkColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Light", profile.DefaultAppearance().LightColorSchemeName());
         }
     }
 

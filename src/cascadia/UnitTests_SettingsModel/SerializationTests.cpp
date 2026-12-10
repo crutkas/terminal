@@ -719,7 +719,7 @@ namespace SettingsModelUnitTests
                     "cyan": "#121314",
                     "foreground": "#121314",
                     "green": "#121314",
-                    "name": "Campbell",
+                    "name": "One Half Dark",
                     "purple": "#121314",
                     "red": "#121314",
                     "selectionBackground": "#121314",
@@ -759,7 +759,7 @@ namespace SettingsModelUnitTests
             "profiles":
             {
                 "defaults": {
-                    "colorScheme": "Campbell (modified)"
+                    "colorScheme": { "dark": "One Half Dark (modified)" }
                 },
                 "list":
                 [
@@ -792,7 +792,7 @@ namespace SettingsModelUnitTests
                     "cyan": "#121314",
                     "foreground": "#121314",
                     "green": "#121314",
-                    "name": "Campbell",
+                    "name": "One Half Dark",
                     "purple": "#121314",
                     "red": "#121314",
                     "selectionBackground": "#121314",

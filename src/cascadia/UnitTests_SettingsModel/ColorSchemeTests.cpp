@@ -523,7 +523,7 @@ namespace SettingsModelUnitTests
                     "cyan": "#3A96DD",
                     "foreground": "#CCCCCC",
                     "green": "#13A10E",
-                    "name": "Campbell",
+                    "name": "One Half Dark",
                     "purple": "#881798",
                     "red": "#C50F1F",
                     "selectionBackground": "#FFFFFF",
@@ -556,10 +556,10 @@ namespace SettingsModelUnitTests
         })" };
         static constexpr std::string_view userSettings{ R"({
             "profiles": {
-                "defaults": { }, // We should insert Campbell here
+                "defaults": { }, // We should insert One Half Dark here
                 "list": [
                     {
-                        "name" : "profile0" // Does not specify Campbell, should not be edited!
+                        "name" : "profile0" // Does not specify One Half Dark, should not be edited!
                     },
                     {
                         "name" : "profile1",
@@ -567,19 +567,19 @@ namespace SettingsModelUnitTests
                     },
                     {
                         "name" : "profile2",
-                        "colorScheme": "Campbell" // Direct specification should be replaced
+                        "colorScheme": "One Half Dark" // Direct specification should be replaced
                     },
                     {
                         "name" : "profile3",
                         "unfocusedAppearance": {
-                            "colorScheme": "Campbell" // Direct specification should be replaced
+                            "colorScheme": "One Half Dark" // Direct specification should be replaced
                         }
                     },
                     {
                         "name" : "profile4",
                         "unfocusedAppearance": {
                             "colorScheme": {
-                                "dark": "Campbell" // Direct specification should be replaced
+                                "dark": "One Half Dark" // Direct specification should be replaced
                             }
                         }
                     }
@@ -602,7 +602,7 @@ namespace SettingsModelUnitTests
                     "cyan": "#121314",
                     "foreground": "#121314",
                     "green": "#121314",
-                    "name": "Campbell",
+                    "name": "One Half Dark",
                     "purple": "#121314",
                     "red": "#121314",
                     "selectionBackground": "#121314",
@@ -612,31 +612,31 @@ namespace SettingsModelUnitTests
             ]
         })" };
 
-        // The user has a copy of Campbell that they have modified.
-        // Profile 0 inherited its default value from the compiled-in settings ("Campbell"),
+        // The user has a copy of One Half Dark that they have modified.
+        // Profile 0 inherited its default dark scheme from the compiled-in settings ("One Half Dark"),
         // but through the user's perspective _they changed the values in the default scheme._
         // Therefore, we need to retarget any profile with the compiled-in defaults to the
-        // new copy of Campbell.
+        // new copy of One Half Dark. The default light scheme ("One Half Light") wasn't modified.
         //
         // Critically, we need to make sure that we do this at the lowest layer that will apply
         // to the most profiles... otherwise we'll make the settings really annoying by putting
-        // in so many references to Campbell (modified)
+        // in so many references to One Half Dark (modified)
 
         const auto settings = winrt::make_self<CascadiaSettings>(userSettings, inboxSettings);
 
         const auto defaults{ settings->ProfileDefaults() };
-        VERIFY_IS_TRUE(defaults.DefaultAppearance().HasLightColorSchemeName());
-        VERIFY_ARE_EQUAL(L"Campbell (modified)", defaults.DefaultAppearance().LightColorSchemeName());
+        VERIFY_IS_FALSE(defaults.DefaultAppearance().HasLightColorSchemeName());
+        VERIFY_ARE_EQUAL(L"One Half Light", defaults.DefaultAppearance().LightColorSchemeName());
         VERIFY_IS_TRUE(defaults.DefaultAppearance().HasDarkColorSchemeName());
-        VERIFY_ARE_EQUAL(L"Campbell (modified)", defaults.DefaultAppearance().DarkColorSchemeName());
+        VERIFY_ARE_EQUAL(L"One Half Dark (modified)", defaults.DefaultAppearance().DarkColorSchemeName());
 
         const auto& profiles{ settings->AllProfiles() };
         {
             const auto& prof0{ profiles.GetAt(0) };
             VERIFY_IS_FALSE(prof0.DefaultAppearance().HasLightColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof0.DefaultAppearance().LightColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Light", prof0.DefaultAppearance().LightColorSchemeName());
             VERIFY_IS_FALSE(prof0.DefaultAppearance().HasDarkColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof0.DefaultAppearance().DarkColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Dark (modified)", prof0.DefaultAppearance().DarkColorSchemeName());
         }
         {
             const auto& prof1{ profiles.GetAt(1) };
@@ -648,35 +648,35 @@ namespace SettingsModelUnitTests
         {
             const auto& prof2{ profiles.GetAt(2) };
             VERIFY_IS_TRUE(prof2.DefaultAppearance().HasLightColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof2.DefaultAppearance().LightColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Dark (modified)", prof2.DefaultAppearance().LightColorSchemeName());
             VERIFY_IS_TRUE(prof2.DefaultAppearance().HasDarkColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof2.DefaultAppearance().DarkColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Dark (modified)", prof2.DefaultAppearance().DarkColorSchemeName());
         }
         {
             const auto& prof3{ profiles.GetAt(3) };
             VERIFY_IS_FALSE(prof3.DefaultAppearance().HasLightColorSchemeName());
             VERIFY_IS_TRUE(prof3.UnfocusedAppearance().HasLightColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof3.DefaultAppearance().LightColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof3.UnfocusedAppearance().LightColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Light", prof3.DefaultAppearance().LightColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Dark (modified)", prof3.UnfocusedAppearance().LightColorSchemeName());
 
             VERIFY_IS_FALSE(prof3.DefaultAppearance().HasDarkColorSchemeName());
             VERIFY_IS_TRUE(prof3.UnfocusedAppearance().HasDarkColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof3.DefaultAppearance().DarkColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof3.UnfocusedAppearance().DarkColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Dark (modified)", prof3.DefaultAppearance().DarkColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Dark (modified)", prof3.UnfocusedAppearance().DarkColorSchemeName());
         }
         {
             const auto& prof4{ profiles.GetAt(4) };
 
             VERIFY_IS_FALSE(prof4.DefaultAppearance().HasLightColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof4.DefaultAppearance().LightColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Light", prof4.DefaultAppearance().LightColorSchemeName());
             VERIFY_IS_FALSE(prof4.DefaultAppearance().HasDarkColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof4.DefaultAppearance().DarkColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Dark (modified)", prof4.DefaultAppearance().DarkColorSchemeName());
 
             VERIFY_IS_FALSE(prof4.UnfocusedAppearance().HasLightColorSchemeName()); // Inherited, did not specify
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof4.UnfocusedAppearance().LightColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Light", prof4.UnfocusedAppearance().LightColorSchemeName());
 
             VERIFY_IS_TRUE(prof4.UnfocusedAppearance().HasDarkColorSchemeName()); // Locally overridden, locally overwritten
-            VERIFY_ARE_EQUAL(L"Campbell (modified)", prof4.UnfocusedAppearance().DarkColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Dark (modified)", prof4.UnfocusedAppearance().DarkColorSchemeName());
         }
     }
 
@@ -900,16 +900,16 @@ namespace SettingsModelUnitTests
 
         // VERIFY PROFILES
         const auto defaults{ settings->ProfileDefaults() };
-        VERIFY_IS_FALSE(defaults.DefaultAppearance().HasLightColorSchemeName()); // User did not specify Campbell, Fragment edited it
-        VERIFY_ARE_EQUAL(L"Campbell", defaults.DefaultAppearance().LightColorSchemeName());
-        VERIFY_IS_FALSE(defaults.DefaultAppearance().HasDarkColorSchemeName()); // User did not specify Campbell, Fragment edited it
-        VERIFY_ARE_EQUAL(L"Campbell", defaults.DefaultAppearance().DarkColorSchemeName());
+        VERIFY_IS_FALSE(defaults.DefaultAppearance().HasLightColorSchemeName()); // User did not specify a scheme; the default (One Half) isn't modified
+        VERIFY_ARE_EQUAL(L"One Half Light", defaults.DefaultAppearance().LightColorSchemeName());
+        VERIFY_IS_FALSE(defaults.DefaultAppearance().HasDarkColorSchemeName()); // User did not specify a scheme; the default (One Half) isn't modified
+        VERIFY_ARE_EQUAL(L"One Half Dark", defaults.DefaultAppearance().DarkColorSchemeName());
 
         const auto& profiles{ settings->AllProfiles() };
         {
             const auto& prof0{ profiles.GetAt(0) };
-            VERIFY_ARE_EQUAL(L"Campbell", prof0.DefaultAppearance().LightColorSchemeName());
-            VERIFY_ARE_EQUAL(L"Campbell", prof0.DefaultAppearance().DarkColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Light", prof0.DefaultAppearance().LightColorSchemeName());
+            VERIFY_ARE_EQUAL(L"One Half Dark", prof0.DefaultAppearance().DarkColorSchemeName());
         }
         {
             const auto& prof1{ profiles.GetAt(1) };
