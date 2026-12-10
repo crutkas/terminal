@@ -3148,7 +3148,7 @@ This action is applied immediately and cannot be undone.</value>
     <comment>Header for a setting that chooses where the window shows its tabs: across the top, in a sidebar on the left or right, or along the bottom.</comment>
   </data>
   <data name="Globals_TabsPosition.Description" xml:space="preserve">
-    <value>Where the window shows its tabs: top, left, right or bottom.</value>
+    <value>Where the window shows its tabs</value>
     <comment>Description for the "Tab orientation" setting.</comment>
   </data>
   <data name="Globals_TabsPositionComboBox.PlaceholderText" xml:space="preserve">
