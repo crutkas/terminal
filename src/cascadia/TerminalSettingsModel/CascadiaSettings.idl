@@ -30,7 +30,7 @@ namespace Microsoft.Terminal.Settings.Model
 
         CascadiaSettings Copy();
         void ResetApplicationState();
-        void ResetToDefaultSettings();
+        Boolean ResetToDefaultSettings();
         Boolean WriteSettingsToDisk();
         String SerializeToJson();
         void LogSettingChanges(Boolean isJsonLoad);

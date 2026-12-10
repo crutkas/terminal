@@ -1610,10 +1610,10 @@ void CascadiaSettings::ResetApplicationState() const
     state.Flush();
 }
 
-void CascadiaSettings::ResetToDefaultSettings()
+bool CascadiaSettings::ResetToDefaultSettings()
 {
-    ApplicationState::SharedInstance().Reset();
-    _writeSettingsToDisk(LoadStringResource(IDR_USER_DEFAULTS));
+    // ApplicationState is reset only once the defaults are on disk (#34).
+    return _writeDefaultSettingsThenResetState();
 }
 
 // Method Description:
@@ -2029,4 +2029,23 @@ void CascadiaSettings::_writeSettingsFileWithRetry(const std::filesystem::path& 
             Sleep(backoffMs[attempt]);
         }
     }
+}
+
+// Reset to default settings writes the defaults straight to settings.json. Like WriteSettingsToDisk,
+// a write that still fails after the retries is a warning, not a crash: settings.json and
+// ApplicationState both stay as they were, and the settings UI says so.
+bool CascadiaSettings::_writeDefaultSettingsThenResetState()
+{
+    try
+    {
+        _writeSettingsToDisk(LoadStringResource(IDR_USER_DEFAULTS));
+    }
+    catch (...)
+    {
+        LOG_CAUGHT_EXCEPTION();
+        _warnings.Append(SettingsLoadWarnings::FailedToWriteToSettings);
+        return false;
+    }
+    ApplicationState::SharedInstance().Reset();
+    return true;
 }

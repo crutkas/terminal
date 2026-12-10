@@ -2864,6 +2864,14 @@ This action is applied immediately and cannot be undone.</value>
   <data name="Settings_ResetToDefaultSettingsConfirmationButton.Content" xml:space="preserve">
     <value>Yes, reset my settings</value>
   </data>
+  <data name="Settings_ResetToDefaultSettingsFailedBar.Title" xml:space="preserve">
+    <value>Couldn't reset settings</value>
+    <comment>Title of a message shown when resetting the settings to their defaults failed and nothing was changed.</comment>
+  </data>
+  <data name="Settings_ResetToDefaultSettingsFailedBar.Message" xml:space="preserve">
+    <value>Another program has settings.json open. Try again once it's closed.</value>
+    <comment>Explains why resetting the settings failed (another program is using the settings file) and that the user can reset again later. Presented with "Settings_ResetToDefaultSettingsFailedBar.Title".</comment>
+  </data>
   <data name="Settings_ResetApplicationStateConfirmationButton.Content" xml:space="preserve">
     <value>Yes, clear the cache</value>
   </data>

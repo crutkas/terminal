@@ -46,7 +46,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
             TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
 
-        _settings.ResetToDefaultSettings();
+        ResetFailed(!_settings.ResetToDefaultSettings());
     }
 
     Compatibility::Compatibility()

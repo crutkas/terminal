@@ -171,7 +171,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         Model::ActionMap ActionMap() const noexcept;
         winrt::Windows::Foundation::Collections::IVectorView<Model::ExtensionPackage> Extensions();
         void ResetApplicationState() const;
-        void ResetToDefaultSettings();
+        bool ResetToDefaultSettings();
         bool WriteSettingsToDisk();
         winrt::hstring SerializeToJson() const;
         Json::Value ToJson() const;
@@ -215,7 +215,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         void _resolveDefaultProfile() const;
         void _resolveNewTabMenuProfiles() const;
         void _resolveNewTabMenuProfilesSet(const winrt::Windows::Foundation::Collections::IVector<Model::NewTabMenuEntry> entries, winrt::Windows::Foundation::Collections::IMap<int, Model::Profile>& remainingProfiles, Model::RemainingProfilesEntry& remainingProfilesEntry) const;
-
+        bool _writeDefaultSettingsThenResetState();
         void _validateSettings();
         void _validateAllSchemesExist();
         void _resolveSingleMediaResource(OriginTag origin, std::wstring_view basePath, const Model::IMediaResource& resource);

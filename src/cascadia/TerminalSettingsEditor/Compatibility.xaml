@@ -153,6 +153,11 @@
                 </Button.Flyout>
             </Button>
         </local:SettingsCard>
+        <!--  A reset that couldn't write settings.json (#34) changed nothing; say so here, where it was asked for.  -->
+        <muxc:InfoBar x:Name="ResetToDefaultSettingsFailedBar"
+                      x:Uid="Settings_ResetToDefaultSettingsFailedBar"
+                      IsOpen="{x:Bind ViewModel.ResetFailed, Mode=TwoWay}"
+                      Severity="Error" />
 
         <!--  Debug Features  -->
         <local:SettingsCard x:Name="DebugFeaturesEnabled"
