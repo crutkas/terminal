@@ -2034,11 +2034,62 @@ void CascadiaSettings::_writeSettingsFileWithRetry(const std::filesystem::path& 
 // Reset to default settings writes the defaults straight to settings.json. Like WriteSettingsToDisk,
 // a write that still fails after the retries is a warning, not a crash: settings.json and
 // ApplicationState both stay as they were, and the settings UI says so.
+//
+// #37: the defaults are what a first run writes (LoadAll without a settings.json): the user
+// defaults plus the generated profiles, PowerShell 7 as the default profile when it's installed
+// and cmd's localized name. A first run resets ApplicationState before it loads. Reset mustn't
+// touch it until the write lands, so this builds the defaults as if it were empty and records
+// the generated profiles afterwards, like DisableDeletedProfiles does on a first run.
 bool CascadiaSettings::_writeDefaultSettingsThenResetState()
 {
+    std::string contents;
+    std::unordered_set<winrt::guid> generatedProfiles;
     try
     {
-        _writeSettingsToDisk(LoadStringResource(IDR_USER_DEFAULTS));
+        SettingsLoader loader{ LoadStringResource(IDR_USER_DEFAULTS), LoadStringResource(IDR_DEFAULTS) };
+        const auto userProfileCount = loader.userSettings.profiles.size();
+
+        winrt::hstring baseUserSettingsPath{ GetBaseSettingsPath().native() };
+        loader.userSettings.baseLayerProfile->SourceBasePath = baseUserSettingsPath;
+        loader.userSettings.globals->SourceBasePath = baseUserSettingsPath;
+        for (auto&& userProfile : loader.userSettings.profiles)
+        {
+            userProfile->SourceBasePath = baseUserSettingsPath;
+        }
+
+        loader.GenerateProfiles();
+        loader.ApplyRuntimeInitialSettings();
+        loader.MergeInboxIntoUserSettings();
+        loader.FindFragmentsAndMergeIntoUserSettings(false /*generateExtensionPackages*/);
+        loader.FinalizeLayering();
+        loader.FixupUserSettings();
+
+        // DisableDeletedProfiles and AddDynamicProfileFolders read and update ApplicationState,
+        // so they're skipped here. With an empty state every generated profile is new (recorded
+        // below), and the reload after the reset adds the SSH folder, if there is one.
+        for (auto it = loader.userSettings.profiles.begin() + userProfileCount; it != loader.userSettings.profiles.end(); ++it)
+        {
+            generatedProfiles.emplace((*it)->Guid());
+        }
+
+        const auto defaults = winrt::make_self<CascadiaSettings>(std::move(loader));
+        Json::StreamWriterBuilder wbuilder;
+        wbuilder.settings_["enableYAMLCompatibility"] = true; // suppress spaces around colons
+        wbuilder.settings_["indentation"] = "    ";
+        wbuilder.settings_["precision"] = 6; // prevent values like 1.1000000000000001
+        contents = Json::writeString(wbuilder, defaults->ToJson());
+    }
+    catch (...)
+    {
+        // Fall back to the plain template; the next load generates the profiles.
+        LOG_CAUGHT_EXCEPTION();
+        contents = LoadStringResource(IDR_USER_DEFAULTS);
+        generatedProfiles.clear();
+    }
+
+    try
+    {
+        _writeSettingsToDisk(contents);
     }
     catch (...)
     {
@@ -2046,6 +2097,12 @@ bool CascadiaSettings::_writeDefaultSettingsThenResetState()
         _warnings.Append(SettingsLoadWarnings::FailedToWriteToSettings);
         return false;
     }
-    ApplicationState::SharedInstance().Reset();
+
+    const auto state = winrt::get_self<ApplicationState>(ApplicationState::SharedInstance());
+    state->Reset();
+    if (!generatedProfiles.empty())
+    {
+        state->GeneratedProfiles(generatedProfiles);
+    }
     return true;
 }
