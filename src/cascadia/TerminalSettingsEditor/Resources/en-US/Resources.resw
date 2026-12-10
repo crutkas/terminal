@@ -3143,13 +3143,21 @@ This action is applied immediately and cannot be undone.</value>
     <value>Hide Terminal in the notification area when it is minimized</value>
     <comment>Description for the minimize to notification area setting.</comment>
   </data>
-  <data name="Globals_UseVerticalTabs.Header" xml:space="preserve">
-    <value>Vertical tabs</value>
-    <comment>Header for a setting that shows tabs in a pane on the left side of the window instead of across the top.</comment>
+  <data name="Globals_TabsPosition.Header" xml:space="preserve">
+    <value>Tab orientation</value>
+    <comment>Header for a setting that chooses where the window shows its tabs: across the top, in a sidebar on the left or right, or along the bottom.</comment>
   </data>
-  <data name="Globals_UseVerticalTabs.Description" xml:space="preserve">
-    <value>Show tabs in a collapsible pane on the left side of the window</value>
-    <comment>Description for the vertical tabs setting.</comment>
+  <data name="Globals_TabsPosition.Description" xml:space="preserve">
+    <value>Where the window shows its tabs: top, left, right or bottom.</value>
+    <comment>Description for the "Tab orientation" setting.</comment>
+  </data>
+  <data name="Globals_TabsPositionComboBox.PlaceholderText" xml:space="preserve">
+    <value>Classic vertical tabs</value>
+    <comment>Shown in the "Tab orientation" dropdown instead of a choice while the older vertical tabs setting is on. Those vertical tabs are a collapsible pane on the left of the window.</comment>
+  </data>
+  <data name="Globals_TabsPositionClassicNote" xml:space="preserve">
+    <value>Classic vertical tabs are on. Choose an orientation to replace them.</value>
+    <comment>A note under the "Tab orientation" setting while the older vertical tabs setting is on. Choosing any value in the dropdown turns that setting off.</comment>
   </data>
   <data name="Settings_SheetProductName" xml:space="preserve">
     <value>Windows Terminal</value>

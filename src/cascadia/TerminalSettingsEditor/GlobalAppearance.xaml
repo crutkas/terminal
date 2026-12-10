@@ -414,14 +414,19 @@
             </local:SettingsExpander.Items>
         </local:SettingsExpander>
 
-        <!--  Vertical tabs  -->
-        <local:SettingsCard x:Name="UseVerticalTabs"
-                            x:Uid="Globals_UseVerticalTabs">
+        <!--  Tab orientation ("tabsPosition"; choosing one also turns off the classic "useVerticalTabs")  -->
+        <local:SettingsCard x:Name="TabsPosition"
+                            x:Uid="Globals_TabsPosition"
+                            Note="{x:Bind ViewModel.TabsPositionNote, Mode=OneWay}">
             <local:SettingsCard.HeaderIcon>
                 <FontIcon Glyph="&#xE8A0;" />
             </local:SettingsCard.HeaderIcon>
-            <ToggleSwitch IsOn="{x:Bind ViewModel.UseVerticalTabs, Mode=TwoWay}"
-                          Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+            <ComboBox x:Uid="Globals_TabsPositionComboBox"
+                      AutomationProperties.AccessibilityView="Content"
+                      ItemTemplate="{StaticResource EnumComboBoxTemplate}"
+                      ItemsSource="{x:Bind ViewModel.TabsPositionList, Mode=OneWay}"
+                      SelectedItem="{x:Bind ViewModel.CurrentTabsPosition, Mode=TwoWay}"
+                      Style="{StaticResource ComboBoxSettingStyle}" />
         </local:SettingsCard>
 
         <!--  Position of new tab  -->

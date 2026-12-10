@@ -65,6 +65,18 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void _UpdateThemeList();
         bool _isOnlyThemeSelected(std::wstring_view name) const;
         void _selectTheme(const winrt::hstring& name);
+
+        // "Tab orientation" (tabsPosition); it also turns off the classic "useVerticalTabs".
+    public:
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> TabsPositionList();
+        winrt::Windows::Foundation::IInspectable CurrentTabsPosition();
+        void CurrentTabsPosition(const winrt::Windows::Foundation::IInspectable& enumEntry);
+        winrt::hstring TabsPositionNote();
+
+    private:
+        bool _ClassicVerticalTabsOn() const;
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::EnumEntry> _TabsPositionList;
+        winrt::Windows::Foundation::Collections::IMap<Model::TabsPosition, Editor::EnumEntry> _TabsPositionMap;
     };
 };
 

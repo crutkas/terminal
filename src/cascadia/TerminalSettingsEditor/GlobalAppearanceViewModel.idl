@@ -29,6 +29,12 @@ namespace Microsoft.Terminal.Settings.Editor
         IInspectable CurrentTabWidthMode;
         Windows.Foundation.Collections.IObservableVector<Microsoft.Terminal.Settings.Editor.EnumEntry> TabWidthModeList { get; };
 
+        // "tabsPosition" as the "Tab orientation" dropdown. Choosing a position also turns
+        // off the classic "useVerticalTabs"; TabsPositionNote says when those are on.
+        IInspectable CurrentTabsPosition;
+        Windows.Foundation.Collections.IObservableVector<Microsoft.Terminal.Settings.Editor.EnumEntry> TabsPositionList { get; };
+        String TabsPositionNote { get; };
+
         Boolean InvertedDisableAnimations;
 
         // settingsUiStyle as an on/off switch: on is "github", off is the default style.

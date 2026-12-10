@@ -250,4 +250,65 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             AlwaysShowTabs(true);
         }
     }
+
+    // "Tab orientation" is "tabsPosition", and it owns tab placement: choosing any position
+    // also turns off the classic vertical tabs ("useVerticalTabs", which only show with
+    // "top"). While those are on, nothing is selected, so that even Top counts as a choice.
+    bool GlobalAppearanceViewModel::_ClassicVerticalTabsOn() const
+    {
+        return _WindowSettings.UseVerticalTabs() && _WindowSettings.TabsPosition() == Model::TabsPosition::Top;
+    }
+
+    IObservableVector<Editor::EnumEntry> GlobalAppearanceViewModel::TabsPositionList()
+    {
+        if (!_TabsPositionList)
+        {
+            // Top, Left, Right, Bottom: the same names as the Tabs position action's dropdown.
+            INITIALIZE_BINDABLE_ENUM_SETTING(TabsPosition, TabsPosition, Model::TabsPosition, L"Actions_TabsPosition", L"Content");
+        }
+        return _TabsPositionList;
+    }
+
+    winrt::Windows::Foundation::IInspectable GlobalAppearanceViewModel::CurrentTabsPosition()
+    {
+        if (_ClassicVerticalTabsOn())
+        {
+            return nullptr;
+        }
+        TabsPositionList();
+        return winrt::box_value<Editor::EnumEntry>(_TabsPositionMap.Lookup(_WindowSettings.TabsPosition()));
+    }
+
+    void GlobalAppearanceViewModel::CurrentTabsPosition(const winrt::Windows::Foundation::IInspectable& enumEntry)
+    {
+        const auto entry = enumEntry.try_as<Editor::EnumEntry>();
+        if (!entry)
+        {
+            return;
+        }
+        const auto position = winrt::unbox_value<Model::TabsPosition>(entry.EnumValue());
+        // Only a real choice changes anything (#33): the dropdown settling on the current value doesn't.
+        if (!_ClassicVerticalTabsOn() && position == _WindowSettings.TabsPosition())
+        {
+            return;
+        }
+        if (_WindowSettings.UseVerticalTabs())
+        {
+            _WindowSettings.ClearUseVerticalTabs();
+            if (_WindowSettings.UseVerticalTabs())
+            {
+                _WindowSettings.UseVerticalTabs(false);
+            }
+        }
+        if (position != _WindowSettings.TabsPosition())
+        {
+            _WindowSettings.TabsPosition(position);
+        }
+        _NotifyChanges(L"CurrentTabsPosition", L"TabsPositionNote");
+    }
+
+    winrt::hstring GlobalAppearanceViewModel::TabsPositionNote()
+    {
+        return _ClassicVerticalTabsOn() ? RS_(L"Globals_TabsPositionClassicNote") : winrt::hstring{};
+    }
 }
