@@ -63,7 +63,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void ResetButton_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
         void BreadcrumbBar_ItemClicked(const Microsoft::UI::Xaml::Controls::BreadcrumbBar& sender, const Microsoft::UI::Xaml::Controls::BreadcrumbBarItemClickedEventArgs& args);
         void SheetCloseButton_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
-
+        void SaveFailedRetry_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& args);
         void SetHostingWindow(uint64_t hostingWindow) noexcept;
         bool TryPropagateHostingWindow(IInspectable object) noexcept;
         uint64_t GetHostingWindow() const noexcept;
@@ -96,6 +96,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void _saveNow(const winrt::hstring& json);
         void _flushPendingChanges();
         void _RequestClose();
+        // A save that didn't land (#34): the state it tried, and the sheet's one refusal to close.
+        winrt::hstring _failedJson;
+        bool _closeDespiteFailedSave{ false };
+        void _SaveFailed(const winrt::hstring& json);
+        void _DismissSaveFailed();
+        void _ClearPendingSave();
+        void _CloseUnlessSaveFailed();
         void _ApplySheetChrome();
         void _UpdateSheetNavItems();
         void _UpdateSheetNavIcons();

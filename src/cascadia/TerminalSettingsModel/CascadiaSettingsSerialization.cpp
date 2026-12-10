@@ -1656,7 +1656,7 @@ winrt::hstring CascadiaSettings::SerializeToJson() const
 void CascadiaSettings::_writeSettingsToDisk(std::string_view contents)
 {
     FILETIME lastWriteTime{};
-    til::io::write_utf8_string_to_file_atomic(_settingsPath(), contents, &lastWriteTime);
+    _writeSettingsFileWithRetry(_settingsPath(), contents, &lastWriteTime);
 
     _hash = _calculateHash(contents, lastWriteTime);
 
@@ -1991,6 +1991,42 @@ void CascadiaSettings::LogSettingChanges(bool isJsonLoad) const
                               TraceLoggingValue(distribution, "Distribution"),
                               TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
                               TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
+        }
+    }
+}
+
+// #34: Saving writes settings.json.tmp and renames it over settings.json. The rename fails
+// (sharing violation or access denied) while another process has settings.json open, even
+// just to read it: an editor, a sync client, a virus scanner. Those are usually brief, so
+// try again a few times, about half a second in all, before giving up.
+void CascadiaSettings::_writeSettingsFileWithRetry(const std::filesystem::path& path, std::string_view contents, FILETIME* lastWriteTime)
+{
+    static constexpr DWORD backoffMs[]{ 25, 50, 100, 150, 175 };
+    for (size_t attempt = 0;; ++attempt)
+    {
+        try
+        {
+            til::io::write_utf8_string_to_file_atomic(path, contents, lastWriteTime);
+            return;
+        }
+        catch (const wil::ResultException& e)
+        {
+            const auto hr = e.GetErrorCode();
+            const auto busy = hr == HRESULT_FROM_WIN32(ERROR_SHARING_VIOLATION) || hr == HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED) || hr == HRESULT_FROM_WIN32(ERROR_LOCK_VIOLATION);
+            if (!busy || attempt == std::size(backoffMs))
+            {
+                // The change stays pending in the caller; don't leave the unsaved copy behind.
+                std::error_code ec;
+                const auto resolved = std::filesystem::is_symlink(path, ec) ? std::filesystem::canonical(path, ec) : path;
+                if (!ec && !resolved.empty())
+                {
+                    auto tmpPath = resolved;
+                    tmpPath += L".tmp";
+                    std::filesystem::remove(tmpPath, ec);
+                }
+                throw;
+            }
+            Sleep(backoffMs[attempt]);
         }
     }
 }

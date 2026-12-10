@@ -211,7 +211,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         Model::Profile _getProfileForCommandLine(const winrt::hstring& commandLine) const;
         void _refreshDefaultTerminals();
         void _writeSettingsToDisk(std::string_view contents);
-
+        static void _writeSettingsFileWithRetry(const std::filesystem::path& path, std::string_view contents, FILETIME* lastWriteTime);
         void _resolveDefaultProfile() const;
         void _resolveNewTabMenuProfiles() const;
         void _resolveNewTabMenuProfilesSet(const winrt::Windows::Foundation::Collections::IVector<Model::NewTabMenuEntry> entries, winrt::Windows::Foundation::Collections::IMap<int, Model::Profile>& remainingProfiles, Model::RemainingProfilesEntry& remainingProfilesEntry) const;

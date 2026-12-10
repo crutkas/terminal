@@ -1065,9 +1065,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             SaveBar().Visibility(Visibility::Collapsed);
             if (json == _savedJson)
             {
-                _pendingJson = {};
+                _ClearPendingSave();
             }
-            else if (json == _pendingJson)
+            else if (json == _pendingJson && json != _failedJson)
             {
                 _saveNow(json);
             }
@@ -1087,9 +1087,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _settingsClone.LogSettingChanges(false);
         if (!_settingsClone.WriteSettingsToDisk())
         {
-            ShowLoadWarningsDialog.raise(*this, _settingsClone.Warnings());
+            return _SaveFailed(json);
         }
-        // Even if the write failed, don't retry this same state on every tick.
+        _DismissSaveFailed();
         _savedJson = json;
         _lastWrittenJson = json;
         _pendingJson = {};
@@ -1116,7 +1116,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             if (const auto self = weakThis.get())
             {
                 self->_flushPendingChanges();
-                self->CloseRequested.raise(*self, nullptr);
+                self->_CloseUnlessSaveFailed();
             }
         });
     }
@@ -1926,5 +1926,49 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
         }
         return nullptr;
+    }
+
+    // #34: the save didn't land (another program kept settings.json open through the model's
+    // retries). Keep the change pending and say so without blocking. The timer doesn't retry
+    // this same state on every tick: Retry, the next change, or closing the sheet tries again.
+    void MainPage::_SaveFailed(const winrt::hstring& json)
+    {
+        _failedJson = json;
+        _pendingJson = {};
+        SaveFailedBar().IsOpen(true);
+    }
+
+    void MainPage::_DismissSaveFailed()
+    {
+        _failedJson = {};
+        _closeDespiteFailedSave = false;
+        SaveFailedBar().IsOpen(false);
+    }
+
+    // Nothing left to save: the settings match what's on disk (again).
+    void MainPage::_ClearPendingSave()
+    {
+        _pendingJson = {};
+        if (!_failedJson.empty())
+        {
+            _DismissSaveFailed();
+        }
+    }
+
+    void MainPage::SaveFailedRetry_Click(const IInspectable& /*sender*/, const RoutedEventArgs& /*args*/)
+    {
+        _saveNow(_settingsClone.SerializeToJson());
+    }
+
+    // Closing the sheet drops anything unsaved. While the last save has failed, the first
+    // X or Esc keeps the sheet open on its message; closing again closes anyway.
+    void MainPage::_CloseUnlessSaveFailed()
+    {
+        if (SaveFailedBar().IsOpen() && !_closeDespiteFailedSave)
+        {
+            _closeDespiteFailedSave = true;
+            return;
+        }
+        CloseRequested.raise(*this, nullptr);
     }
 }

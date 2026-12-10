@@ -354,6 +354,19 @@
                                         Click="ResetButton_Click" />
                             </StackPanel>
                         </Grid>
+                        <!--  GitHub style saves as you go. When a save can't land (#34), say so here and keep the change.  -->
+                        <muxc:InfoBar x:Name="SaveFailedBar"
+                                      x:Uid="Settings_SaveFailedBar"
+                                      Grid.Row="1"
+                                      Margin="16,8,16,16"
+                                      IsClosable="False"
+                                      IsOpen="False"
+                                      Severity="Error">
+                            <muxc:InfoBar.ActionButton>
+                                <Button x:Uid="Settings_SaveFailedRetryButton"
+                                        Click="SaveFailedRetry_Click" />
+                            </muxc:InfoBar.ActionButton>
+                        </muxc:InfoBar>
                     </Grid>
                 </muxc:NavigationView>
 
