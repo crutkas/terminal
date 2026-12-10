@@ -82,7 +82,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::Windows::Foundation::Collections::IObservableVector<IInspectable> _breadcrumbs;
         winrt::Windows::Foundation::Collections::IObservableVector<IInspectable> _menuItemSource;
         size_t _originalNumItems = 0u;
-
+        winrt::hstring _stashedSavedJson; // #38: set before _settingsClone when it adopts a change an earlier sheet couldn't save
         Model::CascadiaSettings _settingsSource;
         Model::CascadiaSettings _settingsClone;
         winrt::hstring _savedJson;
@@ -116,9 +116,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         double _defaultCompactPaneLength{ 48 };
         Model::WindowSettings _windowSettingsSource{ nullptr };
         Model::WindowSettings _windowSettingsClone{ nullptr };
-
+        void _FlushOrStashUnsaved();
         std::optional<HWND> _hostingHwnd;
-
+        Model::CascadiaSettings _TakeStashedSave(const Model::CascadiaSettings& settings);
         void _InitializeProfilesList();
         void _CreateAndNavigateToNewProfile(const Model::Profile& profile);
         void _DeleteProfile(const winrt::Windows::Foundation::IInspectable sender, const Editor::DeleteProfileEventArgs& args);

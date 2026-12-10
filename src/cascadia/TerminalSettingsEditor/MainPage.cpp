@@ -126,7 +126,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     MainPage::MainPage(const CascadiaSettings& settings, const Model::WindowSettings& windowSettings) :
         _settingsSource{ settings },
-        _settingsClone{ settings.Copy() },
+        _settingsClone{ _TakeStashedSave(settings) },
         _windowSettingsSource{ windowSettings },
         _windowSettingsClone{ _settingsClone.WindowSettingsDefaults() },
         _profilesPageVM{ winrt::make<ProfilesPageViewModel>() }
@@ -159,7 +159,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Unloaded([weakThis = get_weak()](auto&&, auto&&) {
             if (const auto self = weakThis.get())
             {
-                self->_flushPendingChanges();
+                self->_FlushOrStashUnsaved();
             }
         });
 
@@ -255,7 +255,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         OpenJsonNavItem().Icon(_fontIconForNavTag(openJsonTag));
         WUX::Controls::ToolTipService::SetToolTip(OpenJsonNavItem(), box_value(RS_(L"Nav_OpenJSON/Content")));
         _UpdateSheetNavIcons();
-        _savedJson = _settingsClone.SerializeToJson(); // What's on disk, before any edit (_updateSaveBar compares against it).
+        _savedJson = _stashedSavedJson.empty() ? _settingsClone.SerializeToJson() : _stashedSavedJson; // What's on disk, before any edit (_updateSaveBar compares against it).
         Automation::AutomationProperties::SetHelpText(SaveButton(), RS_(L"Settings_SaveSettingsButton/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
         Automation::AutomationProperties::SetHelpText(ResetButton(), RS_(L"Settings_ResetSettingsButton/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
         Automation::AutomationProperties::SetHelpText(OpenJsonNavItem(), RS_(L"Nav_OpenJSON/[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip"));
@@ -1960,8 +1960,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _saveNow(_settingsClone.SerializeToJson());
     }
 
-    // Closing the sheet drops anything unsaved. While the last save has failed, the first
-    // X or Esc keeps the sheet open on its message; closing again closes anyway.
+    // While the last save has failed, the first X or Esc keeps the sheet open on its message;
+    // closing again closes anyway, and the change waits for the next sheet (#38, file end).
     void MainPage::_CloseUnlessSaveFailed()
     {
         if (SaveFailedBar().IsOpen() && !_closeDespiteFailedSave)
@@ -1970,5 +1970,50 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             return;
         }
         CloseRequested.raise(*this, nullptr);
+    }
+
+    // #38: a GitHub-style change whose save still hadn't landed when the sheet closed. It waits
+    // for the next sheet (in any window), which opens with the change and saves it the usual way;
+    // if the file is still held, that shows "Couldn't save settings" again. If settings.json was
+    // changed in the meantime (by anyone), the newer file wins and the waiting change is dropped.
+    namespace
+    {
+        struct StashedSave
+        {
+            Model::CascadiaSettings settings{ nullptr };
+            winrt::hstring sourceJson; // the loaded settings it was edited from
+            winrt::hstring savedJson; // the sheet's _savedJson: the change is everything since
+        };
+        std::mutex s_stashLock;
+        // Never destroyed: releasing a WinRT object while the process unloads its DLLs isn't safe.
+        StashedSave& s_stash = *new StashedSave{};
+    }
+
+    void MainPage::_FlushOrStashUnsaved()
+    {
+        _flushPendingChanges();
+        if (_failedJson.empty() || !_settingsClone || !_settingsSource || _settingsClone.SerializeToJson() == _savedJson)
+        {
+            return;
+        }
+        StashedSave stash{ _settingsClone.Copy(), _settingsSource.SerializeToJson(), _savedJson };
+        const std::scoped_lock lock{ s_stashLock };
+        s_stash = std::move(stash);
+    }
+
+    // Runs in the constructor's initializer list, before anything uses _settingsClone.
+    Model::CascadiaSettings MainPage::_TakeStashedSave(const Model::CascadiaSettings& settings)
+    {
+        StashedSave stash;
+        {
+            const std::scoped_lock lock{ s_stashLock };
+            stash = std::exchange(s_stash, {});
+        }
+        if (stash.settings && stash.sourceJson == settings.SerializeToJson())
+        {
+            _stashedSavedJson = stash.savedJson;
+            return stash.settings;
+        }
+        return settings.Copy();
     }
 }
