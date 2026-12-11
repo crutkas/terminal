@@ -74,4 +74,19 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _ViewModel.ResetApplicationState();
         ResetCacheFlyout().Hide();
     }
+
+    // After a reset that couldn't write settings.json nothing reloads, so the confirmation
+    // would stay open over the page, and the "Couldn't reset settings" bar opens below the
+    // Reset card, often past the bottom of the view. Close the confirmation and show the bar.
+    void Compatibility::ResetToDefaultSettingsConfirm_Click(const winrt::Windows::Foundation::IInspectable& /*sender*/, const Microsoft::UI::Xaml::RoutedEventArgs& /*e*/)
+    {
+        ResetToDefaultSettingsFlyout().Hide();
+        _ViewModel.ResetToDefaultSettings();
+        if (_ViewModel.ResetFailed())
+        {
+            const auto bar = ResetToDefaultSettingsFailedBar();
+            bar.UpdateLayout();
+            bar.StartBringIntoView();
+        }
+    }
 }

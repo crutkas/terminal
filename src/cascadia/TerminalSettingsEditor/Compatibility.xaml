@@ -138,7 +138,8 @@
             <Button x:Uid="Settings_ResetToDefaultSettingsButton"
                     Style="{StaticResource DeleteButtonStyle}">
                 <Button.Flyout>
-                    <Flyout FlyoutPresenterStyle="{StaticResource CustomFlyoutPresenterStyle}">
+                    <Flyout x:Name="ResetToDefaultSettingsFlyout"
+                            FlyoutPresenterStyle="{StaticResource CustomFlyoutPresenterStyle}">
                         <StackPanel>
                             <TextBlock x:Uid="Settings_ResetToDefaultSettingsConfirmationMessageHeader"
                                        Style="{StaticResource CustomFlyoutTextStyle}" />
@@ -146,7 +147,7 @@
                                        FontWeight="Normal"
                                        Style="{StaticResource CustomFlyoutTextStyle}" />
                             <Button x:Uid="Settings_ResetToDefaultSettingsConfirmationButton"
-                                    Click="{x:Bind ViewModel.ResetToDefaultSettings}"
+                                    Click="ResetToDefaultSettingsConfirm_Click"
                                     Style="{StaticResource DeleteButtonStyle}" />
                         </StackPanel>
                     </Flyout>
