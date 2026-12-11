@@ -2081,10 +2081,10 @@ bool CascadiaSettings::_writeDefaultSettingsThenResetState()
     }
     catch (...)
     {
-        // Fall back to the plain template; the next load generates the profiles.
+        // Couldn't build the defaults: change nothing (no write, no state reset) and report a failed reset,
+        // rather than writing the plain template, which is the non-first-run result #37 fixes.
         LOG_CAUGHT_EXCEPTION();
-        contents = LoadStringResource(IDR_USER_DEFAULTS);
-        generatedProfiles.clear();
+        return false;
     }
 
     try
