@@ -507,7 +507,7 @@ namespace winrt::TerminalApp::implementation
         void _VerticalTabsDragItemsCompleted(const winrt::Microsoft::UI::Xaml::Controls::ListViewBase& sender, const winrt::Microsoft::UI::Xaml::Controls::DragItemsCompletedEventArgs& e);
         void _VerticalTabsDragOver(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::DragEventArgs& e);
         void _VerticalTabsDrop(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::DragEventArgs& e);
-
+        void _SelectAndRevealTab(const winrt::Microsoft::UI::Xaml::Controls::ListView& list, const TerminalApp::Tab& tab);
         // Corner hover pill: hovering a terminal pane's top-right corner shows
         // a floating pill that runs the existing split, move and close actions
         // on that pane, previewing each one over the pane.

@@ -980,7 +980,7 @@
                               Drop="_VerticalTabsDrop"
                               ItemContainerStyle="{StaticResource BottomTabItemStyle}"
                               ItemTemplate="{StaticResource BottomTabTemplate}"
-                              ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
                               ScrollViewer.HorizontalScrollMode="Enabled"
                               ScrollViewer.IsHorizontalRailEnabled="True"
                               ScrollViewer.VerticalScrollBarVisibility="Disabled"

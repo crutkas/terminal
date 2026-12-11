@@ -7053,7 +7053,7 @@ namespace winrt::TerminalApp::implementation
         {
             if (list.SelectedItem() != focused)
             {
-                list.SelectedItem(focused);
+                _SelectAndRevealTab(list, focused);
             }
         }
         if (_fullBleedChrome)
@@ -10462,6 +10462,15 @@ namespace winrt::TerminalApp::implementation
                 return;
             }
         }
+    }
+
+    // A list that scrolls (the bottom strip once its tabs don't fit, a sidebar taller
+    // than the window) doesn't follow a selection set in code, so a tab switched to with
+    // the keyboard or a command could stay out of view. Bring the focused tab into view.
+    void TerminalPage::_SelectAndRevealTab(const ListView& list, const TerminalApp::Tab& tab)
+    {
+        list.SelectedItem(tab);
+        list.ScrollIntoView(tab);
     }
 
 }
