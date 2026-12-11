@@ -38,9 +38,9 @@ namespace winrt::TerminalApp::implementation
     private:
         void _OnMaximizeOrRestore(byte flag);
         HWND _window{ nullptr }; // non-owning handle; should not be freed in the dtor.
-
+        bool _iconOnlySearch{ false };
         void _backgroundChanged(winrt::Microsoft::UI::Xaml::Media::Brush brush);
-
+        winrt::Windows::Foundation::IInspectable _CommandSearchToolTip(bool hasKey);
         struct DecodedIcon
         {
             std::vector<uint8_t> pixels;
@@ -49,7 +49,7 @@ namespace winrt::TerminalApp::implementation
         };
         safe_void_coroutine _LoadAppIcon();
         static DecodedIcon _DecodeIcon(const std::wstring& path);
-
+        void _ApplySearchLayout(bool compact, bool iconOnly);
         void _SetCompactSearch(bool compact);
         void _UpdateCommandSearchHint();
         winrt::hstring _commandPaletteShortcut;

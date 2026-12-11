@@ -173,14 +173,14 @@ namespace winrt::TerminalApp::implementation
     {
         const auto windowWidth = ActualWidth();
 
-        // Below ~1200 DIPs, the full-width command search starves the tabs
-        // (titles clip to "Setting"). Drop the shortcut chip and narrow it.
+        // Below ~1200 DIPs, the full-width command search starves the tabs (titles clip to "Setting"):
+        // drop the shortcut chip and narrow it. Below 800 it's just the icon, so a tab still fits (#41).
         const auto compactSearch = windowWidth < 1200;
-        const auto searchWidth = compactSearch ? 168.0 : 248.0;
+        const auto searchWidth = windowWidth < 800 ? 30.0 : compactSearch ? 168.0 : 248.0;
         if (CommandSearchButton().Width() != searchWidth)
         {
             CommandSearchButton().Width(searchWidth);
-            _SetCompactSearch(compactSearch);
+            _ApplySearchLayout(compactSearch, searchWidth < 100);
         }
 
         const auto minMaxCloseWidth = MinMaxCloseControl().ActualWidth();
@@ -342,7 +342,7 @@ namespace winrt::TerminalApp::implementation
         const auto hasKey = !_commandPaletteShortcut.empty();
         CommandSearchShortcutText().Text(_commandPaletteShortcut);
         CommandSearchShortcut().Visibility(hasKey && !_compactSearch ? Visibility::Visible : Visibility::Collapsed);
-        Controls::ToolTipService::SetToolTip(CommandSearchButton(), hasKey && _compactSearch ? winrt::box_value(_commandPaletteShortcut) : winrt::Windows::Foundation::IInspectable{ nullptr });
+        Controls::ToolTipService::SetToolTip(CommandSearchButton(), _CommandSearchToolTip(hasKey));
         Automation::AutomationProperties::SetAcceleratorKey(CommandSearchButton(), _commandPaletteShortcut);
     }
 
@@ -412,5 +412,28 @@ namespace winrt::TerminalApp::implementation
             return {};
         }
         return { left, 0.0f, right - left, static_cast<float>(ActualHeight()) };
+    }
+
+    // The command search's narrowest size (#41): just the icon, centered in a square button.
+    void TitlebarControl::_ApplySearchLayout(const bool compact, const bool iconOnly)
+    {
+        _iconOnlySearch = iconOnly;
+        CommandSearchLabel().Visibility(iconOnly ? Visibility::Collapsed : Visibility::Visible);
+        CommandSearchContent().ColumnSpacing(iconOnly ? 0.0 : 8.0);
+        const auto button = CommandSearchButton();
+        button.Padding(iconOnly ? Thickness{ 0, 0, 0, 0 } : Thickness{ 10, 0, 5, 0 });
+        button.HorizontalContentAlignment(iconOnly ? HorizontalAlignment::Center : HorizontalAlignment::Stretch);
+        _SetCompactSearch(compact);
+    }
+
+    // The key binding goes in the tooltip when the chip doesn't fit; with just the icon, the tooltip names the button too.
+    winrt::Windows::Foundation::IInspectable TitlebarControl::_CommandSearchToolTip(const bool hasKey)
+    {
+        if (_iconOnlySearch)
+        {
+            const auto name = Automation::AutomationProperties::GetName(CommandSearchButton());
+            return winrt::box_value(hasKey ? name + L" (" + _commandPaletteShortcut + L")" : name);
+        }
+        return hasKey && _compactSearch ? winrt::box_value(_commandPaletteShortcut) : winrt::Windows::Foundation::IInspectable{ nullptr };
     }
 }

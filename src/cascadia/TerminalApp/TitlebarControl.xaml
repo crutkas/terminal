@@ -121,7 +121,8 @@
                 </ResourceDictionary.ThemeDictionaries>
             </ResourceDictionary>
         </Button.Resources>
-        <Grid ColumnSpacing="8">
+        <Grid x:Name="CommandSearchContent"
+              ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -131,7 +132,8 @@
                       FontSize="13"
                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                       Glyph="&#xE721;" />
-            <TextBlock x:Uid="CommandSearchLabel"
+            <TextBlock x:Name="CommandSearchLabel"
+                       x:Uid="CommandSearchLabel"
                        Grid.Column="1"
                        VerticalAlignment="Center"
                        FontSize="12"
