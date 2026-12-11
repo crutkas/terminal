@@ -578,6 +578,7 @@
                   HorizontalAlignment="Left"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                   BorderThickness="0,0,1,0"
+                  KeyDown="_KeyDownHandler"
                   Visibility="Collapsed"
                   x:Load="False">
                 <!--  The content slides in when the pane opens (_RevealVerticalTabsPane).  -->
@@ -960,6 +961,7 @@
                     Height="38"
                     BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                     BorderThickness="0,1,0,0"
+                    KeyDown="_KeyDownHandler"
                     Visibility="Collapsed"
                     x:Load="False">
                 <Grid>
