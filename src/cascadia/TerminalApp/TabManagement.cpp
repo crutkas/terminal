@@ -571,8 +571,8 @@ namespace winrt::TerminalApp::implementation
             // 3. When rearranging tabs (GH#7916) _OnTabItemsChanged is suppressed
 
             const auto newSelectedTab = _mruTabs.GetAt(0);
+            _tabView.SelectedItem(newSelectedTab.TabViewItem()); // first: _UpdatedSelectedTab syncs the tab lists from it (#43)
             _UpdatedSelectedTab(newSelectedTab);
-            _tabView.SelectedItem(newSelectedTab.TabViewItem());
         }
 
         // TabView's tear-out reads the item at SelectedIndex right after we
