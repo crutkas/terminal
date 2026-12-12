@@ -1316,7 +1316,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void Appearances::FontFaceBox_LostFocus(const IInspectable& sender, const RoutedEventArgs&)
     {
         const auto box = sender.as<AutoSuggestBox>();
-        if (!LeavingSuggestBox(box, _fontFaceBoxFocused)) { return; } // focus went into its own list, or never left (#45)
+        if (!LeavingSuggestBox(box, _fontFaceBoxFocused)) { return; } SetSuggestBoxDraft(box, false); // focus went into its own list, or never left (#45)
         if (std::exchange(_fontFaceBoxHasUserInput, false))
         {
             _updateFontName(box.Text());
@@ -1371,7 +1371,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
                 if (const auto box{ weakSender.get() })
                 {
-                    box.Text(fontSpec);
+                    box.Text(fontSpec); SetSuggestBoxDraft(box, false);
                 }
 
                 self->_updateFontName(fontSpec);
@@ -1387,7 +1387,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             return;
         }
 
-        _fontFaceBoxHasUserInput = true;
+        _fontFaceBoxHasUserInput = true; SetSuggestBoxDraft(sender, true);
 
         const auto fontSpec = sender.Text();
         std::wstring_view filter{ fontSpec };
@@ -1689,9 +1689,28 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     // An arrow key's highlight only counts as keyboard navigation while that key is down, so a key that
     // highlights nothing (at the end of the list) leaves no flag behind.
-    void Appearances::FontFaceBox_PreviewKeyDown(const IInspectable& /*sender*/, const Input::KeyRoutedEventArgs& e)
+    // Esc drops the text you typed (#46): the box shows the saved face again and nothing is written, so a
+    // second Esc closes the GitHub-style sheet without the "Unable to find fonts" warning. The box's own Esc
+    // puts back what you typed (and closes its list) after this, so the saved face goes back in after it.
+    // Leaving with typed text (Tab, a click elsewhere) still chooses it, as fonts can be typed that aren't listed.
+    void Appearances::FontFaceBox_PreviewKeyDown(const IInspectable& sender, const Input::KeyRoutedEventArgs& e)
     {
         _fontFaceBoxKeyNav = IsSuggestKeyNavigation(e.Key());
+        if (e.Key() != winrt::Windows::System::VirtualKey::Escape)
+        {
+            return;
+        }
+        const auto box = sender.as<AutoSuggestBox>();
+        _fontFaceBoxHasUserInput = false;
+        SetSuggestBoxDraft(box, false);
+        DispatcherQueue().TryEnqueue([weakThis{ get_weak() }, weakBox{ winrt::make_weak(box) }]() {
+            const auto self = weakThis.get();
+            const auto strongBox = weakBox.get();
+            if (self && strongBox && !self->_fontFaceBoxHasUserInput)
+            {
+                strongBox.Text(self->Appearance().FontFace());
+            }
+        });
     }
 
     void Appearances::FontFaceBox_PreviewKeyUp(const IInspectable& /*sender*/, const Input::KeyRoutedEventArgs& /*e*/)
@@ -1706,7 +1725,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const std::wstring_view fontSpecView{ fontSpec };
         const auto idx = fontSpecView.rfind(L',');
         const auto newSpec = idx == std::wstring_view::npos ? font.Name() : til::hstring_format(FMT_COMPILE(L"{}, {}"), fontSpecView.substr(0, idx), std::wstring_view{ font.Name() });
-        _fontFaceBoxHasUserInput = false;
+        _fontFaceBoxHasUserInput = false; SetSuggestBoxDraft(box, false);
         box.Text(newSpec);
         _updateFontName(newSpec);
     }

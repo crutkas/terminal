@@ -1894,7 +1894,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             {
                 return;
             }
-            if (const auto box = self->_FocusedAutoSuggestBox(); box && !box.IsSuggestionListOpen())
+            if (const auto box = self->_FocusedAutoSuggestBox(); box && !box.IsSuggestionListOpen() && !SuggestBoxHasDraft(box)) // a box holding typed text takes Esc to drop it (#46)
             {
                 args.Handled(true);
                 self->_RequestClose();

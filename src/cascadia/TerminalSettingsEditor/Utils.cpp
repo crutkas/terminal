@@ -312,4 +312,23 @@ namespace winrt::Microsoft::Terminal::Settings
         }
         return nullptr;
     }
+
+    // Marks an AutoSuggestBox that holds text you typed and haven't chosen or left with. Esc in it drops
+    // that text, so the GitHub-style sheet lets Esc reach the box instead of closing over it (#46). It's an
+    // attached property, so each box (in each window) keeps its own.
+    static DependencyProperty s_suggestBoxDraftProperty{ nullptr };
+
+    void SetSuggestBoxDraft(const Controls::AutoSuggestBox& box, const bool draft)
+    {
+        if (!s_suggestBoxDraftProperty)
+        {
+            s_suggestBoxDraftProperty = DependencyProperty::RegisterAttached(L"SuggestBoxDraft", xaml_typename<bool>(), xaml_typename<Editor::MainPage>(), PropertyMetadata{ box_value(false) });
+        }
+        box.SetValue(s_suggestBoxDraftProperty, box_value(draft));
+    }
+
+    bool SuggestBoxHasDraft(const Controls::AutoSuggestBox& box)
+    {
+        return s_suggestBoxDraftProperty && unbox_value_or<bool>(box.GetValue(s_suggestBoxDraftProperty), false);
+    }
 }
