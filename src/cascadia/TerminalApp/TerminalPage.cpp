@@ -1638,17 +1638,41 @@ namespace winrt::TerminalApp::implementation
 
         connection.Initialize(valueSet);
 
+        _LogConnectionCreated(profile, connection, false);
+
+        return connection;
+    }
+
+    // Method Description:
+    // - Emits the ConnectionCreated telemetry event for a terminal connection,
+    //   whether created directly from settings or received via default terminal handoff.
+    // Arguments:
+    // - profile: The profile associated with this connection.
+    // - connection: The terminal connection whose creation is being logged.
+    // - isDeftermHandoff: True if the connection came from a default terminal handoff.
+    void TerminalPage::_LogConnectionCreated(const Profile& profile,
+                                             const TerminalConnection::ITerminalConnection& connection,
+                                             const bool isDeftermHandoff) const
+    {
+        const auto connectionType = (!isDeftermHandoff && profile) ? profile.ConnectionType() : winrt::guid{};
+        const auto profileGuid = profile ? profile.Guid() : winrt::guid{};
+        const auto sessionGuid = connection ? connection.SessionId() : winrt::guid{};
+        const auto profileSource = profile ? profile.Source() : winrt::hstring{};
+        const auto isDefaultProfile = profile && _settings && _settings.GlobalSettings() &&
+                                      profileGuid == _settings.GlobalSettings().DefaultProfile();
+
         TraceLoggingWrite(
             g_hTerminalAppProvider,
             "ConnectionCreated",
             TraceLoggingDescription("Event emitted upon the creation of a connection"),
             TraceLoggingGuid(connectionType, "ConnectionTypeGuid", "The type of the connection"),
-            TraceLoggingGuid(profile.Guid(), "ProfileGuid", "The profile's GUID"),
-            TraceLoggingGuid(connection.SessionId(), "SessionGuid", "The WT_SESSION's GUID"),
+            TraceLoggingGuid(profileGuid, "ProfileGuid", "The profile's GUID"),
+            TraceLoggingGuid(sessionGuid, "SessionGuid", "The WT_SESSION's GUID"),
+            TraceLoggingWideString(profileSource.c_str(), "ProfileSource", "The source of the profile"),
+            TraceLoggingBool(isDeftermHandoff, "IsDeftermHandoff", "Whether the connection came from a default terminal handoff"),
+            TraceLoggingBool(isDefaultProfile, "IsDefaultProfile", "Whether the launched profile is the user's configured default profile"),
             TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
             TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
-
-        return connection;
     }
 
     TerminalConnection::ITerminalConnection TerminalPage::_duplicateConnectionForRestart(const TerminalApp::TerminalPaneContent& paneContent)
@@ -3821,6 +3845,7 @@ namespace winrt::TerminalApp::implementation
         if (existingConnection)
         {
             connection.Resize(controlSettings.DefaultSettings()->InitialRows(), controlSettings.DefaultSettings()->InitialCols());
+            _LogConnectionCreated(profile, connection, true);
         }
 
         TerminalConnection::ITerminalConnection debugConnection{ nullptr };
