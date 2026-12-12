@@ -379,6 +379,9 @@ namespace winrt::TerminalApp::implementation
         std::wstring _evaluatePathForCwd(std::wstring_view path);
 
         winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection _CreateConnectionFromSettings(Microsoft::Terminal::Settings::Model::Profile profile, Microsoft::Terminal::Control::IControlSettings settings, const bool inheritCursor);
+        void _LogConnectionCreated(const Microsoft::Terminal::Settings::Model::Profile& profile,
+                                   const winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection& connection,
+                                   const bool isDeftermHandoff) const;
         winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection _duplicateConnectionForRestart(const TerminalApp::TerminalPaneContent& paneContent);
         void _restartPaneConnection(const TerminalApp::TerminalPaneContent&, const winrt::Windows::Foundation::IInspectable&);
 
