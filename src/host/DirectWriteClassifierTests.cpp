@@ -277,7 +277,8 @@ int main()
     // Queries are eligible, alone and mid-text, and every dispatch clears the REP character: DA1 (CSI [Ps] c; a nonzero
     // Ps is silently ignored), DA2 (CSI > c), DA3 (CSI = c), XTVERSION (CSI > q), DSR/CPR (CSI n, CSI ? n), DECRQM
     // (CSI $ p, CSI ? $ p) and OSC 4/10/11/12 color queries. Look-alikes that change state, aren't dispatched or
-    // never reach _ClearLastChar (sub-parameters, an OSC index or resource that would throw) are not; RIS isn't either.
+    // never reach _ClearLastChar (sub-parameters, an OSC 10-12 resource that would throw) are not, nor is an OSC 4
+    // index above the allowlist's bound of 255; RIS isn't either.
     {
         const auto classify = [](const std::wstring_view text) {
             DirectWriteClassifier c;
@@ -304,8 +305,8 @@ int main()
             L"\x1b[6:1n", L"\x1b[>0:1c", L"\x1b[?1:2$p", L"\x1b[1:$p",
             // Embedded controls and DEL.
             L"\x1b[6\nn", L"\x1b[6\x7fn", L"\x1b[?6\x07n",
-            // OSC: titles, sets, resets, other numbers, malformed queries, an OSC 4 index or OSC 10-12 resource that
-            // would throw, and other terminators.
+            // OSC: titles, sets, resets, other numbers, malformed queries, an OSC 4 index past the allowlist's 255 or an
+            // OSC 10-12 resource that would throw, and other terminators.
             L"\x1b]0;t\x07", L"\x1b];?\x07", L"\x1b]10;#102030\x07", L"\x1b]10;?;#102030\x07",
             L"\x1b]4;1;rgb:00/00/00\x07", L"\x1b]4;1;?;2;red\x07", L"\x1b]4;1;?;2\x07", L"\x1b]4;?\x07",
             L"\x1b]4;;?\x07", L"\x1b]4;256;?\x07", L"\x1b]4;1;?;\x07", L"\x1b]104;1\x07", L"\x1b]110\x07",

@@ -347,8 +347,8 @@ public:
     // (every spec "?", ended by BEL or ESC \). Their parameters only select what is reported (a nonzero DA/XTVERSION
     // parameter is silently ignored), so any digits and ';' are fine; ':' is not (conhost drops such a CSI before
     // _ClearLastChar). CPR in origin mode resets out-of-range margins, as CUP, IND and LF already do, and so does the
-    // terminal. OSC 4 indexes above 255 and OSC 10/11/12 lists past resource 19 throw before _ClearLastChar, so those
-    // stay ineligible.
+    // terminal. OSC 10/11/12 lists past resource 19 throw before _ClearLastChar and stay ineligible; so do OSC 4
+    // indexes above 255, the allowlist's bound (conhost's color table has 267 entries; only indexes past it throw).
     // Layout-stable: Feed, _csiRun's parameter loop and the Ground/Escape/Csi values are unchanged. Every query used
     // to turn ineligible at one spot (a non-final after CSI's '[' and parameters, or ESC ]); only those spots, which
     // allowlisted text never reaches, now call the out-of-line _stepRare, and its states are appended after Csi.
@@ -447,7 +447,7 @@ private:
         case State::OscIndex:
             if (c >= L'0' && c <= L'9')
             {
-                // OSC 4 indexes beyond 255 would throw in RenderSettings::GetColorTableEntry (before _ClearLastChar).
+                // The allowlist's bound is 255 (conhost's table has TextColor::TABLE_SIZE = 267 entries; past it, it throws).
                 oscValue = static_cast<uint16_t>(oscValue * 10u + (c - L'0'));
                 oscDigits = true;
                 if (oscValue <= 255)
