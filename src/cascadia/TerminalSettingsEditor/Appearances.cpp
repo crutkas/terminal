@@ -1308,7 +1308,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void Appearances::FontFaceBox_GotFocus(const winrt::Windows::Foundation::IInspectable& sender, const RoutedEventArgs&)
     {
         // Open the whole list when focus comes into the box, not when GotFocus fires again while it's there (#45).
-        if (std::exchange(_fontFaceBoxFocused, true)) { return; }
+        if (std::exchange(_fontFaceBoxFocused, true)) { return; } _fontFaceBoxKeyNav = false;
         _updateFontNameFilter({});
         sender.as<AutoSuggestBox>().IsSuggestionListOpen(true);
     }
@@ -1687,9 +1687,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
+    // An arrow key's highlight only counts as keyboard navigation while that key is down, so a key that
+    // highlights nothing (at the end of the list) leaves no flag behind.
     void Appearances::FontFaceBox_PreviewKeyDown(const IInspectable& /*sender*/, const Input::KeyRoutedEventArgs& e)
     {
         _fontFaceBoxKeyNav = IsSuggestKeyNavigation(e.Key());
+    }
+
+    void Appearances::FontFaceBox_PreviewKeyUp(const IInspectable& /*sender*/, const Input::KeyRoutedEventArgs& /*e*/)
+    {
+        _fontFaceBoxKeyNav = false;
     }
 
     // The chosen font replaces the last name in the font list, as Enter on a suggestion does.

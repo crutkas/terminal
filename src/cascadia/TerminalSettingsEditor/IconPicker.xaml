@@ -47,6 +47,7 @@
                         ItemsSource="{x:Bind FilteredBuiltInIconList, Mode=OneWay}"
                         LostFocus="BuiltInIconPicker_LostFocus"
                         PreviewKeyDown="BuiltInIconPicker_PreviewKeyDown"
+                        PreviewKeyUp="BuiltInIconPicker_PreviewKeyUp"
                         QuerySubmitted="BuiltInIconPicker_QuerySubmitted"
                         SuggestionChosen="BuiltInIconPicker_SuggestionChosen"
                         Text="{x:Bind CurrentBuiltInIcon.EnumName, Mode=OneWay}"

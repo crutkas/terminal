@@ -237,7 +237,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void DeleteFontKeyValuePair_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
         safe_void_coroutine BackgroundImage_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
         void BIAlignment_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
-        void FontFaceBox_PreviewKeyDown(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e);
+        void FontFaceBox_PreviewKeyDown(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e); void FontFaceBox_PreviewKeyUp(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e);
         // manually bind FontWeight
         winrt::Windows::Foundation::IInspectable CurrentFontWeight() const;
         void CurrentFontWeight(const winrt::Windows::Foundation::IInspectable& enumEntry);

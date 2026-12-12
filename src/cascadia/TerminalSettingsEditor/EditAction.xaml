@@ -440,6 +440,7 @@
                                 GotFocus="ShortcutActionBox_GotFocus"
                                 LostFocus="ShortcutActionBox_LostFocus"
                                 PreviewKeyDown="ShortcutActionBox_PreviewKeyDown"
+                                PreviewKeyUp="ShortcutActionBox_PreviewKeyUp"
                                 QuerySubmitted="ShortcutActionBox_QuerySubmitted"
                                 SuggestionChosen="ShortcutActionBox_SuggestionChosen"
                                 TextChanged="ShortcutActionBox_TextChanged" />

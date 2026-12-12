@@ -150,7 +150,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void EditAction::ShortcutActionBox_GotFocus(const IInspectable& sender, const RoutedEventArgs&)
     {
         const auto box = sender.as<AutoSuggestBox>();
-        if (std::exchange(_actionBoxFocused, true)) { return; } _actionBoxTyped = {}; // not when raised again while focus never left the box (#45)
+        if (std::exchange(_actionBoxFocused, true)) { return; } _actionBoxTyped = {}; _actionBoxKeyNav = false; // not when raised again while focus never left the box (#45)
         // Seeding ItemsSource inside this branch is intentional: assigning it on a focused
         // AutoSuggestBox opens the popup on its own. Typing filters via ShortcutActionBox_TextChanged.
         if (_openSuggestionsOnFocus)
@@ -197,7 +197,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
 
             _filteredActions = winrt::single_threaded_observable_vector(std::move(filtered));
-            _currentActionFilter = searchText; _actionBoxTyped = searchText;
+            _currentActionFilter = searchText; if (!_actionBoxEscaped) { _actionBoxTyped = searchText; }
             sender.ItemsSource(_filteredActions);
         }
     }
@@ -226,9 +226,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _isPageEntryFocus = false;
         const auto box = sender.as<AutoSuggestBox>();
         if (!LeavingSuggestBox(box, _actionBoxFocused)) { return; } // focus went into its own list, or never left (#45)
-        // Leaving when what you typed is an action's exact name (any case) chooses it, unless Esc came last (#44); one you only highlighted
-        // with the arrow keys isn't. Otherwise put back the last valid action: the box also reverts to its last query when you keyboard navigate out.
-        if (const auto action = std::exchange(_actionBoxCancelled, false) ? winrt::hstring{} : _ActionNamed(_actionBoxTyped); !action.empty()) { _ProposeAction(box, action); _lastValidAction = action; return; }
+        // Leaving while what you typed is still pending and is an action's exact name (any case) chooses it (#44). Esc, Enter or a picked
+        // suggestion settles what you typed, and an arrow-key highlight isn't typing. Otherwise put back the last valid action (the box also reverts its query).
+        if (const auto action = _ActionNamed(std::exchange(_actionBoxTyped, {})); !action.empty()) { _ProposeAction(box, action); _lastValidAction = action; return; }
         const auto currentText = box.Text();
         if (currentText != _lastValidAction && !_lastValidAction.empty())
         {
@@ -241,7 +241,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // again would reset its arguments, and copy an in-box action into the user's settings (#33).
     void EditAction::_ProposeAction(const AutoSuggestBox& box, const winrt::hstring& action)
     {
-        box.Text(action);
+        box.Text(action); _actionBoxTyped = {};
         if (action != _lastValidAction)
         {
             _ViewModel.ProposedShortcutActionName(winrt::box_value(action));
@@ -263,10 +263,22 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
+    // An arrow key's highlight only counts as keyboard navigation while that key is down, so a key that
+    // highlights nothing (at the end of the list) leaves no flag behind. Esc sets aside what you typed,
+    // including text changes still on their way from keys pressed before it.
     void EditAction::ShortcutActionBox_PreviewKeyDown(const IInspectable& /*sender*/, const Input::KeyRoutedEventArgs& args)
     {
         _actionBoxKeyNav = IsSuggestKeyNavigation(args.Key());
-        _actionBoxCancelled = args.Key() == winrt::Windows::System::VirtualKey::Escape;
+        _actionBoxEscaped = args.Key() == winrt::Windows::System::VirtualKey::Escape;
+        if (_actionBoxEscaped)
+        {
+            _actionBoxTyped = {};
+        }
+    }
+
+    void EditAction::ShortcutActionBox_PreviewKeyUp(const IInspectable& /*sender*/, const Input::KeyRoutedEventArgs& /*args*/)
+    {
+        _actionBoxKeyNav = false;
     }
 
     // The available action with this name, in any case; empty if there's none.

@@ -351,6 +351,7 @@
                                                 ItemsSource="{x:Bind FilteredFontList, Mode=OneWay}"
                                                 LostFocus="FontFaceBox_LostFocus"
                                                 PreviewKeyDown="FontFaceBox_PreviewKeyDown"
+                                                PreviewKeyUp="FontFaceBox_PreviewKeyUp"
                                                 QuerySubmitted="FontFaceBox_QuerySubmitted"
                                                 SuggestionChosen="FontFaceBox_SuggestionChosen"
                                                 Text="{x:Bind Appearance.FontFace, Mode=OneWay}"

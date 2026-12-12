@@ -18,7 +18,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void OnNavigatedFrom(const winrt::Microsoft::UI::Xaml::Navigation::NavigationEventArgs& e);
         void ShortcutActionBox_SuggestionChosen(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& sender, const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBoxSuggestionChosenEventArgs& args);
         til::property_changed_event PropertyChanged;
-        void ShortcutActionBox_PreviewKeyDown(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& args);
+        void ShortcutActionBox_PreviewKeyDown(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& args); void ShortcutActionBox_PreviewKeyUp(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& args);
         WINRT_OBSERVABLE_PROPERTY(Editor::CommandViewModel, ViewModel, PropertyChanged.raise, nullptr);
         void _ProposeAction(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box, const winrt::hstring& action);
         void ShortcutActionBox_GotFocus(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& args);
@@ -37,7 +37,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::hstring _lastValidAction;
         winrt::hstring _currentActionFilter;
         bool _openSuggestionsOnFocus{ false };
-        bool _isPageEntryFocus{ false }; bool _actionBoxFocused{ false }; bool _actionBoxKeyNav{ false }; bool _actionBoxCancelled{ false }; winrt::hstring _actionBoxTyped;
+        bool _isPageEntryFocus{ false }; bool _actionBoxFocused{ false }; bool _actionBoxKeyNav{ false }; bool _actionBoxEscaped{ false }; winrt::hstring _actionBoxTyped;
     };
 }
 
