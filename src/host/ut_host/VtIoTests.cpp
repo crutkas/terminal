@@ -2098,6 +2098,69 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         VERIFY_ARE_EQUAL("", readOutput());
     }
 
+    // VT52 mode (DECANM reset) parses ESC [ and ESC ] as VT52 escapes, so the classifier's model doesn't apply: the
+    // "SGR", "DA1" and "REP" below are printed text there, and the REP character is the last printed character, not
+    // cleared. Text written while conhost's parser is outside ANSI mode is therefore always replayed exactly, never
+    // offered to the terminal for trust or a snapshot. Back in ANSI mode the log is eligible again.
+    TEST_METHOD(DirectWriteReplaysOutsideAnsiMode)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        auto& fake = fakeTerminal();
+        auto& stateMachine = ServiceLocator::LocateGlobals().getConsoleInformation().GetActiveOutputBuffer().GetStateMachine();
+        // restartDirect's RIS (ESC c) isn't one in VT52 mode: never leave the parser there.
+        const auto leaveVt52 = [&] {
+            if (!stateMachine.GetParserMode(StateMachine::Mode::Ansi))
+            {
+                stateMachine.ProcessString(L"\x18\x1b<");
+            }
+        };
+        const auto ansiAgain = wil::scope_exit([&] { leaveVt52(); });
+
+        const std::wstring enter{ L"ab\x1b[?2l" };
+        const std::wstring vt52{ L"cd\x1b[31m\x1b[c\x1b[2b" };
+        const std::wstring back{ L"\x1b<ef\x1b[1;2H" };
+        const auto inVt52 = replayed(enter + vt52);
+        VERIFY_IS_FALSE(stateMachine.GetParserMode(StateMachine::Mode::Ansi));
+        leaveVt52();
+        const auto expected = replayed(enter + vt52 + back);
+        VERIFY_IS_TRUE(stateMachine.GetParserMode(StateMachine::Mode::Ansi));
+
+        restartDirect();
+        writeDirect(enter);
+        InprocDirectWriteCompact(true);
+        VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+        VERIFY_IS_FALSE(stateMachine.GetParserMode(StateMachine::Mode::Ansi));
+
+        // Classified as ANSI text this would be eligible and establish trust against this (matching) screen.
+        writeDirect(vt52);
+        fake.snapshot = &inVt52;
+        const auto before = InprocDirectWriteGetStats();
+        InprocDirectWriteCompact(true);
+        const auto after = InprocDirectWriteGetStats();
+        VERIFY_ARE_EQUAL(0, fake.calls);
+        VERIFY_ARE_EQUAL(before.trustAttempts, after.trustAttempts);
+        VERIFY_ARE_EQUAL(before.replays + 1, after.replays);
+        VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+        VERIFY_IS_FALSE(InprocDirectWriteIsTrusted());
+
+        // ESC < (itself ineligible) returns to ANSI mode; the next batch is eligible and establishes trust.
+        writeDirect(back.substr(0, 2));
+        InprocDirectWriteCompact(false);
+        VERIFY_IS_TRUE(stateMachine.GetParserMode(StateMachine::Mode::Ansi));
+        writeDirect(back.substr(2));
+        fake.snapshot = &expected;
+        InprocDirectWriteCompact(true);
+        VERIFY_ARE_EQUAL(1, fake.calls);
+        VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+
+        InprocSnapshot::Data actual;
+        VERIFY_IS_TRUE(captureConhostNow(actual));
+        VERIFY_IS_TRUE(actual.SameScreen(expected));
+        VERIFY_ARE_EQUAL(enter + vt52 + back, std::wstring{ directSinkText() });
+        VERIFY_ARE_EQUAL("", readOutput());
+    }
+
     TEST_METHOD(DirectWriteCompactIsNoOpUnderLock)
     {
         const auto cleanup = enableDirectWrite();

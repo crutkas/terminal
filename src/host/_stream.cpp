@@ -1344,8 +1344,8 @@ static void WriteCharsDirect(SCREEN_INFORMATION& screenInfo, const std::wstring_
             {
                 // The classifier's claims hold only for text that starts while conhost's parser is in ground, or
                 // in the exact partial sequence the classifier saw the last replay end in (nothing parsed since).
-                const auto ground = screenInfo.GetStateMachine().IsGround();
-                log.continued = !ground && log.continuable && log.continuableGeneration == g.inprocGeneration &&
+                const auto& stateMachine = screenInfo.GetStateMachine(); const auto ground = stateMachine.IsGround(); const auto ansi = stateMachine.GetParserMode(StateMachine::Mode::Ansi); // VT52: ESC [ / ESC ] aren't CSI/OSC, so replay exactly (#10)
+                log.continued = ansi && !ground && log.continuable && log.continuableGeneration == g.inprocGeneration &&
                                 log.classifier.state != DirectWriteClassifier::State::Ground;
                 if (log.continued)
                 {
@@ -1354,7 +1354,7 @@ static void WriteCharsDirect(SCREEN_INFORMATION& screenInfo, const std::wstring_
                 }
                 else
                 {
-                    log.classifier.Reset(ground);
+                    log.classifier.Reset(ground && ansi);
                 }
             }
             // Once past small batches, reserve one compaction cycle instead of repeatedly growing it. The headroom
