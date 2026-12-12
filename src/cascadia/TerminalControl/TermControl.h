@@ -369,7 +369,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         void _InitializeBackgroundBrush();
         safe_void_coroutine _coreBackgroundColorChanged(const IInspectable& sender, const IInspectable& args);
-        void _changeBackgroundColor(til::color bg);
+        void _changeBackgroundColor(til::color bg); til::color _acrylicFallbackColor(til::color bg) const;
         static bool _isColorLight(til::color bg) noexcept;
         void _changeBackgroundOpacity();
 

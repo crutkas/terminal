@@ -1023,7 +1023,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
             // see GH#1082: Initialize background color so we don't get a
             // fade/flash when _BackgroundColorChanged is called
-            acrylic.FallbackColor(bgColor);
+            acrylic.FallbackColor(_acrylicFallbackColor(bgColor)); // at the profile opacity, like the body (#8)
             acrylic.TintColor(bgColor);
 
             // Apply brush settings
@@ -1083,7 +1083,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         if (auto acrylic = RootGrid().Background().try_as<Media::AcrylicBrush>())
         {
-            acrylic.FallbackColor(bg);
+            acrylic.FallbackColor(_acrylicFallbackColor(bg)); // at the profile opacity, like the body (#8)
             acrylic.TintColor(bg);
         }
         else if (auto solidColor = RootGrid().Background().try_as<Media::SolidColorBrush>())
@@ -1140,7 +1140,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 return;
             }
             changed = acrylic.TintOpacity() != opacity;
-            acrylic.TintOpacity(opacity);
+            acrylic.TintOpacity(opacity); acrylic.FallbackColor(_acrylicFallbackColor(til::color{ acrylic.TintColor() })); // the fallback follows the opacity (#8)
         }
         else if (auto solidColor = RootGrid().Background().try_as<Media::SolidColorBrush>())
         {
@@ -4218,5 +4218,18 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         {
             _core->ForceCursorVisible(cursorVisibility == CursorDisplayState::Shown);
         }
+    }
+}
+
+namespace winrt::Microsoft::Terminal::Control::implementation
+{
+    // The color the acrylic background falls back to (the window is inactive, or transparency effects are off):
+    // the background at the profile's opacity. The terminal body draws its background at that opacity too, so the
+    // padding ring around it no longer turns opaque while the window is inactive (#8). A transparent background
+    // (backgroundImage for the window) stays transparent.
+    til::color TermControl::_acrylicFallbackColor(const til::color bg) const
+    {
+        const auto opacity = std::clamp(_core->Opacity(), 0.0f, 1.0f);
+        return bg.with_alpha(static_cast<uint8_t>(std::lround(bg.a * opacity)));
     }
 }
