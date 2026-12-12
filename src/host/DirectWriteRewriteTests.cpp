@@ -232,6 +232,12 @@ static void ComposedCases()
         c.Reset(false);
         CHECK(CompareChunks({ L"hello", L"world" }, c) == 0);
     }
+    // Queries are classifier-quiet, so their chunks are skipped; one split right after its CSI ? (the scanner is in
+    // its private-mode state) or after an OSC's ESC is scanned, and a CSI ? h after a query still reports.
+    CHECK(CompareChunks({ L"\x1b[?6n", L"\x1b[?25$p", L"\x1b[>c\x1b[=c\x1b[>q", L"\x1b]10;?\x1b\\", L"\x1b]4;1;?\x07" }, {}) == 5);
+    CHECK(CompareChunks({ L"ab\x1b[?1", L"$pcd" }, {}) == 0);
+    CHECK(CompareChunks({ L"\x1b]11;?\x1b", L"\\ab" }, {}) == 0);
+    CHECK(CompareChunks({ L"\x1b[6n", L"\x1b[?1004h", L"\x1b[?6n" }, {}) == 1);
 }
 
 static void ComposedRandom()
@@ -242,6 +248,8 @@ static void ComposedRandom()
         L"h", L"l", L"=", L">", L"c", L"\x1b[?1004h", L"\x1b[?9001;1049l", L"\x1b=", L"\x1b>", L"\x1b" L"c",
         L"\x1b[31m", L"\x1b]0;t\x07", L"\x00e9", L"\xd83d\xde00", L"\x7f",
         L"\x1b[12;40H", L"\x1b[H", L"\x1b[2J", L"\x1b[K", L"\x1b" L"D", L"\x1b" L"M", L"\x18", L"\x1a",
+        L"\x1b[6n", L"\x1b[?6n", L"\x1b[?25$p", L"\x1b[2$p", L"\x1b[>c", L"\x1b[=c", L"\x1b[>q", L"\x1b]4;1;?\x07",
+        L"\x1b]10;?\x1b\\", L"\x1b]11;?;?\x07", L"$", L"p", L"n", L"]", L"\\", L"\x07", L":",
     };
     constexpr auto pieceCount = sizeof(pieces) / sizeof(pieces[0]);
     int skips = 0, total = 0;
