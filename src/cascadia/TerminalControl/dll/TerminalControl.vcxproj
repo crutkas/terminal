@@ -128,11 +128,12 @@
   <!-- This -must- go after cppwinrt.build.post.props because that includes many VS-provided props including appcontainer.common.props, which stomps on what cppwinrt.targets did. -->
   <Import Project="$(OpenConsoleDir)src\common.nugetversions.targets" />
 
-  <!-- Fail the build if the CSI parameter fast path in StateMachine::ProcessString spans more than 2 cache lines
-       (see TerminalControl.order). x64 Release only; set WTCheckVtHotPathLayout=false to skip. -->
+  <!-- Fail the build unless the CSI parameter digit loop in StateMachine::ProcessString fits in 2 cache lines at every
+       16-byte placement of the function (the linker and PGO only guarantee 16-byte alignment; PGO ignores
+       TerminalControl.order). x64 Release only; set WTCheckVtHotPathLayout=false to skip. -->
   <Target Name="CheckVtHotPathLayout" AfterTargets="Link" Condition="'$(WTCheckVtHotPathLayout)'=='true'"
           Inputs="$(TargetPath);$(IntDir)$(TargetName).map" Outputs="$(IntDir)$(TargetName).vthotpath.stamp">
-    <Exec Command="pwsh.exe -NoProfile -ExecutionPolicy Unrestricted -File &quot;$(OpenConsoleDir)tools\Test-VtHotPathLayout.ps1&quot; -MapFile &quot;$(IntDir)$(TargetName).map&quot; -Dll &quot;$(TargetPath)&quot; -Dumpbin &quot;$(VC_ExecutablePath_x64)\dumpbin.exe&quot;" />
+    <Exec Command="pwsh.exe -NoProfile -ExecutionPolicy Unrestricted -File &quot;$(OpenConsoleDir)tools\Test-VtHotPathLayout.ps1&quot; -MapFile &quot;$(IntDir)$(TargetName).map&quot; -Dll &quot;$(TargetPath)&quot; -Dumpbin &quot;$(VC_ExecutablePath_x64)\dumpbin.exe&quot; -RequireRobust" />
     <Touch Files="$(IntDir)$(TargetName).vthotpath.stamp" AlwaysCreate="true" />
   </Target>
 </Project>

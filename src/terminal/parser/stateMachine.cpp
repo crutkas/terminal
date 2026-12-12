@@ -2300,62 +2300,55 @@ void StateMachine::ProcessString(const std::wstring_view string)
         {
             // Fast path for CSI parameter digits and ';' (e.g. SGR-heavy output):
             // accumulate in a register instead of dispatching every character.
+            // The loops are kept small and free of per-character member writes (_runSize is
+            // added once at the end), so the hot code fits in 2 cache lines wherever the
+            // linker or PGO places it (see tools\Test-VtHotPathLayout.ps1).
             if (_state == VTStates::CsiParam && !_parameterLimitOverflowed && !_parameters.empty() && !_trace.IsEnabled())
             {
-                VTInt value = 0;
-                auto pending = false;
+                const auto runStart = i;
                 while (i < string.size())
                 {
-                    const auto wch = til::at(string, i);
+                    auto wch = til::at(string, i);
                     if (_isNumericParamValue(wch))
                     {
-                        if (!pending)
+                        auto value = _parameters.back().value_or(0);
+                        do
                         {
-                            value = _parameters.back().value_or(0);
-                            pending = true;
-                        }
-                        _AccumulateTo(wch, value);
-                    }
-                    else if (_isParameterDelimiter(wch))
-                    {
-                        if (pending)
-                        {
-                            _parameters.back() = value;
-                            pending = false;
-                        }
-                        // Inlined _ActionParam() delimiter handling. The loop guarantees
-                        // a non-empty, non-overflowed parameter list and disabled tracing.
-                        if (_parameters.size() >= MAX_PARAMETER_COUNT)
-                        {
-                            _parameterLimitOverflowed = true;
-                        }
-                        else
-                        {
-                            _parameters.push_back({});
-                            _subParameterCounter = 0;
-                            _subParameterLimitOverflowed = false;
-                            if (!_subParameterRanges.empty())
+                            _AccumulateTo(wch, value);
+                            if (++i >= string.size())
                             {
-                                const auto rangeStart = gsl::narrow_cast<BYTE>(_subParameters.size());
-                                _subParameterRanges.push_back({ rangeStart, rangeStart });
+                                break;
                             }
+                            wch = til::at(string, i);
+                        } while (_isNumericParamValue(wch));
+                        _parameters.back() = value;
+                        if (i >= string.size())
+                        {
+                            break;
                         }
                     }
-                    else
+                    if (!_isParameterDelimiter(wch))
                     {
                         break;
                     }
-                    _runSize++;
                     ++i;
-                    if (_parameterLimitOverflowed)
+                    // Inlined _ActionParam() delimiter handling. The loop guarantees
+                    // a non-empty, non-overflowed parameter list and disabled tracing.
+                    if (_parameters.size() >= MAX_PARAMETER_COUNT) [[unlikely]]
                     {
+                        _parameterLimitOverflowed = true;
                         break;
                     }
+                    _parameters.push_back({});
+                    _subParameterCounter = 0;
+                    _subParameterLimitOverflowed = false;
+                    if (!_subParameterRanges.empty()) [[unlikely]]
+                    {
+                        const auto rangeStart = gsl::narrow_cast<BYTE>(_subParameters.size());
+                        _subParameterRanges.push_back({ rangeStart, rangeStart });
+                    }
                 }
-                if (pending)
-                {
-                    _parameters.back() = value;
-                }
+                _runSize += i - runStart;
                 if (i >= string.size() || _parameterLimitOverflowed)
                 {
                     continue;
