@@ -1558,3 +1558,13 @@ namespace winrt::TerminalApp::implementation
     }
 
 };
+
+namespace winrt::TerminalApp::implementation
+{
+    // A right or middle mouse event the window received over the tab row as a
+    // non-client message; see TerminalPage::TabRowNonClientClick for the kinds.
+    bool TerminalWindow::TabRowNonClientClick(const winrt::Windows::Foundation::Point position, const uint32_t kind)
+    {
+        return _root ? _root->TabRowNonClientClick(position, kind) : false;
+    }
+}

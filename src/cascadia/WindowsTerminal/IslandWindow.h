@@ -71,7 +71,7 @@ public:
 
     void UseDarkTheme(const bool v);
     virtual void UseMica(const bool newValue, const double titlebarOpacity);
-
+    std::function<bool(winrt::Windows::Foundation::Point, uint32_t)> TabRowNonClientClick; // NC tab-row pointer: kind 0 right up, 1 middle down, 2 middle up, 3 middle lost; XAML host DIPs; true = taken
     til::event<winrt::delegate<>> DragRegionClicked;
     til::event<winrt::delegate<>> WindowCloseButtonClicked;
     til::event<winrt::delegate<void(winrt::Windows::Foundation::Point, winrt::Microsoft::Terminal::Core::Point)>> MouseScrolled;

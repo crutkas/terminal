@@ -172,7 +172,7 @@ namespace winrt::TerminalApp::implementation
 
         hstring Title();
 
-        void TitlebarClicked();
+        void TitlebarClicked(); bool TabRowNonClientClick(const winrt::Windows::Foundation::Point position, const uint32_t kind);
         void WindowVisibilityChanged(const bool showOrHide);
 
         float CalcSnappedDimension(const bool widthOrHeight, const float dimension) const;
@@ -781,7 +781,7 @@ namespace winrt::TerminalApp::implementation
         // event. Because that's dumb, we implement our own middle-click handling.
         // `_tabItemMiddleClickHookEnabled` is true whenever the close button is hidden,
         // and that enables all of the rest of this machinery (and this workaround).
-        bool _tabItemMiddleClickHookEnabled = false;
+        bool _tabItemMiddleClickHookEnabled = false; winrt::weak_ref<winrt::Microsoft::UI::Xaml::Controls::TabViewItem> _tabRowMiddlePressed{ nullptr };
         bool _tabItemMiddleClickExited = false;
         PointerEntered_revoker _tabItemMiddleClickPointerEntered;
         PointerExited_revoker _tabItemMiddleClickPointerExited;

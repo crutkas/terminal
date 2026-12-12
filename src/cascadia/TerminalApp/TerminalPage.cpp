@@ -10474,3 +10474,81 @@ namespace winrt::TerminalApp::implementation
     }
 
 }
+
+namespace winrt::TerminalApp::implementation
+{
+    // Method Description:
+    // - With tab tear-out on, the WinUI TabView makes its tab list a caption
+    //   region, so right and middle clicks on a tab never reach XAML: the window
+    //   receives them as non-client messages and hands them to us here.
+    // - kind 0, right release: shows the context flyout of the topmost element
+    //   under the point that has one, within a tab (the rename box's text menu
+    //   while renaming, else the tab's menu).
+    // - kind 1, middle press: remembers the tab under the point (the window then
+    //   captures the mouse until the release).
+    // - kind 2, middle release: closes the remembered tab only when released over
+    //   that same tab, under the same rule as the XAML paths (TabViewItem closes
+    //   when IsClosable; our own hook when close buttons are hidden). A release
+    //   over another tab, or without a press on a tab, closes nothing.
+    // - kind 3, middle gesture lost (capture taken away): forgets the press.
+    // Arguments:
+    // - position: the point in XAML host coordinates
+    // - kind: see above
+    // Return Value:
+    // - true if a tab took it; false leaves the window's own handling (system menu).
+    bool TerminalPage::TabRowNonClientClick(const winrt::Windows::Foundation::Point position, const uint32_t kind)
+    {
+        // Owned by this page: WindowEmperor runs every window on one thread, so no thread_local here.
+        auto& middlePressed = _tabRowMiddlePressed;
+        const auto pressed = middlePressed.get();
+        if (kind != 0)
+        {
+            middlePressed = nullptr;
+        }
+        if (kind == 3 || !_tabView)
+        {
+            return kind == 3;
+        }
+        UIElement flyoutOwner{ nullptr };
+        MUX::Controls::TabViewItem item{ nullptr };
+        for (const auto& element : Media::VisualTreeHelper::FindElementsInHostCoordinates(position, _tabView))
+        {
+            if (!flyoutOwner && element.ContextFlyout())
+            {
+                flyoutOwner = element;
+            }
+            item = element.try_as<MUX::Controls::TabViewItem>();
+            if (item)
+            {
+                break;
+            }
+        }
+        const auto tab = item ? _GetTabByTabViewItem(item) : nullptr;
+        if (!tab)
+        {
+            return false;
+        }
+        if (kind == 1)
+        {
+            middlePressed = winrt::make_weak(item);
+            return true;
+        }
+        if (kind == 2)
+        {
+            if (pressed == item && (item.IsClosable() || _tabItemMiddleClickHookEnabled) && tab.Content())
+            {
+                _HandleCloseTabRequested(tab);
+            }
+            return true;
+        }
+        if (kind != 0 || !flyoutOwner)
+        {
+            return false;
+        }
+        const auto origin = flyoutOwner.TransformToVisual(nullptr).TransformPoint({});
+        Controls::Primitives::FlyoutShowOptions options;
+        options.Position(winrt::Windows::Foundation::Point{ position.X - origin.X, position.Y - origin.Y });
+        flyoutOwner.ContextFlyout().ShowAt(flyoutOwner, options);
+        return true;
+    }
+}

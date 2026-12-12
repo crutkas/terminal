@@ -128,7 +128,7 @@ namespace winrt::TerminalApp::implementation
         winrt::Windows::Foundation::Collections::IVector<IPaneContent> Panes() const;
 
         hstring Title();
-        void TitlebarClicked();
+        void TitlebarClicked(); bool TabRowNonClientClick(const winrt::Windows::Foundation::Point position, const uint32_t kind);
         bool OnDirectKeyEvent(const uint32_t vkey, const uint8_t scanCode, const bool extended, const bool down);
 
         void CloseWindow();

@@ -72,8 +72,8 @@ private:
     double _titlebarOpacity{ 1.0 };
 
     bool _isMaximized;
-    bool _trackingMouse{ false };
-
+    bool _trackingMouse{ false }; bool _tabRowMiddleCaptured{ false };
+    bool _TabRowNonClientClick(const UINT message, const WPARAM wParam, const LPARAM lParam) noexcept;
     // Full-bleed chrome: no title bar; the page's rects (DIPs) drag the window.
     bool _fullBleed{ false };
     std::vector<winrt::Windows::Foundation::Rect> _fullBleedDragRects;

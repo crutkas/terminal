@@ -1110,12 +1110,12 @@ void NonClientIslandWindow::_UpdateFrameMargins() const noexcept
     case WM_PAINT:
         return _OnPaint();
     case WM_NCRBUTTONUP:
-        // The `DefWindowProc` function doesn't open the system menu for some
-        // reason so we have to do it ourselves.
-        if (wParam == HTCAPTION)
+    case WM_NCMBUTTONUP: case WM_NCMBUTTONDOWN: case WM_MBUTTONUP: case WM_CAPTURECHANGED: // Tab tear-out makes the tab list a caption region: see _TabRowNonClientClick (#18).
+        if (_TabRowNonClientClick(message, wParam, lParam))
         {
-            OpenSystemMenu(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+            return 0;
         }
+        if (message == WM_NCRBUTTONUP && wParam == HTCAPTION) { OpenSystemMenu(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)); } // DefWindowProc doesn't open it.
         break;
     }
 
@@ -1486,4 +1486,166 @@ void NonClientIslandWindow::_OnSinkPointerMoved(const LPARAM lparam)
 int NonClientIslandWindow::_FullBleedTopResizeHeight() const noexcept
 {
     return static_cast<int>(std::lround(4 * GetCurrentDpiScale()));
+}
+
+// BEGIN tabRowNcGesture (tools\tabrow_nc_test.cpp compiles this block with mocks)
+// The middle press/release bookkeeping of NonClientIslandWindow::_TabRowNonClientClick,
+// kept free of Win32 calls:
+// - middleCaptured is the calling window's own flag (a member, never thread_local):
+//   WindowEmperor runs every window on one thread, so a message to one window must not
+//   read, clear or release another window's gesture.
+// - dispatch(kind, point) hands an event to the tab row and returns true if a tab took
+//   it. Kinds: 0 right release, 1 middle press, 2 middle release, 3 middle cancel.
+// - toPoint(fromClient) places this message in XAML host DIPs (its lParam is screen
+//   coordinates, or capture-window client ones for WM_MBUTTONUP); nullopt if it can't.
+// - capture() takes the mouse and returns whether we now own it; owns() says whether
+//   this window holds the thread's capture right now; release() gives the thread's
+//   capture back, so it runs only right after owns() confirmed it is ours.
+// Only the release of a capture we still own (WM_MBUTTONUP) may commit (kind 2). A press
+// we can't capture, a release we can't place or no longer own, a capture lost first, and
+// any uncaptured WM_NCMBUTTONUP all cancel (kind 3, sent without a point).
+template<typename Dispatch, typename ToPoint, typename Capture, typename Owns, typename Release>
+bool TabRowNcGesture(const UINT message, const WPARAM wParam, bool& middleCaptured, uint32_t& kindOut, Dispatch&& dispatch, ToPoint&& toPoint, Capture&& capture, Owns&& owns, Release&& release)
+{
+    using P = std::remove_cvref_t<decltype(*toPoint(false))>;
+    const auto send = [&](const uint32_t kind, const P& point) {
+        kindOut = kind;
+        return dispatch(kind, point);
+    };
+    const auto releaseOwned = [&]() {
+        if (!owns())
+        {
+            return false;
+        }
+        release();
+        return true;
+    };
+    switch (message)
+    {
+    case WM_NCRBUTTONUP:
+        if (wParam == HTCAPTION)
+        {
+            if (const auto point = toPoint(false))
+            {
+                return send(0, *point);
+            }
+        }
+        return false;
+    case WM_NCMBUTTONDOWN:
+        if (wParam == HTCAPTION)
+        {
+            if (const auto point = toPoint(false); point && send(1, *point))
+            {
+                middleCaptured = capture();
+                if (!middleCaptured)
+                {
+                    send(3, P{});
+                    return false;
+                }
+                return true;
+            }
+        }
+        return false;
+    case WM_MBUTTONUP:
+        if (middleCaptured)
+        {
+            middleCaptured = false;
+            const auto point = toPoint(true);
+            if (releaseOwned() && point)
+            {
+                return send(2, *point);
+            }
+            send(3, P{});
+        }
+        return false;
+    case WM_NCMBUTTONUP:
+        if (middleCaptured)
+        {
+            middleCaptured = false;
+            releaseOwned();
+        }
+        send(3, P{});
+        return false;
+    case WM_CAPTURECHANGED:
+        if (middleCaptured)
+        {
+            middleCaptured = false;
+            send(3, P{});
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+// END tabRowNcGesture
+
+// Method Description:
+// - With tab tear-out on, the WinUI TabView makes its tab list a caption region,
+//   so right and middle clicks on a tab (or in its rename box) arrive here as
+//   non-client messages instead of reaching XAML. Hands them to the tab row
+//   (TabRowNcGesture above): a right click opens the tab's or its rename box's
+//   menu; a middle press captures the mouse and its release closes the tab only
+//   over the same tab; everything else cancels.
+// - With WT_STARTUP_TRACE set, records each one (message, hit-test code, kind, taken).
+// Return Value:
+// - true if the tab row took a release; else the caller keeps its old behavior.
+//   Presses, cancels and capture changes always continue to the old handling.
+bool NonClientIslandWindow::_TabRowNonClientClick(const UINT message, const WPARAM wParam, const LPARAM lParam) noexcept
+{
+    auto& middleCaptured = _tabRowMiddleCaptured;
+    auto taken = false;
+    auto kind = UINT32_MAX;
+    POINT screen{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+    if (TabRowNonClientClick)
+    {
+        try
+        {
+            taken = TabRowNcGesture(
+                message, wParam, middleCaptured, kind,
+                [&](const uint32_t k, const winrt::Windows::Foundation::Point& point) { return TabRowNonClientClick(point, k); },
+                [&](const bool fromClient) -> std::optional<winrt::Windows::Foundation::Point> {
+                    auto pt = screen;
+                    if (fromClient && !ClientToScreen(GetHandle(), &pt))
+                    {
+                        return std::nullopt;
+                    }
+                    screen = pt;
+                    if (!ScreenToClient(_interopWindowHandle, &pt))
+                    {
+                        return std::nullopt;
+                    }
+                    const auto scale = GetCurrentDpiScale();
+                    return winrt::Windows::Foundation::Point{ pt.x / scale, pt.y / scale };
+                },
+                [&]() {
+                    SetCapture(GetHandle());
+                    return GetCapture() == GetHandle();
+                },
+                [&]() { return GetCapture() == GetHandle(); },
+                [&]() { ReleaseCapture(); });
+        }
+        catch (...)
+        {
+            LOG_CAUGHT_EXCEPTION();
+            taken = false;
+            if (std::exchange(middleCaptured, false) && GetCapture() == GetHandle())
+            {
+                ReleaseCapture();
+            }
+            try
+            {
+                TabRowNonClientClick({}, 3);
+            }
+            CATCH_LOG();
+        }
+    }
+    if ((kind != UINT32_MAX || message == WM_NCRBUTTONUP || message == WM_NCMBUTTONUP) && ::Microsoft::Console::Utils::StartupTrace::File() != INVALID_HANDLE_VALUE)
+    {
+        char line[112];
+        if (sprintf_s(&line[0], sizeof(line), "tabrowNc msg=0x%X ht=%u screen=%ld,%ld kind=%d handled=%d", message, static_cast<unsigned>(wParam), screen.x, screen.y, static_cast<int>(kind), taken ? 1 : 0) > 0)
+        {
+            WT_STARTUP_MARK(&line[0]);
+        }
+    }
+    return taken && (kind == 0 || kind == 2);
 }

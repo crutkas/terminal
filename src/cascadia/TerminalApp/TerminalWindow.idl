@@ -108,6 +108,7 @@ namespace TerminalApp
         Boolean GetInitialShowTabsFullscreen();
         Single CalcSnappedDimension(Boolean widthOrHeight, Single dimension);
         void TitlebarClicked();
+        Boolean TabRowNonClientClick(Windows.Foundation.Point position, UInt32 kind);
         void CloseWindow();
         void WindowVisibilityChanged(Boolean showOrHide);
 

@@ -262,7 +262,7 @@ void AppHost::Initialize()
 
     // Add an event handler to plumb clicks in the titlebar area down to the
     // application layer.
-    _windowCallbacks.DragRegionClicked = _window->DragRegionClicked([this]() { _windowLogic.TitlebarClicked(); });
+    _windowCallbacks.DragRegionClicked = _window->DragRegionClicked([this]() { _windowLogic.TitlebarClicked(); }); _window->TabRowNonClientClick = [this](const winrt::Windows::Foundation::Point position, const uint32_t kind) { return _windowLogic && _windowLogic.TabRowNonClientClick(position, kind); };
     _windowCallbacks.SinkPointerMoved = _window->SinkPointerMoved([this](int32_t x, int32_t y) { if (_windowLogic) { _windowLogic.ChromeSinkPointerMoved({ static_cast<float>(x), static_cast<float>(y) }); } });
     _windowCallbacks.WindowVisibilityChanged = _window->WindowVisibilityChanged([this](bool showOrHide) { _windowLogic.WindowVisibilityChanged(showOrHide); });
 
@@ -441,7 +441,7 @@ void AppHost::_revokeWindowCallbacks()
     _window->WindowMoved(_windowCallbacks.WindowMoved);
     _window->ShouldExitFullscreen(_windowCallbacks.ShouldExitFullscreen);
     _window->WindowCloseButtonClicked(_windowCallbacks.WindowCloseButtonClicked);
-    _window->DragRegionClicked(_windowCallbacks.DragRegionClicked);
+    _window->DragRegionClicked(_windowCallbacks.DragRegionClicked); _window->TabRowNonClientClick = nullptr;
     _window->WindowVisibilityChanged(_windowCallbacks.WindowVisibilityChanged);
     _window->MaximizeChanged(_windowCallbacks.MaximizeChanged);
 }
