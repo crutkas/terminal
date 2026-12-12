@@ -260,4 +260,35 @@ namespace winrt::Microsoft::Terminal::Settings
         }
         return nullptr;
     }
+
+    // An AutoSuggestBox's LostFocus also fires when focus moves into its own suggestion list (in a popup,
+    // outside the box's visual tree), and its GotFocus can fire again while focus never left it (Esc in a
+    // box focused with the mouse, #45). Says whether focus really left the box, and clears inBox when it
+    // did. Focus that left the window (none) hasn't left the box: it comes back to it.
+    bool LeavingSuggestBox(const Controls::AutoSuggestBox& box, bool& inBox)
+    {
+        const auto root = box.XamlRoot();
+        const auto focused = root ? Input::FocusManager::GetFocusedElement(root).try_as<DependencyObject>() : nullptr;
+        if (!focused)
+        {
+            return false;
+        }
+        for (auto node = focused; node; node = Media::VisualTreeHelper::GetParent(node))
+        {
+            const auto element = node.try_as<FrameworkElement>();
+            if (node == box || (element && element.Name() == L"SuggestionsList"))
+            {
+                return false;
+            }
+        }
+        inBox = false;
+        return true;
+    }
+
+    // Keys that move the highlight through a suggestion list. A suggestion they highlight is tentative
+    // (Enter commits it, Esc drops it); one picked with the mouse or through UI Automation is chosen (#44).
+    bool IsSuggestKeyNavigation(const VirtualKey key)
+    {
+        return key == VirtualKey::Up || key == VirtualKey::Down || key == VirtualKey::PageUp || key == VirtualKey::PageDown;
+    }
 }

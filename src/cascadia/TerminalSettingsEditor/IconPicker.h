@@ -25,13 +25,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void BuiltInIconPicker_GotFocus(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
         void BuiltInIconPicker_TextChanged(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& sender, const Microsoft::UI::Xaml::Controls::AutoSuggestBoxTextChangedEventArgs& e);
         void BuiltInIconPicker_QuerySubmitted(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& sender, const Microsoft::UI::Xaml::Controls::AutoSuggestBoxQuerySubmittedEventArgs& e);
-
+        void BuiltInIconPicker_SuggestionChosen(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& sender, const Microsoft::UI::Xaml::Controls::AutoSuggestBoxSuggestionChosenEventArgs& e);
         winrt::Windows::Foundation::IInspectable CurrentIconType() const noexcept { return _currentIconType; }
         void CurrentIconType(const winrt::Windows::Foundation::IInspectable& value);
-
+        void BuiltInIconPicker_LostFocus(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
         Editor::IHostedInWindow WindowRoot() const noexcept { return _weakWindowRoot.get(); }
         void WindowRoot(const Editor::IHostedInWindow& value) noexcept { _weakWindowRoot = value; }
-
+        void BuiltInIconPicker_PreviewKeyDown(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e);
         bool UsingNoIcon() const;
         bool UsingBuiltInIcon() const;
         bool UsingEmojiIcon() const;
@@ -51,10 +51,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::Windows::Foundation::IInspectable _currentIconType{};
         winrt::hstring _lastIconPath;
         winrt::weak_ref<Editor::IHostedInWindow> _weakWindowRoot;
-
+        bool _iconBoxFocused{ false }; bool _iconBoxKeyNav{ false }; bool _iconBoxCancelled{ false };
         static void _InitializeProperties();
         static void _OnCurrentIconPathChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
-
+        Editor::EnumEntry _IconNamed(std::wstring_view name) const; void _OpenAllIcons(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box);
         void _DeduceCurrentIconType();
         void _DeduceCurrentBuiltInIcon();
         void _updateIconFilter(std::wstring_view filter);

@@ -129,8 +129,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void IconPicker::BuiltInIconPicker_GotFocus(const IInspectable& sender, const RoutedEventArgs& /*e*/)
     {
-        _updateIconFilter({});
-        sender.as<AutoSuggestBox>().IsSuggestionListOpen(true);
+        if (std::exchange(_iconBoxFocused, true)) { return; } // when focus comes into the box, not again while it's there (#45)
+        _OpenAllIcons(sender.as<AutoSuggestBox>());
     }
 
     void IconPicker::BuiltInIconPicker_QuerySubmitted(const AutoSuggestBox& /*sender*/, const AutoSuggestBoxQuerySubmittedEventArgs& e)
@@ -318,5 +318,59 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     WUX::Controls::IconSource IconPicker::BuiltInIconConverter(const IInspectable& iconVal)
     {
         return Microsoft::Terminal::UI::IconPathConverter::IconSourceWUX(unbox_value<hstring>(iconVal));
+    }
+
+    void IconPicker::_OpenAllIcons(const AutoSuggestBox& box)
+    {
+        _updateIconFilter({});
+        box.IsSuggestionListOpen(true);
+    }
+
+    // An icon picked with the mouse or through UI Automation (a screen reader) is chosen. One the
+    // arrow keys highlight is tentative: Enter chooses it (QuerySubmitted), Esc or Tab drops it (#44).
+    void IconPicker::BuiltInIconPicker_SuggestionChosen(const AutoSuggestBox& /*sender*/, const AutoSuggestBoxSuggestionChosenEventArgs& e)
+    {
+        if (const auto icon = e.SelectedItem().try_as<Editor::EnumEntry>(); icon && !_iconBoxKeyNav)
+        {
+            CurrentBuiltInIcon(icon);
+        }
+    }
+
+    // Leaving the box when what you typed is an icon's exact name (any case) chooses it, unless Esc came
+    // last (#44); one you only highlighted with the arrow keys isn't. The box then shows the current icon.
+    void IconPicker::BuiltInIconPicker_LostFocus(const IInspectable& sender, const RoutedEventArgs& /*e*/)
+    {
+        const auto box = sender.as<AutoSuggestBox>();
+        if (!LeavingSuggestBox(box, _iconBoxFocused))
+        {
+            return;
+        }
+        if (const auto icon = std::exchange(_iconBoxCancelled, false) ? Editor::EnumEntry{ nullptr } : _IconNamed(_iconFilter))
+        {
+            CurrentBuiltInIcon(icon);
+        }
+        if (const auto current = CurrentBuiltInIcon(); current && box.Text() != current.EnumName())
+        {
+            box.Text(current.EnumName());
+        }
+    }
+
+    void IconPicker::BuiltInIconPicker_PreviewKeyDown(const IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
+    {
+        _iconBoxKeyNav = IsSuggestKeyNavigation(e.Key());
+        _iconBoxCancelled = e.Key() == winrt::Windows::System::VirtualKey::Escape;
+    }
+
+    // The built-in icon with this name, in any case; null if there's none.
+    Editor::EnumEntry IconPicker::_IconNamed(const std::wstring_view name) const
+    {
+        for (const auto& icon : BuiltInIcons())
+        {
+            if (til::compare_linguistic_insensitive(icon.EnumName(), name) == 0)
+            {
+                return icon;
+            }
+        }
+        return nullptr;
     }
 }

@@ -229,7 +229,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::Windows::Foundation::Collections::IObservableVector<Editor::Font> FilteredFontList();
         bool ShowAllFonts() const noexcept;
         void ShowAllFonts(bool value);
-
+        void FontFaceBox_SuggestionChosen(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox&, const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBoxSuggestionChosenEventArgs&);
         void FontFaceBox_GotFocus(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
         void FontFaceBox_LostFocus(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
         void FontFaceBox_QuerySubmitted(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox&, const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBoxQuerySubmittedEventArgs&);
@@ -237,7 +237,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void DeleteFontKeyValuePair_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
         safe_void_coroutine BackgroundImage_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
         void BIAlignment_Click(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::RoutedEventArgs& e);
-
+        void FontFaceBox_PreviewKeyDown(const winrt::Windows::Foundation::IInspectable& sender, const Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e);
         // manually bind FontWeight
         winrt::Windows::Foundation::IInspectable CurrentFontWeight() const;
         void CurrentFontWeight(const winrt::Windows::Foundation::IInspectable& enumEntry);
@@ -269,9 +269,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         std::wstring _fontNameFilter;
         bool _fontFaceBoxHasUserInput = false;
         bool _ShowAllFonts = false;
-
+        bool _fontFaceBoxFocused = false; bool _fontFaceBoxKeyNav = false;
         static void _ViewModelChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
-
+        void _CommitChosenFont(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box, const Editor::Font& font);
         void _updateFontName(winrt::hstring fontSpec);
         void _updateFontNameFilter(std::wstring_view filter);
         void _updateFilteredFontList();

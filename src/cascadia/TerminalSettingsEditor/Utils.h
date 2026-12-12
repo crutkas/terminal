@@ -87,7 +87,7 @@ namespace winrt::Microsoft::Terminal::Settings
     winrt::Microsoft::UI::Xaml::Controls::Control FindFirstFocusable(const winrt::Microsoft::UI::Xaml::DependencyObject& root);
     winrt::Microsoft::UI::Xaml::Controls::Control ResolveFocusTarget(const winrt::Microsoft::UI::Xaml::Controls::Control& element);
 }
-
+namespace winrt::Microsoft::Terminal::Settings { bool LeavingSuggestBox(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box, bool& inBox); bool IsSuggestKeyNavigation(winrt::Windows::System::VirtualKey key); }
 // BODGY!
 //
 // The following function and struct are a workaround for GH#9320.

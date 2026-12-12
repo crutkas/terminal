@@ -66,7 +66,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _ViewModel = args.ViewModel().as<Editor::CommandViewModel>();
 
         // Suppress opening the suggestion list for the whole page-entry window; see LostFocus.
-        _isPageEntryFocus = true;
+        _isPageEntryFocus = true; _actionBoxFocused = false;
         _propagateWindowRootRevoker = _ViewModel.PropagateWindowRootRequested(
             winrt::auto_revoke,
             [windowRoot = args.WindowRoot()](const IInspectable&, const Editor::ArgWrapper& wrapper) {
@@ -150,7 +150,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void EditAction::ShortcutActionBox_GotFocus(const IInspectable& sender, const RoutedEventArgs&)
     {
         const auto box = sender.as<AutoSuggestBox>();
-
+        if (std::exchange(_actionBoxFocused, true)) { return; } _actionBoxTyped = {}; // not when raised again while focus never left the box (#45)
         // Seeding ItemsSource inside this branch is intentional: assigning it on a focused
         // AutoSuggestBox opens the popup on its own. Typing filters via ShortcutActionBox_TextChanged.
         if (_openSuggestionsOnFocus)
@@ -197,7 +197,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
 
             _filteredActions = winrt::single_threaded_observable_vector(std::move(filtered));
-            _currentActionFilter = searchText;
+            _currentActionFilter = searchText; _actionBoxTyped = searchText;
             sender.ItemsSource(_filteredActions);
         }
     }
@@ -224,12 +224,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void EditAction::ShortcutActionBox_LostFocus(const IInspectable& sender, const RoutedEventArgs&)
     {
         _isPageEntryFocus = false;
-
-        // The auto suggest box does a weird thing where it reverts to the last query text when you
-        // keyboard navigate out of it. Intercept it here and keep the correct text.
         const auto box = sender.as<AutoSuggestBox>();
+        if (!LeavingSuggestBox(box, _actionBoxFocused)) { return; } // focus went into its own list, or never left (#45)
+        // Leaving when what you typed is an action's exact name (any case) chooses it, unless Esc came last (#44); one you only highlighted
+        // with the arrow keys isn't. Otherwise put back the last valid action: the box also reverts to its last query when you keyboard navigate out.
+        if (const auto action = std::exchange(_actionBoxCancelled, false) ? winrt::hstring{} : _ActionNamed(_actionBoxTyped); !action.empty()) { _ProposeAction(box, action); _lastValidAction = action; return; }
         const auto currentText = box.Text();
-
         if (currentText != _lastValidAction && !_lastValidAction.empty())
         {
             box.Text(_lastValidAction);
@@ -246,5 +246,39 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             _ViewModel.ProposedShortcutActionName(winrt::box_value(action));
         }
+    }
+
+    // A suggestion picked with the mouse or through UI Automation (a screen reader) is chosen. One the
+    // arrow keys highlight is tentative: Enter chooses it (QuerySubmitted), Esc or Tab drops it (#44).
+    void EditAction::ShortcutActionBox_SuggestionChosen(const AutoSuggestBox& sender, const AutoSuggestBoxSuggestionChosenEventArgs& args)
+    {
+        if (_actionBoxKeyNav)
+        {
+            return;
+        }
+        if (const auto action = _ActionNamed(winrt::unbox_value_or<winrt::hstring>(args.SelectedItem(), winrt::hstring{})); !action.empty())
+        {
+            _ProposeAction(sender, action);
+            _lastValidAction = action;
+        }
+    }
+
+    void EditAction::ShortcutActionBox_PreviewKeyDown(const IInspectable& /*sender*/, const Input::KeyRoutedEventArgs& args)
+    {
+        _actionBoxKeyNav = IsSuggestKeyNavigation(args.Key());
+        _actionBoxCancelled = args.Key() == winrt::Windows::System::VirtualKey::Escape;
+    }
+
+    // The available action with this name, in any case; empty if there's none.
+    winrt::hstring EditAction::_ActionNamed(const winrt::hstring& text) const
+    {
+        for (const auto& action : _ViewModel.AvailableShortcutActions())
+        {
+            if (til::compare_linguistic_insensitive(action, text) == 0)
+            {
+                return action;
+            }
+        }
+        return {};
     }
 }

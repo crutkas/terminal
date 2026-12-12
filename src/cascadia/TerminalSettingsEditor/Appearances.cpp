@@ -1307,23 +1307,23 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void Appearances::FontFaceBox_GotFocus(const winrt::Windows::Foundation::IInspectable& sender, const RoutedEventArgs&)
     {
-        const auto box = sender.as<AutoSuggestBox>();
+        // Open the whole list when focus comes into the box, not when GotFocus fires again while it's there (#45).
+        if (std::exchange(_fontFaceBoxFocused, true)) { return; }
         _updateFontNameFilter({});
-        box.IsSuggestionListOpen(true);
-        _fontFaceBoxHasUserInput = false;
+        sender.as<AutoSuggestBox>().IsSuggestionListOpen(true);
     }
 
     void Appearances::FontFaceBox_LostFocus(const IInspectable& sender, const RoutedEventArgs&)
     {
         const auto box = sender.as<AutoSuggestBox>();
-        if (_fontFaceBoxHasUserInput)
+        if (!LeavingSuggestBox(box, _fontFaceBoxFocused)) { return; } // focus went into its own list, or never left (#45)
+        if (std::exchange(_fontFaceBoxHasUserInput, false))
         {
             _updateFontName(box.Text());
         }
         else
         {
-            // AutoSuggestBox restores its cached user query when Tab closes the suggestion list.
-            // Programmatic Text updates don't synchronize that cache, so restore the committed value.
+            // AutoSuggestBox restores its cached user query when Tab closes the suggestion list. Programmatic Text updates don't synchronize that cache, so restore the committed value.
             box.Text(Appearance().FontFace());
         }
     }
@@ -1677,4 +1677,30 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return FontWeightComboBox().SelectedItem() == _CustomFontWeight;
     }
 
+    // A font picked with the mouse or through UI Automation (a screen reader) is chosen. One the arrow
+    // keys highlight is tentative: Enter chooses it (QuerySubmitted), Tab keeps what was typed (#44).
+    void Appearances::FontFaceBox_SuggestionChosen(const AutoSuggestBox& sender, const AutoSuggestBoxSuggestionChosenEventArgs& args)
+    {
+        if (const auto font = args.SelectedItem().try_as<Editor::Font>(); font && !_fontFaceBoxKeyNav)
+        {
+            _CommitChosenFont(sender, font);
+        }
+    }
+
+    void Appearances::FontFaceBox_PreviewKeyDown(const IInspectable& /*sender*/, const Input::KeyRoutedEventArgs& e)
+    {
+        _fontFaceBoxKeyNav = IsSuggestKeyNavigation(e.Key());
+    }
+
+    // The chosen font replaces the last name in the font list, as Enter on a suggestion does.
+    void Appearances::_CommitChosenFont(const AutoSuggestBox& box, const Editor::Font& font)
+    {
+        const auto fontSpec = box.Text();
+        const std::wstring_view fontSpecView{ fontSpec };
+        const auto idx = fontSpecView.rfind(L',');
+        const auto newSpec = idx == std::wstring_view::npos ? font.Name() : til::hstring_format(FMT_COMPILE(L"{}, {}"), fontSpecView.substr(0, idx), std::wstring_view{ font.Name() });
+        _fontFaceBoxHasUserInput = false;
+        box.Text(newSpec);
+        _updateFontName(newSpec);
+    }
 }
