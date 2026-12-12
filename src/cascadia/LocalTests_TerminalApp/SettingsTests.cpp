@@ -73,6 +73,13 @@ namespace TerminalAppLocalTests
 
         TEST_METHOD(TestElevateArg);
 
+        // Key sequences ("ctrl+b x") end to end through AppKeyBindings and ShortcutActionDispatch.
+        TEST_METHOD(KeySequenceRunsActionThroughAppKeyBindings);
+        TEST_METHOD(KeySequenceCancelsAndPassesThrough);
+        TEST_METHOD(KeySequenceTimesOut);
+        TEST_METHOD(KeySequenceShadowsSingleKeyChord);
+        TEST_METHOD(SingleKeyChordsWithoutKeySequences);
+
         TEST_CLASS_SETUP(ClassSetup)
         {
             return true;
@@ -1619,4 +1626,172 @@ namespace TerminalAppLocalTests
         }
     }
 
+    // A settings.json with the given "actions" array, and AppKeyBindings + ShortcutActionDispatch wired to it the way
+    // TerminalPage wires them. Counts how often closePane, nextTab and newTab were dispatched.
+    struct KeySequenceFixture
+    {
+        static std::wstring SettingsJson(const std::wstring_view actionsJson)
+        {
+            std::wstring json{ LR"({
+                "defaultProfile": "{6239a42c-0000-49a3-80bd-e8fdd045185c}",
+                "profiles": [ { "name": "profile0", "guid": "{6239a42c-0000-49a3-80bd-e8fdd045185c}", "commandline": "cmd.exe" } ],
+                "actions": )" };
+            json.append(actionsJson);
+            json.append(L"}");
+            return json;
+        }
+
+        KeySequenceFixture(const std::wstring_view actionsJson, const bool handleActions = true) :
+            settings{ SettingsJson(actionsJson), inboxSettings }
+        {
+            if (handleActions)
+            {
+                dispatch->ClosePane([this](auto&&, const ActionEventArgs& args) { ++closePane; args.Handled(true); });
+                dispatch->NextTab([this](auto&&, const ActionEventArgs& args) { ++nextTab; args.Handled(true); });
+                dispatch->NewTab([this](auto&&, const ActionEventArgs& args) { ++newTab; args.Handled(true); });
+            }
+            bindings->SetDispatch(*dispatch);
+            bindings->SetActionMap(settings.ActionMap());
+        }
+        KeySequenceFixture(const KeySequenceFixture&) = delete;
+        KeySequenceFixture& operator=(const KeySequenceFixture&) = delete;
+
+        bool Press(const winrt::Windows::System::VirtualKeyModifiers modifiers, const int32_t vkey)
+        {
+            return bindings->TryKeyChord(KeyChord{ modifiers, vkey, 0 });
+        }
+
+        CascadiaSettings settings;
+        winrt::com_ptr<winrt::TerminalApp::implementation::ShortcutActionDispatch> dispatch{ winrt::make_self<winrt::TerminalApp::implementation::ShortcutActionDispatch>() };
+        winrt::com_ptr<winrt::TerminalApp::implementation::AppKeyBindings> bindings{ winrt::make_self<winrt::TerminalApp::implementation::AppKeyBindings>() };
+        int closePane = 0;
+        int nextTab = 0;
+        int newTab = 0;
+    };
+
+    static constexpr std::wstring_view keySequenceActions{ LR"([
+        { "command": "closePane", "id": "Test.ClosePane", "keys": "ctrl+b x" },
+        { "command": "nextTab", "id": "Test.NextTab", "keys": "ctrl+b n" },
+        { "command": "newTab", "id": "Test.NewTab", "keys": "ctrl+t" }
+    ])" };
+
+    using winrt::Windows::System::VirtualKeyModifiers;
+
+    void SettingsTests::KeySequenceRunsActionThroughAppKeyBindings()
+    {
+        KeySequenceFixture f{ keySequenceActions };
+        VERIFY_ARE_EQUAL(0u, f.settings.Warnings().Size());
+
+        Log::Comment(L"The prefix is swallowed and runs nothing");
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_ARE_EQUAL(0, f.closePane + f.nextTab + f.newTab);
+
+        Log::Comment(L"A lone modifier key goes to the terminal and keeps the sequence pending");
+        VERIFY_IS_FALSE(f.Press(VirtualKeyModifiers::Shift, VK_SHIFT));
+
+        Log::Comment(L"The next chord runs its action through the dispatch, once");
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::None, 'X'));
+        VERIFY_ARE_EQUAL(1, f.closePane);
+        VERIFY_ARE_EQUAL(0, f.nextTab + f.newTab);
+
+        Log::Comment(L"After a match the same key is an ordinary (unbound) key again");
+        VERIFY_IS_FALSE(f.Press(VirtualKeyModifiers::None, 'X'));
+        VERIFY_ARE_EQUAL(1, f.closePane);
+
+        Log::Comment(L"Another sequence with the same prefix, and a single key chord, still work");
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::None, 'N'));
+        VERIFY_ARE_EQUAL(1, f.nextTab);
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'T'));
+        VERIFY_ARE_EQUAL(1, f.newTab);
+    }
+
+    void SettingsTests::KeySequenceCancelsAndPassesThrough()
+    {
+        KeySequenceFixture f{ keySequenceActions };
+
+        Log::Comment(L"A key that doesn't continue the sequence cancels it and is swallowed");
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::None, 'Q'));
+        VERIFY_IS_FALSE(f.Press(VirtualKeyModifiers::None, 'X'));
+
+        Log::Comment(L"Esc cancels it and is swallowed");
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::None, VK_ESCAPE));
+        VERIFY_IS_FALSE(f.Press(VirtualKeyModifiers::None, 'X'));
+
+        Log::Comment(L"The prefix twice goes to the terminal (not handled) and ends the sequence");
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_IS_FALSE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_IS_FALSE(f.Press(VirtualKeyModifiers::None, 'X'));
+        VERIFY_ARE_EQUAL(0, f.closePane + f.nextTab + f.newTab);
+
+        Log::Comment(L"A completed sequence is swallowed even if nothing handles its action");
+        KeySequenceFixture unhandled{ keySequenceActions, false };
+        VERIFY_IS_TRUE(unhandled.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_IS_TRUE(unhandled.Press(VirtualKeyModifiers::None, 'X'));
+    }
+
+    void SettingsTests::KeySequenceTimesOut()
+    {
+        KeySequenceFixture f{ keySequenceActions };
+        const auto timeout = ::Microsoft::Terminal::Settings::Model::KeySequenceMatcher::Timeout;
+
+        Log::Comment(L"After the timeout the pending prefix is forgotten and the next key is an ordinary key");
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        Sleep(static_cast<DWORD>(timeout.count()) + 250);
+        VERIFY_IS_FALSE(f.Press(VirtualKeyModifiers::None, 'X'));
+        VERIFY_ARE_EQUAL(0, f.closePane);
+
+        Log::Comment(L"Within the timeout it still matches");
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::None, 'X'));
+        VERIFY_ARE_EQUAL(1, f.closePane);
+    }
+
+    void SettingsTests::KeySequenceShadowsSingleKeyChord()
+    {
+        KeySequenceFixture f{ LR"([
+            { "command": "newTab", "id": "Test.NewTab", "keys": "ctrl+b" },
+            { "command": "closePane", "id": "Test.ClosePane", "keys": "ctrl+b x" }
+        ])" };
+
+        Log::Comment(L"Loading warns that the single key chord can never run");
+        const auto warnings = f.settings.Warnings();
+        auto shadowed = false;
+        for (const auto warning : warnings)
+        {
+            shadowed |= warning == SettingsLoadWarnings::ShadowedKeyBinding;
+        }
+        VERIFY_IS_TRUE(shadowed);
+
+        Log::Comment(L"The longer binding wins: ctrl+b waits for the next chord instead of opening a tab");
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_ARE_EQUAL(0, f.newTab);
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::None, 'X'));
+        VERIFY_ARE_EQUAL(1, f.closePane);
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::None, 'Q'));
+        VERIFY_ARE_EQUAL(0, f.newTab);
+    }
+
+    void SettingsTests::SingleKeyChordsWithoutKeySequences()
+    {
+        KeySequenceFixture f{ LR"([
+            { "command": "closePane", "id": "Test.ClosePane", "keys": "ctrl+b" },
+            { "command": "newTab", "id": "Test.NewTab", "keys": "ctrl+t" }
+        ])" };
+        VERIFY_ARE_EQUAL(0u, f.settings.Warnings().Size());
+        VERIFY_IS_FALSE(f.settings.ActionMap().HasKeySequences());
+
+        Log::Comment(L"Without key sequences every chord runs at once, as before key sequences existed");
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_ARE_EQUAL(1, f.closePane);
+        VERIFY_IS_FALSE(f.Press(VirtualKeyModifiers::None, 'X'));
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'B'));
+        VERIFY_ARE_EQUAL(2, f.closePane);
+        VERIFY_IS_TRUE(f.Press(VirtualKeyModifiers::Control, 'T'));
+        VERIFY_ARE_EQUAL(1, f.newTab);
+        VERIFY_IS_FALSE(f.Press(VirtualKeyModifiers::Shift, VK_SHIFT));
+    }
 }
