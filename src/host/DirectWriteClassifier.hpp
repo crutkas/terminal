@@ -25,7 +25,7 @@ struct DirectWriteClassifier
     {
         Ground,
         Escape,
-        Csi,
+        Csi, CsiMarked, CsiDollar, OscParam, OscIndex, OscQuery, OscNext, OscEsc, // #10: appended, see _stepRare
     };
 
     State state = State::Ground;
@@ -55,13 +55,13 @@ struct DirectWriteClassifier
 
     // .100: true if `after` (this classifier after Feed of some text, started from state `before`) proves that an
     // InprocModeScanner in ground would report nothing for that text and end in ground. Eligible text has no CAN/SUB
-    // and every ESC in it begins IND/NEL/RI or a CSI of digits, ';' and ':' with an allowlisted final; the scanner
-    // tracks none of those (only CSI ?, ESC =, ESC >, ESC c) and returns to ground after each. A start mid-CSI is
-    // fine: a ground scanner ignores text up to the next ESC. A start right after ESC is not (the scanner would be
-    // in its escape state, not ground, anyway).
+    // and every ESC in it begins IND/NEL/RI, a CSI of digits, ';' and ':' with an allowlisted final, a query (#10: a ?
+    // marker only with n or $ p) or an OSC color query whose ESC is followed by '\'; the scanner tracks none of those
+    // (only CSI ? h/l, ESC =, ESC >, ESC c) and returns to ground after each. A start mid-sequence is fine: a ground
+    // scanner ignores text up to the next ESC. A start right after ESC (incl. an OSC's) is not.
     static bool ScanQuiet(const State before, const DirectWriteClassifier& after) noexcept
     {
-        return before != State::Escape && after.eligible && after.state == State::Ground;
+        return before != State::Escape && before != State::OscEsc && after.eligible && after.state == State::Ground;
     }
 
     // Classifies text. Returns true only if all of it was examined and none of it was ESC; the caller may use that
@@ -138,11 +138,11 @@ struct DirectWriteClassifier
 
     static constexpr size_t BlockSize = 8;
 
-    // The only CSI finals allowed (no private markers, intermediates or embedded controls); ED only with 0/1.
+    // The only CSI finals allowed without a marker or $ (those: _stepRare, #10); ED only with 0/1. n is DSR (#10).
     // c is DA1 (CSI [0] c), a query: it changes nothing a snapshot carries or requires, and conhost never answers it
     // here (ReturnResponse is a no-op in VtIo mode). Leaving it out made a client's DA1 force an exact replay of the
     // whole log at the next unlocked boundary (e.g. the ReadConsoleInput that reads the terminal's reply).
-    static constexpr std::wstring_view Finals{ L"@ABCDEFGHIJKLMPSTXZ`abcdefmr" };
+    static constexpr std::wstring_view Finals{ L"@ABCDEFGHIJKLMPSTXZ`abcdefmnr" };
 
     // Finals as a bitmap over 0x40..0x7F (every final is in that range): IsFinal(c) == Finals contains c.
     static constexpr uint64_t FinalMask = [] {
@@ -217,7 +217,7 @@ private:
 
     // Feed's CSI step (.100, split out in .102): same result as _step on each unit, but consumes the whole parameter
     // run and the final at once, testing the final against FinalMask. Requires state == Csi, eligible and i < size.
-    // Returns the next offset; state is Ground afterwards iff it consumed a final (data[result - 1]).
+    // Returns the next offset; state is Ground afterwards iff data[result - 1] dispatched (a query's marker or $ doesn't).
     size_t _csiRun(const wchar_t* const data, size_t i, const size_t size) noexcept
     {
         auto zeroOne = csiZeroOne; auto sub = csiSub;
@@ -240,11 +240,11 @@ private:
         csiZeroOne = zeroOne; csiSub = sub;
         if (i == size)
         {
-            return i;
+            csiEntry = false; return i; // i < size on entry, so a parameter was consumed (#10)
         }
         const auto c = data[i];
         eligible = IsFinal(c) && (c != L'J' || zeroOne) && (!sub || c == L'm'); // conhost drops any other CSI with ':' before _ClearLastChar (#2)
-        _dispatched();
+        if (!eligible && !IsFinal(c)) { csiEntry = csiEntry && (i == 0 || data[i - 1] == L'['); _stepRare(c); } else { _dispatched(); } // #10
         return i + 1;
     }
 
@@ -310,29 +310,196 @@ private:
             if (c == L'[')
             {
                 state = State::Csi;
-                csiZeroOne = true; csiSub = false;
+                csiZeroOne = true; csiSub = false; csiEntry = true;
                 return;
             }
-            // IND, NEL, RI.
+            if (c == L']') { _stepRare(c); return; } // OSC: only the color queries (#10). Otherwise IND, NEL, RI.
             eligible = c == L'D' || c == L'E' || c == L'M';
             _dispatched();
             return;
         case State::Csi:
             if (c >= L'0' && c <= L'9')
             {
-                csiZeroOne = csiZeroOne && c <= L'1';
+                csiZeroOne = csiZeroOne && c <= L'1'; csiEntry = false;
                 return;
             }
             if (c == L';' || c == L':')
             {
-                csiZeroOne = false; csiSub |= c == L':';
+                csiZeroOne = false; csiSub |= c == L':'; csiEntry = false;
                 return;
             }
-            // No private markers, intermediates, embedded controls or anything else; only these finals.
+            // Only these finals; a private marker right after '[', or $, may start a query instead (_stepRare, #10).
             // ED only with 0/1: ED 2/3 scroll into scrollback differently in conhost and the terminal.
             eligible = Finals.find(c) != std::wstring_view::npos && (c != L'J' || csiZeroOne) && (!csiSub || c == L'm'); // ':' only with SGR (#2)
-            _dispatched();
+            if (!eligible && Finals.find(c) == std::wstring_view::npos) { _stepRare(c); } else { _dispatched(); } // #10
+            return;
+        default:
+            _stepRare(c);
             return;
         }
+    }
+
+public:
+    // #10 (.165): client queries keep the log eligible. Conhost never answers them in VtIo mode (ReturnResponse is a
+    // no-op there and while replaying), they change none of the state a snapshot carries or requires, and each
+    // dispatch ends in _ClearLastChar like any other sequence. They are DA1 (CSI c), DA2 (CSI > c), DA3 (CSI = c),
+    // XTVERSION (CSI > q), DSR/CPR (CSI n, CSI ? n), DECRQM (CSI $ p, CSI ? $ p) and the OSC 4/10/11/12 color queries
+    // (every spec "?", ended by BEL or ESC \). Their parameters only select what is reported (a nonzero DA/XTVERSION
+    // parameter is silently ignored), so any digits and ';' are fine; ':' is not (conhost drops such a CSI before
+    // _ClearLastChar). CPR in origin mode resets out-of-range margins, as CUP, IND and LF already do, and so does the
+    // terminal. OSC 4 indexes above 255 and OSC 10/11/12 lists past resource 19 throw before _ClearLastChar, so those
+    // stay ineligible.
+    // Layout-stable: Feed, _csiRun's parameter loop and the Ground/Escape/Csi values are unchanged. Every query used
+    // to turn ineligible at one spot (a non-final after CSI's '[' and parameters, or ESC ]); only those spots, which
+    // allowlisted text never reaches, now call the out-of-line _stepRare, and its states are appended after Csi.
+
+    // Inclusive cap on OSC 4 query pairs; it only bounds oscItems (a longer query is replayed).
+    static constexpr uint16_t MaxOscItems = 256;
+
+    // No parameter since CSI's '[' yet, so a private marker may follow. Only meaningful while state == Csi: Feed's
+    // _csiRun only updates it when it stops without a final, so after a dispatch it may differ from FeedScalar's.
+    bool csiEntry = false;
+    // CsiMarked: the private marker ('?', '>' or '=').
+    wchar_t csiMarker = 0;
+    // The OSC number (4, 10, 11 or 12) once known.
+    uint8_t oscCode = 0;
+    // OscParam: digits seen; OscIndex: index digits seen.
+    bool oscDigits = false;
+    // OscParam: the OSC number so far; OscIndex: the color index so far.
+    uint16_t oscValue = 0;
+    // The "?" specs so far.
+    uint16_t oscItems = 0;
+
+private:
+    // The query states, out of line so _step and _csiRun only grow a call at their non-final and ESC ] spots. Called
+    // for a non-final unit in Csi (the caller just cleared eligible; csiEntry is current), for ']' in Escape, and for
+    // every unit in the appended states.
+    __declspec(noinline) void _stepRare(const wchar_t c) noexcept
+    {
+        switch (state)
+        {
+        case State::Escape:
+            if (c == L']')
+            {
+                state = State::OscParam;
+                oscCode = 0;
+                oscDigits = false;
+                oscValue = 0;
+                oscItems = 0;
+                return;
+            }
+            break;
+        case State::Csi:
+            // A private marker only right after '[' ('<' starts no query); $ (DECRQM) only after plain parameters.
+            // Other intermediates, a marker after parameters, embedded controls and anything else stay ineligible.
+            if (csiEntry && c >= L'=' && c <= L'?')
+            {
+                csiMarker = c;
+                state = State::CsiMarked;
+                eligible = true;
+                return;
+            }
+            if (c == L'$' && !csiSub)
+            {
+                state = State::CsiDollar;
+                eligible = true;
+                return;
+            }
+            break;
+        case State::CsiMarked:
+            if ((c >= L'0' && c <= L'9') || c == L';')
+            {
+                return;
+            }
+            if (c == L'$' && csiMarker == L'?')
+            {
+                state = State::CsiDollar;
+                return;
+            }
+            // DSR/DECXCPR (CSI ? n), DA2 (CSI > c), XTVERSION (CSI > q), DA3 (CSI = c). Nothing else, incl. ':'.
+            eligible = (csiMarker == L'?' && c == L'n') || (csiMarker == L'>' && (c == L'c' || c == L'q')) ||
+                       (csiMarker == L'=' && c == L'c');
+            _dispatched();
+            return;
+        case State::CsiDollar:
+            // DECRQM (CSI Ps $ p, CSI ? Ps $ p); every other $ sequence (DECFRA, DECERA, DECCARA, ...) is not a query.
+            eligible = c == L'p';
+            _dispatched();
+            return;
+        case State::OscParam:
+            if (c >= L'0' && c <= L'9')
+            {
+                // StateMachine::_AccumulateTo saturates at 65535.
+                const auto value = oscValue * 10u + (c - L'0');
+                oscValue = static_cast<uint16_t>(value > 65535u ? 65535u : value);
+                oscDigits = true;
+                return;
+            }
+            if (c == L';' && oscDigits && (oscValue == 4 || oscValue == 10 || oscValue == 11 || oscValue == 12))
+            {
+                oscCode = static_cast<uint8_t>(oscValue);
+                oscValue = 0;
+                oscDigits = false;
+                state = oscCode == 4 ? State::OscIndex : State::OscQuery;
+                return;
+            }
+            break;
+        case State::OscIndex:
+            if (c >= L'0' && c <= L'9')
+            {
+                // OSC 4 indexes beyond 255 would throw in RenderSettings::GetColorTableEntry (before _ClearLastChar).
+                oscValue = static_cast<uint16_t>(oscValue * 10u + (c - L'0'));
+                oscDigits = true;
+                if (oscValue <= 255)
+                {
+                    return;
+                }
+                break;
+            }
+            if (c == L';' && oscDigits)
+            {
+                state = State::OscQuery;
+                return;
+            }
+            break;
+        case State::OscQuery:
+            // OSC 10/11/12 query resource oscCode + oscItems; past 19 AdaptDispatch's mapping table throws.
+            if (c == L'?' && (oscCode == 4 ? oscItems < MaxOscItems : oscCode + oscItems <= 19))
+            {
+                oscItems++;
+                state = State::OscNext;
+                return;
+            }
+            break;
+        case State::OscNext:
+            if (c == L';')
+            {
+                oscValue = 0;
+                oscDigits = false;
+                state = oscCode == 4 ? State::OscIndex : State::OscQuery;
+                return;
+            }
+            if (c == 0x07)
+            {
+                // OutputStateMachineEngine::ActionOscDispatch ends in _ClearLastChar too.
+                _dispatched();
+                return;
+            }
+            if (c == 0x1B)
+            {
+                state = State::OscEsc;
+                return;
+            }
+            break;
+        case State::OscEsc:
+            // ESC \ (ST) dispatches; ESC followed by anything else drops the OSC without dispatching it.
+            eligible = c == L'\\';
+            _dispatched();
+            return;
+        default:
+            break;
+        }
+        eligible = false;
+        _dispatched();
     }
 };

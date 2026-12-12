@@ -1266,8 +1266,10 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         });
         gci.pInputBuffer->Flush();
 
-        // DA1, DSR (CPR), BEL, OSC title.
-        static constexpr std::wstring_view text{ L"\x1b[c\x1b[6n\x07\x1b]0;t\x07ok" };
+        // DA1, DA2, DA3, XTVERSION, DSR (incl. CPR and DECXCPR), DECRQM (ANSI and DEC), OSC 4/10/11 color queries (BEL
+        // and ST), BEL, OSC title.
+        static constexpr std::wstring_view text{ L"\x1b[c\x1b[>c\x1b[=c\x1b[>q\x1b[5n\x1b[6n\x1b[?6n\x1b[?996n\x1b[2$p\x1b[?25$p"
+                                                 L"\x1b]4;1;?\x07\x1b]10;?;?\x1b\\\x07\x1b]0;t\x07ok" };
         THROW_IF_FAILED(DoWriteConsole(*screenInfo, text));
         VERIFY_ARE_EQUAL(std::wstring_view{ L"before" }, gci.GetTitle());
 
@@ -1684,7 +1686,7 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
     }
 
     // Prefix -> snapshot -> suffix, against the exact replay of the same chunks and against the uninterrupted text,
-    // for every split point of S: inside CSI/ESC sequences, inside a surrogate pair, and at safe boundaries.
+    // for every split point of S: inside CSI/ESC/OSC sequences, inside a surrogate pair, and at safe boundaries.
     TEST_METHOD(DirectWriteSnapshotLegacyAttributes)
     {
         const TextAttribute::LegacyBytes legacy{
@@ -1746,14 +1748,23 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
     {
         const auto cleanup = enableDirectWrite();
         const auto provider = enableSnapshots();
+
+        // Classifier-eligible only: printables, a surrogate pair, SGR, CUP, DECSTBM, NEL and the queries (DA1 in both
+        // forms, DA2, DA3, XTVERSION, DSR/CPR, DECXCPR, DECRQM, OSC 4/10 color queries ended by BEL and ST). The first
+        // ends with a printable (REP repeats it); the second with a query (REP repeats nothing).
+        snapshotMatchesReplayAtEverySplit(L"ab\x1b[2;3r\x1b[31mcd\x1b[c\x1b[>c\x1b[6n\x1b[2;3H\xD83D\xDE00\x1b[0c\x1b[?6n"
+                                          L"\x1b[?25$p\x1b]4;1;?\x07\x1b]10;?\x1b\\\x1b[=c\x1b[>q\x1b[2$p\x1b"
+                                          L"Ee");
+        snapshotMatchesReplayAtEverySplit(L"ab\x1b[31mc\x1b[5n\x1b]11;?;?\x1b\\");
+    }
+
+    void snapshotMatchesReplayAtEverySplit(const std::wstring_view s)
+    {
         auto& fake = fakeTerminal();
 
         // Saves a cursor with a curly, colored underline: ESC 8 in T must restore all of it, which only works if the
         // full saved state agrees (it isn't transferred by a snapshot).
         static constexpr std::wstring_view w0{ L"\x1b[2;2H\x1b[4:3;58:2::255:0:0m\x1b" L"7\x1b[m" };
-        // Classifier-eligible only: printables, a surrogate pair, SGR, CUP, DECSTBM, DA1 (both forms) and NEL. Ends with a
-        // printable.
-        static constexpr std::wstring_view s{ L"ab\x1b[2;3r\x1b[31mcd\x1b[c\x1b[2;3H\xD83D\xDE00\x1b[0c\x1b" L"Ee" };
         // Depends on what a snapshot must carry or keep: REP's character, the saved cursor, the alternate buffer
         // switch and its saved cursor, and the scroll margins.
         static constexpr std::wstring_view t{ L"\x1b[3b\x1b" L"8X\x1b[?1049hY\x1b[?1049lZ\x1b[3;1H\nW" };
@@ -2005,21 +2016,31 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         }
     }
 
-    // A client's DA1 query (e.g. a benchmark's sync point, or an app probing the terminal mid-output) keeps a trusted
-    // log eligible: the next unlocked boundary (the ReadConsoleInput that reads the reply) neither replays the log nor
-    // asks for a snapshot. DA2 is still ineligible and replays at that boundary. Either way conhost ends up exactly
-    // where an exact replay of the same text leaves it, and never answers the query itself.
-    TEST_METHOD(DirectWriteDA1KeepsLogEligibleAtBoundary)
+    // A client's query (DA1 as a benchmark's sync point, or an app probing the terminal mid-output: DA2/DA3, XTVERSION,
+    // DSR/CPR, DECRQM, OSC color queries) keeps a trusted log eligible: the next unlocked boundary (the ReadConsoleInput
+    // that reads the reply) neither replays the log nor asks for a snapshot, and a snapshot taken right after the query
+    // is adopted with the REP character the query left (cleared). Look-alikes that conhost drops without clearing the
+    // REP character (sub-parameters) or that aren't well-formed queries are still ineligible and replay at that
+    // boundary. Either way conhost ends up exactly where an exact replay of the same text leaves it, and never answers
+    // the query itself.
+    TEST_METHOD(DirectWriteQueriesKeepLogEligibleAtBoundary)
     {
         const auto cleanup = enableDirectWrite();
         const auto provider = enableSnapshots();
         auto& fake = fakeTerminal();
 
         const auto pre = replayed(L"ab");
-        for (const auto query : { std::wstring_view{ L"\x1b[c" }, std::wstring_view{ L"\x1b[0c" } })
+        static constexpr std::wstring_view queries[]{
+            L"\x1b[c", L"\x1b[0c", L"\x1b[>c", L"\x1b[=c", L"\x1b[>q", L"\x1b[5n", L"\x1b[6n", L"\x1b[?6n", L"\x1b[?996n",
+            L"\x1b[2$p", L"\x1b[?25$p", L"\x1b]4;1;?;2;?\x07", L"\x1b]10;?\x07", L"\x1b]11;?;?\x1b\\", L"\x1b]12;?\x1b\\",
+        };
+        for (const auto query : queries)
         {
+            std::wstring tail{ L"cd" };
+            tail.append(query);
             std::wstring all{ L"ab" };
-            all.append(L"cd").append(query).append(L"ef");
+            all.append(tail).append(L"\x1b[2bef");
+            const auto atQuery = replayed(L"ab" + tail);
             const auto expected = replayed(all);
 
             restartDirect();
@@ -2028,38 +2049,55 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
             InprocDirectWriteCompact(true);
             VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
             VERIFY_ARE_EQUAL(1, fake.calls);
-            const auto replaysBefore = InprocDirectWriteGetStats().replays;
+            const auto before = InprocDirectWriteGetStats();
 
-            std::wstring tail{ L"cd" };
-            tail.append(query);
+            // The boundary right after the query (the ReadConsoleInput that reads the reply) neither replays nor asks.
             writeDirect(tail);
             InprocDirectWriteCompact(false);
-            VERIFY_ARE_EQUAL(replaysBefore, InprocDirectWriteGetStats().replays);
+            VERIFY_ARE_EQUAL(before.replays, InprocDirectWriteGetStats().replays);
             VERIFY_ARE_EQUAL(tail.size(), InprocDirectWritePendingSize());
             VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
             VERIFY_ARE_EQUAL(1, fake.calls);
 
-            writeDirect(L"ef");
+            // The terminal's screen as of the query stands in for the text: adopted, not replayed.
+            fake.snapshot = &atQuery;
+            InprocDirectWriteCompact(true);
+            const auto after = InprocDirectWriteGetStats();
+            VERIFY_ARE_EQUAL(2, fake.calls);
+            VERIFY_ARE_EQUAL(before.snapshots + 1, after.snapshots);
+            VERIFY_ARE_EQUAL(before.replays, after.replays);
+            VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+            VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+
+            // REP before the next printable uses the REP character the adoption set: the query cleared it, so REP
+            // repeats nothing, exactly as in an uninterrupted replay of the same text. (Sync replays; it doesn't ask.)
+            writeDirect(L"\x1b[2bef");
             InprocDirectWriteSync();
             InprocSnapshot::Data actual;
             VERIFY_IS_TRUE(captureConhostNow(actual));
             VERIFY_IS_TRUE(actual.SameScreen(expected));
+            VERIFY_ARE_EQUAL(2, fake.calls);
             VERIFY_ARE_EQUAL(std::wstring_view{ all }, std::wstring_view{ directSinkText() });
             VERIFY_ARE_EQUAL("", readOutput());
         }
 
-        restartDirect();
-        writeDirect(L"ab");
-        fake.snapshot = &pre;
-        InprocDirectWriteCompact(true);
-        VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
-        const auto replaysBefore = InprocDirectWriteGetStats().replays;
-        writeDirect(L"cd\x1b[>c");
-        InprocDirectWriteCompact(false);
-        VERIFY_ARE_EQUAL(replaysBefore + 1, InprocDirectWriteGetStats().replays);
-        VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
-        VERIFY_IS_FALSE(InprocDirectWriteIsTrusted());
-        VERIFY_ARE_EQUAL("", readOutput());
+        for (const auto lookalike : { std::wstring_view{ L"\x1b[1:2C" }, std::wstring_view{ L"\x1b[6:1n" }, std::wstring_view{ L"\x1b]4;1;?;2\x07" } })
+        {
+            restartDirect();
+            writeDirect(L"ab");
+            fake.snapshot = &pre;
+            InprocDirectWriteCompact(true);
+            VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+            const auto replaysBefore = InprocDirectWriteGetStats().replays;
+            std::wstring tail{ L"cd" };
+            tail.append(lookalike);
+            writeDirect(tail);
+            InprocDirectWriteCompact(false);
+            VERIFY_ARE_EQUAL(replaysBefore + 1, InprocDirectWriteGetStats().replays);
+            VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+            VERIFY_IS_FALSE(InprocDirectWriteIsTrusted());
+            VERIFY_ARE_EQUAL("", readOutput());
+        }
     }
 
     // A CSI with sub-parameters that conhost doesn't accept (anything but SGR) is dropped before _ClearLastChar, so the
@@ -2099,9 +2137,10 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
     }
 
     // VT52 mode (DECANM reset) parses ESC [ and ESC ] as VT52 escapes, so the classifier's model doesn't apply: the
-    // "SGR", "DA1" and "REP" below are printed text there, and the REP character is the last printed character, not
-    // cleared. Text written while conhost's parser is outside ANSI mode is therefore always replayed exactly, never
-    // offered to the terminal for trust or a snapshot. Back in ANSI mode the log is eligible again.
+    // "SGR", "DA1", "CPR", "OSC 10 query" and "REP" below are printed text there, and the REP character is the last
+    // printed character, not cleared. Text written while conhost's parser is outside ANSI mode is therefore always
+    // replayed exactly, never offered to the terminal for trust or a snapshot. Back in ANSI mode the log is eligible
+    // again.
     TEST_METHOD(DirectWriteReplaysOutsideAnsiMode)
     {
         const auto cleanup = enableDirectWrite();
@@ -2118,7 +2157,7 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         const auto ansiAgain = wil::scope_exit([&] { leaveVt52(); });
 
         const std::wstring enter{ L"ab\x1b[?2l" };
-        const std::wstring vt52{ L"cd\x1b[31m\x1b[c\x1b[2b" };
+        const std::wstring vt52{ L"cd\x1b[31m\x1b[c\x1b[6n\x1b]10;?\x1b\\\x1b[2b" };
         const std::wstring back{ L"\x1b<ef\x1b[1;2H" };
         const auto inVt52 = replayed(enter + vt52);
         VERIFY_IS_FALSE(stateMachine.GetParserMode(StateMachine::Mode::Ansi));

@@ -28,7 +28,10 @@ static int g_checks = 0;
 static bool Same(const DirectWriteClassifier& a, const DirectWriteClassifier& b)
 {
     return a.state == b.state && a.eligible == b.eligible && a.highSurrogate == b.highSurrogate &&
-           a.csiZeroOne == b.csiZeroOne && a.csiSub == b.csiSub && a.lastPrinted == b.lastPrinted;
+           a.csiZeroOne == b.csiZeroOne && a.csiSub == b.csiSub && a.csiMarker == b.csiMarker &&
+           (a.state != DirectWriteClassifier::State::Csi || a.csiEntry == b.csiEntry) &&
+           a.oscCode == b.oscCode && a.oscDigits == b.oscDigits && a.oscValue == b.oscValue && a.oscItems == b.oscItems &&
+           a.lastPrinted == b.lastPrinted;
 }
 
 // Feeds `prefix` (to reach some starting state) and then `text` split at `cuts`, through Feed on one classifier and
@@ -159,6 +162,8 @@ int main()
     {
         const std::vector<std::wstring> specials{
             L"\x1b", L"\x1b[", L"\x1b[1;2H", L"\x1b[0J", L"\x1b[2J", L"\x1b[?25l", L"\x1b" L"D", L"\x1b" L"7",
+            L"\x1b[6n", L"\x1b[?6n", L"\x1b[>c", L"\x1b[=c", L"\x1b[>q", L"\x1b[2$p", L"\x1b[?25$p", L"\x1b[1:2C",
+            L"\x1b]4;1;?\x07", L"\x1b]10;?\x1b\\", L"\x1b]11;?;?\x07", L"\x1b]10;?\x1b", L"\x1b]0;t\x07",
             L"\xD83D\xDE00", L"\xD83D", L"\xDE00", L"\xDBFF\xDFFF", L"\xD800", L"\xDFFF",
             L"\x7f", L"\x80", L"\x85", L"\x9f", L"\xa0", L"\x3042", L"\xFFFF",
             std::wstring(1, L'\0'), L"\x06", L"\x0b", L"\x0c", L"\x0e", L"\x1a", L"\x1f",
@@ -173,9 +178,12 @@ int main()
                 {
                     auto text = fill.substr(0, offset) + special + fill;
                     CHECK(Equivalent(text));
-                    // Also from each non-ground start: mid-escape, mid-CSI, pending high surrogate, ineligible.
+                    // Also from each non-ground start: mid-escape, mid-CSI, mid-query, mid-OSC, pending high
+                    // surrogate, ineligible.
                     CHECK(Equivalent(true, L"\x1b", text, {}));
                     CHECK(Equivalent(true, L"\x1b[1", text, {}));
+                    CHECK(Equivalent(true, L"\x1b[?6", text, {}));
+                    CHECK(Equivalent(true, L"\x1b]4;1", text, {}));
                     CHECK(Equivalent(true, L"\xD83D", text, {}));
                     CHECK(Equivalent(false, L"", text, {}));
                     // And split at every position.
@@ -191,7 +199,7 @@ int main()
     // Randomized text and arbitrary chunk splits.
     {
         std::mt19937 rng{ 0x97 };
-        const std::wstring csiBits{ L"[0123456789;:?HJKmrABCD@X`h l" };
+        const std::wstring csiBits{ L"[0123456789;:?HJKmrABCD@X`h l$npq>=c]\x07\\" };
         auto unit = [&]() -> std::wstring {
             const auto r = rng() % 100;
             if (r < 55)
@@ -248,7 +256,7 @@ int main()
                 cuts.push_back(text.empty() ? 0 : rng() % (text.size() + 1));
             }
             std::sort(cuts.begin(), cuts.end());
-            static const std::wstring prefixes[]{ L"", L"\x1b", L"\x1b[", L"\x1b[12", L"\xD800", L"\x7f" };
+            static const std::wstring prefixes[]{ L"", L"\x1b", L"\x1b[", L"\x1b[12", L"\x1b[?", L"\x1b]10;", L"\xD800", L"\x7f" };
             const auto& prefix = prefixes[rng() % std::size(prefixes)];
             failures += !Equivalent(rng() % 8 != 0, prefix, text, cuts);
         }
@@ -266,23 +274,75 @@ int main()
         CHECK(mismatches == 0);
     }
 
-    // DA1 (CSI c, CSI 0 c) is an eligible query, alone and mid-text; DA2/DA3 (private markers) and RIS (ESC c) are not.
+    // Queries are eligible, alone and mid-text, and every dispatch clears the REP character: DA1 (CSI [Ps] c; a nonzero
+    // Ps is silently ignored), DA2 (CSI > c), DA3 (CSI = c), XTVERSION (CSI > q), DSR/CPR (CSI n, CSI ? n), DECRQM
+    // (CSI $ p, CSI ? $ p) and OSC 4/10/11/12 color queries. Look-alikes that change state, aren't dispatched or
+    // never reach _ClearLastChar (sub-parameters, an OSC index or resource that would throw) are not; RIS isn't either.
     {
-        const auto eligibleAfter = [](const std::wstring_view text) {
+        const auto classify = [](const std::wstring_view text) {
             DirectWriteClassifier c;
             c.Reset(true);
             c.Feed(text);
-            return c.SafeEnd();
+            return c;
         };
-        CHECK(eligibleAfter(L"\x1b[c"));
-        CHECK(eligibleAfter(L"\x1b[0c"));
-        CHECK(eligibleAfter(L"ab\x1b[31mcd\x1b[cef\x1b[0c"));
-        CHECK(!eligibleAfter(L"\x1b[>c"));
-        CHECK(!eligibleAfter(L"\x1b[>0c"));
-        CHECK(!eligibleAfter(L"\x1b[=c"));
-        CHECK(!eligibleAfter(L"\x1b" L"c"));
-        CHECK(!eligibleAfter(L"ab\x1b[c\x1b[>c"));
-        CHECK(Equivalent(L"ab\x1b[c\x1b[0c\x1b[>c\x1b[=c\x1b" L"cd"));
+        static const std::wstring eligibleCases[]{
+            L"\x1b[c", L"\x1b[0c", L"\x1b[1c", L"\x1b[>c", L"\x1b[>0c", L"\x1b[>1;2c", L"\x1b[=c", L"\x1b[=0c",
+            L"\x1b[>q", L"\x1b[>0q", L"\x1b[n", L"\x1b[5n", L"\x1b[6n", L"\x1b[?6n", L"\x1b[?996n", L"\x1b[?63;1n",
+            L"\x1b[$p", L"\x1b[2$p", L"\x1b[?$p", L"\x1b[?25$p", L"\x1b[?1049$p",
+            L"\x1b]4;1;?\x07", L"\x1b]4;0;?;255;?\x1b\\", L"\x1b]04;7;?\x07", L"\x1b]10;?\x07", L"\x1b]11;?\x1b\\",
+            L"\x1b]12;?\x07", L"\x1b]10;?;?;?;?;?;?;?;?;?;?\x07", L"\x1b]11;?;?;?;?;?;?;?;?;?\x07",
+            L"\x1b]12;?;?;?;?;?;?;?;?\x07",
+        };
+        static const std::wstring ineligibleCases[]{
+            // Mode changes and other marked or intermediate sequences, incl. ones that change state.
+            L"\x1b[?25h", L"\x1b[?25l", L"\x1b[>1u", L"\x1b[=1;1u", L"\x1b[<u", L"\x1b[?u", L"\x1b[>4;1m",
+            L"\x1b[>c\x1b[?1h", L"\x1b[1$x", L"\x1b[1;1;2;2$z", L"\x1b[$q", L"\x1b[?$q", L"\x1b[ q", L"\x1b[!p",
+            L"\x1b[>$p", L"\x1b[=$p", L"\x1b[?6$n", L"\x1b[1$$p", L"\x1b" L"c",
+            // A marker after a parameter, two markers, a marker with another final.
+            L"\x1b[1?c", L"\x1b[??6n", L"\x1b[?c", L"\x1b[?q", L"\x1b[=q", L"\x1b[>n", L"\x1b[=n", L"\x1b[?5p",
+            // Sub-parameters in a query: conhost drops the sequence before clearing the REP character.
+            L"\x1b[6:1n", L"\x1b[>0:1c", L"\x1b[?1:2$p", L"\x1b[1:$p",
+            // Embedded controls and DEL.
+            L"\x1b[6\nn", L"\x1b[6\x7fn", L"\x1b[?6\x07n",
+            // OSC: titles, sets, resets, other numbers, malformed queries, an OSC 4 index or OSC 10-12 resource that
+            // would throw, and other terminators.
+            L"\x1b]0;t\x07", L"\x1b];?\x07", L"\x1b]10;#102030\x07", L"\x1b]10;?;#102030\x07",
+            L"\x1b]4;1;rgb:00/00/00\x07", L"\x1b]4;1;?;2;red\x07", L"\x1b]4;1;?;2\x07", L"\x1b]4;?\x07",
+            L"\x1b]4;;?\x07", L"\x1b]4;256;?\x07", L"\x1b]4;1;?;\x07", L"\x1b]104;1\x07", L"\x1b]110\x07",
+            L"\x1b]10\x07", L"\x1b]10;\x07", L"\x1b]10;??\x07", L"\x1b]10;? \x07", L"\x1b]13;?\x07", L"\x1b]17;?\x07",
+            L"\x1b]52;c;?\x07", L"\x1b]1x0;?\x07", L"\x1b]65546;?\x07", L"\x1b]10;?;?;?;?;?;?;?;?;?;?;?\x07",
+            L"\x1b]11;?;?;?;?;?;?;?;?;?;?\x07", L"\x1b]12;?;?;?;?;?;?;?;?;?\x07", L"\x1b]10;?\x1b" L"x",
+            L"\x1b]10;?\x1b[1m", L"\x1b]10;?\x9c", L"\x1b]10;?\x18", L"\x1b]10;\x1b\\", L"\x1b]10\x1b\\",
+        };
+        for (const auto& query : eligibleCases)
+        {
+            const auto alone = classify(query);
+            CHECK(alone.SafeEnd() && alone.lastPrinted == 0);
+            const auto mid = classify(L"ab\x1b[31mcd" + query + L"ef");
+            CHECK(mid.SafeEnd() && mid.lastPrinted == L'f');
+            const auto last = classify(L"xy" + query);
+            CHECK(last.SafeEnd() && last.lastPrinted == 0);
+            const auto text = L"ab" + query + L"\x1b[1;2H" + query + L"cd";
+            for (size_t cut = 0; cut <= text.size(); ++cut)
+            {
+                CHECK(Equivalent(true, L"", text, { cut }));
+            }
+        }
+        for (const auto& lookalike : ineligibleCases)
+        {
+            CHECK(!classify(lookalike).eligible);
+            CHECK(!classify(L"ab" + lookalike + L"cd").eligible);
+            for (size_t cut = 0; cut <= lookalike.size(); ++cut)
+            {
+                CHECK(Equivalent(true, L"", lookalike + L"cd", { cut }));
+            }
+        }
+        // Incomplete queries are eligible so far but not a safe end.
+        for (const auto partial : { L"\x1b[?6", L"\x1b[>", L"\x1b[2$", L"\x1b]4;1;?", L"\x1b]10;?\x1b", L"\x1b]11" })
+        {
+            const auto c = classify(partial);
+            CHECK(c.eligible && !c.SafeEnd());
+        }
     }
 
     // Sub-parameters (':') are eligible only with SGR's m: conhost drops any other CSI with ':' before clearing the
@@ -314,7 +374,7 @@ int main()
     // .100: CSI-heavy text (cursor-mode shape: ESC[r;cH runs with short prints), split anywhere, from every start.
     {
         std::mt19937 rng{ 0x100 };
-        static constexpr std::wstring_view finals{ L"HfJKmABCDGd`@XrPLMSTZabe?hlqs" };
+        static constexpr std::wstring_view finals{ L"HfJKmABCDGd`@XrPLMSTZabe?hlqscnp$>=" };
         auto failures = 0;
         for (auto iteration = 0; iteration < 100000; ++iteration)
         {
