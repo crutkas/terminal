@@ -31,7 +31,7 @@ struct DirectWriteClassifier
     State state = State::Ground;
     bool eligible = true;
     bool highSurrogate = false;
-    bool csiZeroOne = true;
+    bool csiZeroOne = true; bool csiSub = false; // csiSub: a ':' in this CSI's parameters (#2)
     // OutputStateMachineEngine's REP character after this text: -1 = unchanged, 0 = cleared.
     int32_t lastPrinted = -1;
 
@@ -220,7 +220,7 @@ private:
     // Returns the next offset; state is Ground afterwards iff it consumed a final (data[result - 1]).
     size_t _csiRun(const wchar_t* const data, size_t i, const size_t size) noexcept
     {
-        auto zeroOne = csiZeroOne;
+        auto zeroOne = csiZeroOne; auto sub = csiSub;
         for (; i < size; ++i)
         {
             const auto c = data[i];
@@ -230,20 +230,20 @@ private:
             }
             else if (c == L';' || c == L':')
             {
-                zeroOne = false;
+                zeroOne = false; sub |= c == L':';
             }
             else
             {
                 break;
             }
         }
-        csiZeroOne = zeroOne;
+        csiZeroOne = zeroOne; csiSub = sub;
         if (i == size)
         {
             return i;
         }
         const auto c = data[i];
-        eligible = IsFinal(c) && (c != L'J' || zeroOne);
+        eligible = IsFinal(c) && (c != L'J' || zeroOne) && (!sub || c == L'm'); // conhost drops any other CSI with ':' before _ClearLastChar (#2)
         _dispatched();
         return i + 1;
     }
@@ -310,7 +310,7 @@ private:
             if (c == L'[')
             {
                 state = State::Csi;
-                csiZeroOne = true;
+                csiZeroOne = true; csiSub = false;
                 return;
             }
             // IND, NEL, RI.
@@ -325,12 +325,12 @@ private:
             }
             if (c == L';' || c == L':')
             {
-                csiZeroOne = false;
+                csiZeroOne = false; csiSub |= c == L':';
                 return;
             }
             // No private markers, intermediates, embedded controls or anything else; only these finals.
             // ED only with 0/1: ED 2/3 scroll into scrollback differently in conhost and the terminal.
-            eligible = Finals.find(c) != std::wstring_view::npos && (c != L'J' || csiZeroOne);
+            eligible = Finals.find(c) != std::wstring_view::npos && (c != L'J' || csiZeroOne) && (!csiSub || c == L'm'); // ':' only with SGR (#2)
             _dispatched();
             return;
         }

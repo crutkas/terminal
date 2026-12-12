@@ -2062,6 +2062,42 @@ class ::Microsoft::Console::VirtualTerminal::VtIoTests
         VERIFY_ARE_EQUAL("", readOutput());
     }
 
+    // A CSI with sub-parameters that conhost doesn't accept (anything but SGR) is dropped before _ClearLastChar, so the
+    // REP character survives it. A snapshot standing in for such text would set the REP character the classifier
+    // computed, so the classifier must not count it as a dispatch: the text is replayed instead, and a REP after it
+    // repeats the character exactly as an uninterrupted replay does.
+    TEST_METHOD(DirectWriteSubParametersKeepRepCharacter)
+    {
+        const auto cleanup = enableDirectWrite();
+        const auto provider = enableSnapshots();
+        auto& fake = fakeTerminal();
+
+        const auto pre = replayed(L"ab");
+        const auto mid = replayed(L"abe\x1b[1:2C");
+        const auto expected = replayed(L"abe\x1b[1:2C\x1b[3b");
+
+        restartDirect();
+        writeDirect(L"ab");
+        fake.snapshot = &pre;
+        InprocDirectWriteCompact(true);
+        VERIFY_IS_TRUE(InprocDirectWriteIsTrusted());
+        VERIFY_ARE_EQUAL(1, fake.calls);
+
+        // The terminal would happily provide a snapshot; it must not be asked (checked last, after the screen).
+        writeDirect(L"e\x1b[1:2C");
+        fake.snapshot = &mid;
+        InprocDirectWriteCompact(true);
+        VERIFY_ARE_EQUAL(size_t{ 0 }, InprocDirectWritePendingSize());
+
+        writeDirect(L"\x1b[3b");
+        InprocDirectWriteSync();
+        InprocSnapshot::Data actual;
+        VERIFY_IS_TRUE(captureConhostNow(actual));
+        VERIFY_IS_TRUE(actual.SameScreen(expected));
+        VERIFY_ARE_EQUAL(1, fake.calls);
+        VERIFY_ARE_EQUAL("", readOutput());
+    }
+
     TEST_METHOD(DirectWriteCompactIsNoOpUnderLock)
     {
         const auto cleanup = enableDirectWrite();

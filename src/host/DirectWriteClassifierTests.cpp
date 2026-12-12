@@ -28,7 +28,7 @@ static int g_checks = 0;
 static bool Same(const DirectWriteClassifier& a, const DirectWriteClassifier& b)
 {
     return a.state == b.state && a.eligible == b.eligible && a.highSurrogate == b.highSurrogate &&
-           a.csiZeroOne == b.csiZeroOne && a.lastPrinted == b.lastPrinted;
+           a.csiZeroOne == b.csiZeroOne && a.csiSub == b.csiSub && a.lastPrinted == b.lastPrinted;
 }
 
 // Feeds `prefix` (to reach some starting state) and then `text` split at `cuts`, through Feed on one classifier and
@@ -283,6 +283,32 @@ int main()
         CHECK(!eligibleAfter(L"\x1b" L"c"));
         CHECK(!eligibleAfter(L"ab\x1b[c\x1b[>c"));
         CHECK(Equivalent(L"ab\x1b[c\x1b[0c\x1b[>c\x1b[=c\x1b" L"cd"));
+    }
+
+    // Sub-parameters (':') are eligible only with SGR's m: conhost drops any other CSI with ':' before clearing the
+    // REP character, so such text isn't a dispatch the classifier may count.
+    {
+        const auto classify = [](const std::wstring_view text) {
+            DirectWriteClassifier c;
+            c.Reset(true);
+            c.Feed(text);
+            return c;
+        };
+        for (const auto sgr : { L"\x1b[38:2::1:2:3m", L"\x1b[4:3m", L"\x1b[1;38:5:1m" })
+        {
+            const auto c = classify(L"ab" + std::wstring{ sgr });
+            CHECK(c.SafeEnd() && c.lastPrinted == 0);
+        }
+        for (const auto other : { L"\x1b[1:2C", L"\x1b[1:2H", L"\x1b[1:c", L"\x1b[2:J", L"\x1b[:m\x1b[1:K" })
+        {
+            const std::wstring text{ other };
+            CHECK(!classify(text).eligible);
+            CHECK(!classify(L"ab" + text + L"cd").eligible);
+            for (size_t cut = 0; cut <= text.size(); ++cut)
+            {
+                CHECK(Equivalent(true, L"", text + L"cd", { cut }));
+            }
+        }
     }
 
     // .100: CSI-heavy text (cursor-mode shape: ESC[r;cH runs with short prints), split anywhere, from every start.
