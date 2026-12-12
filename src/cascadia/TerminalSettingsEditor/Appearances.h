@@ -269,9 +269,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         std::wstring _fontNameFilter;
         bool _fontFaceBoxHasUserInput = false;
         bool _ShowAllFonts = false;
-        bool _fontFaceBoxFocused = false; bool _fontFaceBoxKeyNav = false;
+        bool _fontFaceBoxFocused = false; bool _fontFaceBoxKeyNav = false; bool _fontFaceBoxEscaping = false; bool _fontFaceBoxSettingText = false; bool _fontFaceBoxKeyDownHooked = false; winrt::Microsoft::UI::Xaml::Controls::TextBox::TextChanging_revoker _fontFaceBoxTextChanging;
         static void _ViewModelChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
-        void _CommitChosenFont(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box, const Editor::Font& font);
+        void _CommitChosenFont(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box, const Editor::Font& font); void _FontFaceBoxEntered(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box); void _SetFontFaceText(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box, const winrt::hstring& text);
         void _updateFontName(winrt::hstring fontSpec);
         void _updateFontNameFilter(std::wstring_view filter);
         void _updateFilteredFontList();

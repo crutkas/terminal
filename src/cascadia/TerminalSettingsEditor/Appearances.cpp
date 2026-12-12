@@ -1308,7 +1308,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void Appearances::FontFaceBox_GotFocus(const winrt::Windows::Foundation::IInspectable& sender, const RoutedEventArgs&)
     {
         // Open the whole list when focus comes into the box, not when GotFocus fires again while it's there (#45).
-        if (std::exchange(_fontFaceBoxFocused, true)) { return; } _fontFaceBoxKeyNav = false;
+        if (std::exchange(_fontFaceBoxFocused, true)) { return; } _FontFaceBoxEntered(sender.as<AutoSuggestBox>());
         _updateFontNameFilter({});
         sender.as<AutoSuggestBox>().IsSuggestionListOpen(true);
     }
@@ -1319,12 +1319,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (!LeavingSuggestBox(box, _fontFaceBoxFocused)) { return; } SetSuggestBoxDraft(box, false); // focus went into its own list, or never left (#45)
         if (std::exchange(_fontFaceBoxHasUserInput, false))
         {
-            _updateFontName(box.Text());
+            const auto textBox = SuggestBoxTextBox(box); _updateFontName(textBox ? textBox.Text() : box.Text()); // the box's Text catches up with its TextBox later
         }
         else
         {
             // AutoSuggestBox restores its cached user query when Tab closes the suggestion list. Programmatic Text updates don't synchronize that cache, so restore the committed value.
-            box.Text(Appearance().FontFace());
+            _SetFontFaceText(box, Appearance().FontFace());
         }
     }
 
@@ -1371,7 +1371,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
                 if (const auto box{ weakSender.get() })
                 {
-                    box.Text(fontSpec); SetSuggestBoxDraft(box, false);
+                    self->_SetFontFaceText(box, fontSpec);
                 }
 
                 self->_updateFontName(fontSpec);
@@ -1387,7 +1387,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             return;
         }
 
-        _fontFaceBoxHasUserInput = true; SetSuggestBoxDraft(sender, true);
+        // What you type is tracked as it happens, by the TextBox's TextChanging (#46); this event comes 150 ms later.
 
         const auto fontSpec = sender.Text();
         std::wstring_view filter{ fontSpec };
@@ -1691,31 +1691,24 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // highlights nothing (at the end of the list) leaves no flag behind.
     // Esc drops the text you typed (#46): the box shows the saved face again and nothing is written, so a
     // second Esc closes the GitHub-style sheet without the "Unable to find fonts" warning. The box's own Esc
-    // puts back what you typed (and closes its list) after this, so the saved face goes back in after it.
+    // (its OnKeyDown) puts back what you typed and closes its list; the KeyDown hook in _FontFaceBoxEntered
+    // then puts the saved face back, before any later key arrives.
     // Leaving with typed text (Tab, a click elsewhere) still chooses it, as fonts can be typed that aren't listed.
     void Appearances::FontFaceBox_PreviewKeyDown(const IInspectable& sender, const Input::KeyRoutedEventArgs& e)
     {
         _fontFaceBoxKeyNav = IsSuggestKeyNavigation(e.Key());
-        if (e.Key() != winrt::Windows::System::VirtualKey::Escape)
+        _fontFaceBoxEscaping = e.Key() == winrt::Windows::System::VirtualKey::Escape;
+        if (_fontFaceBoxEscaping)
         {
-            return;
+            _fontFaceBoxHasUserInput = false;
+            SetSuggestBoxDraft(sender.as<AutoSuggestBox>(), false);
         }
-        const auto box = sender.as<AutoSuggestBox>();
-        _fontFaceBoxHasUserInput = false;
-        SetSuggestBoxDraft(box, false);
-        DispatcherQueue().TryEnqueue([weakThis{ get_weak() }, weakBox{ winrt::make_weak(box) }]() {
-            const auto self = weakThis.get();
-            const auto strongBox = weakBox.get();
-            if (self && strongBox && !self->_fontFaceBoxHasUserInput)
-            {
-                strongBox.Text(self->Appearance().FontFace());
-            }
-        });
     }
 
     void Appearances::FontFaceBox_PreviewKeyUp(const IInspectable& /*sender*/, const Input::KeyRoutedEventArgs& /*e*/)
     {
         _fontFaceBoxKeyNav = false;
+        _fontFaceBoxEscaping = false;
     }
 
     // The chosen font replaces the last name in the font list, as Enter on a suggestion does.
@@ -1725,8 +1718,52 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const std::wstring_view fontSpecView{ fontSpec };
         const auto idx = fontSpecView.rfind(L',');
         const auto newSpec = idx == std::wstring_view::npos ? font.Name() : til::hstring_format(FMT_COMPILE(L"{}, {}"), fontSpecView.substr(0, idx), std::wstring_view{ font.Name() });
-        _fontFaceBoxHasUserInput = false; SetSuggestBoxDraft(box, false);
-        box.Text(newSpec);
+        _SetFontFaceText(box, newSpec);
         _updateFontName(newSpec);
+    }
+
+    // Focus came into the box: nothing is typed yet (#46). Its TextBox reports each change as it happens
+    // (typing, paste, IME, UI Automation), while the box's TextChanged comes 150 ms later. A change is
+    // yours unless an arrow key's highlight or Esc's revert made it, or we set the text ourselves.
+    void Appearances::_FontFaceBoxEntered(const AutoSuggestBox& box)
+    {
+        _fontFaceBoxKeyNav = false;
+        _fontFaceBoxEscaping = false;
+        _fontFaceBoxHasUserInput = false;
+        SetSuggestBoxDraft(box, false);
+        if (const auto textBox = SuggestBoxTextBox(box))
+        {
+            _fontFaceBoxTextChanging = textBox.TextChanging(winrt::auto_revoke, [weakThis{ get_weak() }, weakBox{ winrt::make_weak(box) }](auto&&, const TextBoxTextChangingEventArgs& args) {
+                const auto self = weakThis.get();
+                const auto strongBox = weakBox.get();
+                if (self && strongBox && args.IsContentChanging() && self->_fontFaceBoxFocused && !self->_fontFaceBoxSettingText && !self->_fontFaceBoxKeyNav && !self->_fontFaceBoxEscaping)
+                {
+                    self->_fontFaceBoxHasUserInput = true;
+                    SetSuggestBoxDraft(strongBox, true);
+                }
+            });
+        }
+        // Runs after the box's own key handling (handled events too), so Esc's revert to what you typed is
+        // already done: put the saved face back now, synchronously, so no later key can be overwritten.
+        if (!std::exchange(_fontFaceBoxKeyDownHooked, true))
+        {
+            box.AddHandler(UIElement::KeyDownEvent(), winrt::box_value(Input::KeyEventHandler{ [weakThis{ get_weak() }](const IInspectable& sender, const Input::KeyRoutedEventArgs& args) {
+                const auto self = weakThis.get();
+                if (self && args.Key() == winrt::Windows::System::VirtualKey::Escape && std::exchange(self->_fontFaceBoxEscaping, false))
+                {
+                    self->_SetFontFaceText(sender.as<AutoSuggestBox>(), self->Appearance().FontFace());
+                }
+            } }), true);
+        }
+    }
+
+    // Sets the box's text ourselves. That isn't your edit, so it also ends any draft (#46).
+    void Appearances::_SetFontFaceText(const AutoSuggestBox& box, const winrt::hstring& text)
+    {
+        _fontFaceBoxSettingText = true;
+        box.Text(text);
+        _fontFaceBoxSettingText = false;
+        _fontFaceBoxHasUserInput = false;
+        SetSuggestBoxDraft(box, false);
     }
 }
