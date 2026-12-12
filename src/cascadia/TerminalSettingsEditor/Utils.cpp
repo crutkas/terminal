@@ -291,4 +291,25 @@ namespace winrt::Microsoft::Terminal::Settings
     {
         return key == VirtualKey::Up || key == VirtualKey::Down || key == VirtualKey::PageUp || key == VirtualKey::PageDown;
     }
+
+    // The TextBox in an AutoSuggestBox's template. Its TextChanging is raised as you type; the box's own
+    // TextChanged comes 150 ms after the last change, so a quick Tab would leave before it (#44).
+    Controls::TextBox SuggestBoxTextBox(const Controls::AutoSuggestBox& box)
+    {
+        std::vector<DependencyObject> stack{ box };
+        while (!stack.empty())
+        {
+            const auto node = stack.back();
+            stack.pop_back();
+            if (const auto textBox = node.try_as<Controls::TextBox>())
+            {
+                return textBox;
+            }
+            for (auto i = Media::VisualTreeHelper::GetChildrenCount(node); i > 0; --i)
+            {
+                stack.push_back(Media::VisualTreeHelper::GetChild(node, i - 1));
+            }
+        }
+        return nullptr;
+    }
 }

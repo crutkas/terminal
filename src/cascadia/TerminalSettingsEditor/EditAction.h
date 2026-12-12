@@ -27,7 +27,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void ShortcutActionBox_QuerySubmitted(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& sender, const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBoxQuerySubmittedEventArgs& args);
         void ShortcutActionBox_LostFocus(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& args);
         void BrowseButton_Loaded(const winrt::Windows::Foundation::IInspectable& sender, const winrt::Microsoft::UI::Xaml::RoutedEventArgs& args);
-        winrt::hstring _ActionNamed(const winrt::hstring& text) const;
+        winrt::hstring _ActionNamed(const winrt::hstring& text) const; void _ActionBoxEntered(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box); void _ActionBoxTextChanging(const winrt::Microsoft::UI::Xaml::Controls::TextBox& sender, const winrt::Microsoft::UI::Xaml::Controls::TextBoxTextChangingEventArgs& args);
     private:
         friend struct EditActionT<EditAction>; // for Xaml to bind events
         winrt::Microsoft::UI::Xaml::FrameworkElement::LayoutUpdated_revoker _layoutUpdatedRevoker;
@@ -37,7 +37,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::hstring _lastValidAction;
         winrt::hstring _currentActionFilter;
         bool _openSuggestionsOnFocus{ false };
-        bool _isPageEntryFocus{ false }; bool _actionBoxFocused{ false }; bool _actionBoxKeyNav{ false }; bool _actionBoxEscaped{ false }; winrt::hstring _actionBoxTyped;
+        bool _isPageEntryFocus{ false }; bool _actionBoxFocused{ false }; bool _actionBoxKeyNav{ false }; bool _actionBoxEscaping{ false }; bool _actionBoxDraft{ false }; winrt::Microsoft::UI::Xaml::Controls::TextBox::TextChanging_revoker _actionBoxTextChanging;
     };
 }
 

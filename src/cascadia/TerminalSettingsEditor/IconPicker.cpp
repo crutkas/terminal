@@ -129,7 +129,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void IconPicker::BuiltInIconPicker_GotFocus(const IInspectable& sender, const RoutedEventArgs& /*e*/)
     {
-        if (std::exchange(_iconBoxFocused, true)) { return; } _iconBoxTyped.clear(); _iconBoxKeyNav = false; // when focus comes into the box, not again while it's there (#45)
+        if (std::exchange(_iconBoxFocused, true)) { return; } // when focus comes into the box, not again while it's there (#45)
         _OpenAllIcons(sender.as<AutoSuggestBox>());
     }
 
@@ -140,7 +140,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             return;
         }
-        CurrentBuiltInIcon(iconEntry); _iconBoxTyped.clear();
+        CurrentBuiltInIcon(iconEntry); _iconBoxDraft = false;
     }
 
     void IconPicker::BuiltInIconPicker_TextChanged(const AutoSuggestBox& sender, const AutoSuggestBoxTextChangedEventArgs& e)
@@ -151,7 +151,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
         std::wstring_view filter{ sender.Text() };
         filter = til::trim(filter, L' ');
-        _updateIconFilter(filter); if (!_iconBoxEscaped) { _iconBoxTyped = filter; }
+        _updateIconFilter(filter);
     }
 
     void IconPicker::_updateIconFilter(std::wstring_view filter)
@@ -320,8 +320,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return Microsoft::Terminal::UI::IconPathConverter::IconSourceWUX(unbox_value<hstring>(iconVal));
     }
 
+    // Focus came into the box: nothing is edited yet, and the whole list opens. Watch its TextBox, which reports
+    // each change as it happens (typing, paste, IME, UI Automation); the box's TextChanged comes 150 ms later.
     void IconPicker::_OpenAllIcons(const AutoSuggestBox& box)
     {
+        _iconBoxDraft = _iconBoxKeyNav = _iconBoxEscaping = false;
+        if (const auto textBox = SuggestBoxTextBox(box))
+        {
+            _iconBoxTextChanging = textBox.TextChanging(winrt::auto_revoke, { get_weak(), &IconPicker::_IconBoxTextChanging });
+        }
         _updateIconFilter({});
         box.IsSuggestionListOpen(true);
     }
@@ -333,12 +340,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (const auto icon = e.SelectedItem().try_as<Editor::EnumEntry>(); icon && !_iconBoxKeyNav)
         {
             CurrentBuiltInIcon(icon);
-            _iconBoxTyped.clear();
+            _iconBoxDraft = false;
         }
     }
 
-    // Leaving while what you typed is still pending and is an icon's exact name (any case) chooses it (#44).
-    // Esc, Enter or a picked suggestion settles what you typed. The box then shows the current icon.
+    // Leaving with your own edit in the box chooses it if it's an icon's exact name (any case) (#44). Esc,
+    // Enter, a picked suggestion and an arrow-key highlight aren't your own edit. The box then shows the current icon.
     void IconPicker::BuiltInIconPicker_LostFocus(const IInspectable& sender, const RoutedEventArgs& /*e*/)
     {
         const auto box = sender.as<AutoSuggestBox>();
@@ -346,9 +353,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             return;
         }
-        if (const auto icon = _IconNamed(std::exchange(_iconBoxTyped, {})))
+        if (std::exchange(_iconBoxDraft, false))
         {
-            CurrentBuiltInIcon(icon);
+            const auto textBox = SuggestBoxTextBox(box);
+            const auto text = textBox ? textBox.Text() : box.Text();
+            if (const auto icon = _IconNamed(til::trim(std::wstring_view{ text }, L' ')))
+            {
+                CurrentBuiltInIcon(icon);
+            }
         }
         if (const auto current = CurrentBuiltInIcon(); current && box.Text() != current.EnumName())
         {
@@ -356,22 +368,30 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    // An arrow key's highlight only counts as keyboard navigation while that key is down, so a key that
-    // highlights nothing (at the end of the list) leaves no flag behind. Esc sets aside what you typed,
-    // including text changes still on their way from keys pressed before it.
+    // An arrow key's highlight and Esc's revert happen while that key is down, so text changes then aren't
+    // your own edit (and a key that highlights nothing leaves no flag behind). Esc also drops your edit.
     void IconPicker::BuiltInIconPicker_PreviewKeyDown(const IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& e)
     {
         _iconBoxKeyNav = IsSuggestKeyNavigation(e.Key());
-        _iconBoxEscaped = e.Key() == winrt::Windows::System::VirtualKey::Escape;
-        if (_iconBoxEscaped)
+        _iconBoxEscaping = e.Key() == winrt::Windows::System::VirtualKey::Escape;
+        if (_iconBoxEscaping)
         {
-            _iconBoxTyped.clear();
+            _iconBoxDraft = false;
         }
     }
 
     void IconPicker::BuiltInIconPicker_PreviewKeyUp(const IInspectable& /*sender*/, const winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs& /*e*/)
     {
         _iconBoxKeyNav = false;
+        _iconBoxEscaping = false;
+    }
+
+    void IconPicker::_IconBoxTextChanging(const winrt::Microsoft::UI::Xaml::Controls::TextBox& /*sender*/, const winrt::Microsoft::UI::Xaml::Controls::TextBoxTextChangingEventArgs& e)
+    {
+        if (e.IsContentChanging())
+        {
+            _iconBoxDraft = !_iconBoxKeyNav && !_iconBoxEscaping;
+        }
     }
 
     // The built-in icon with this name, in any case; null if there's none.

@@ -51,10 +51,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         winrt::Windows::Foundation::IInspectable _currentIconType{};
         winrt::hstring _lastIconPath;
         winrt::weak_ref<Editor::IHostedInWindow> _weakWindowRoot;
-        bool _iconBoxFocused{ false }; bool _iconBoxKeyNav{ false }; bool _iconBoxEscaped{ false }; std::wstring _iconBoxTyped;
+        bool _iconBoxFocused{ false }; bool _iconBoxKeyNav{ false }; bool _iconBoxEscaping{ false }; bool _iconBoxDraft{ false }; winrt::Microsoft::UI::Xaml::Controls::TextBox::TextChanging_revoker _iconBoxTextChanging;
         static void _InitializeProperties();
         static void _OnCurrentIconPathChanged(const Microsoft::UI::Xaml::DependencyObject& d, const Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs& e);
-        Editor::EnumEntry _IconNamed(std::wstring_view name) const; void _OpenAllIcons(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box);
+        Editor::EnumEntry _IconNamed(std::wstring_view name) const; void _OpenAllIcons(const winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox& box); void _IconBoxTextChanging(const winrt::Microsoft::UI::Xaml::Controls::TextBox& sender, const winrt::Microsoft::UI::Xaml::Controls::TextBoxTextChangingEventArgs& args);
         void _DeduceCurrentIconType();
         void _DeduceCurrentBuiltInIcon();
         void _updateIconFilter(std::wstring_view filter);
