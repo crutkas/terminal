@@ -15,8 +15,8 @@ unless every check passes:
   resource keeps its decisions, candidates, qualifiers and values;
 - MRT Core, through the layout's own MRM.dll, returns the same bytes for both URIs from the original PRI
   (embedded), from the rebuilt one (a path to the loose file), from the rebuilt one in a moved folder, and from
-  the installed layout. That needs a Python of the layout's architecture. Elsewhere, --skip-mrt-check skips it,
-  and the result must be checked on that architecture before it ships.
+  the installed layout. That needs a Python of the layout's architecture. Elsewhere, --skip-mrt-check skips it;
+  such a result is not release-qualified until the MRT readback has run on that architecture.
 Prints a JSON summary.
 """
 
@@ -219,6 +219,7 @@ def convert(layout, tool, mrt_check):
     require(pri.is_file() and mrm.is_file(), "not a self-contained layout (no resources.pri or MRM.dll)")
     for name in THEMES:
         require(not (layout / THEME_DIR / name).exists(), f"{THEME_DIR / name} already exists in the layout")
+    require(not (layout / (pri.name + ".themexbf-new")).exists(), "a staged resources.pri from an earlier run exists")
     arch = pe_platform(mrm)
     if mrt_check:
         require(arch == sysconfig.get_platform(),
@@ -267,21 +268,31 @@ def convert(layout, tool, mrt_check):
             run_mrt_child(mrm, moved / "resources.pri", uris, pins, True)
             moved.rename(loose)
 
+        # The work folder is beside the layout (same volume), so os.replace from it and into the layout is atomic.
         backup = tmp / "resources.pri.embedded"
         shutil.copy2(pri, backup)
+        original = {"sha256": sha(backup.read_bytes()), "bytes": backup.stat().st_size}
+        staged = layout / (pri.name + ".themexbf-new")
         new_dirs = [d for d in (layout / THEME_DIR.parent, layout / THEME_DIR) if not d.exists()]
+        # Every path is recorded before it's written, so a copy that fails part way is removed too.
         installed = []
+        replaced = False
         try:
             for name in THEMES:
                 target = layout / THEME_DIR / name
+                installed.append(target)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(loose / THEME_DIR / name, target)
-                installed.append(target)
-            shutil.copy2(rebuilt, pri)
+            # resources.pri is only ever swapped whole: a failed copy leaves the original untouched.
+            installed.append(staged)
+            shutil.copy2(rebuilt, staged)
+            os.replace(staged, pri)
+            replaced = True
             if mrt_check:
                 run_mrt_child(mrm, pri, uris, pins, True)
         except BaseException:
-            shutil.copy2(backup, pri)
+            if replaced:
+                os.replace(backup, pri)
             for target in installed:
                 target.unlink(missing_ok=True)
             for d in reversed(new_dirs):
@@ -292,10 +303,12 @@ def convert(layout, tool, mrt_check):
         return {
             "layout": str(layout), "platform": arch, "makepri": str(tool), "resource_map": map_name,
             "resources": len(rows), "candidates": sum(len(c) for _, c in rows.values()), "changed_candidates": 2,
-            "original_pri": {"sha256": sha(backup.read_bytes()), "bytes": backup.stat().st_size},
+            "original_pri": original,
             "rebuilt_pri": {"sha256": sha(pri.read_bytes()), "bytes": pri.stat().st_size},
             "loose_files": {str(THEME_DIR / n): {"sha256": pins[n], "bytes": len(payloads[n])} for n in THEMES},
             "mrt_checked": mrt_check,
+            # Only a run with the MRT readback on the layout's own architecture qualifies a layout for release.
+            "release_qualified": mrt_check,
         }
 
 
@@ -307,8 +320,12 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("layout", type=Path, help="unzipped self-contained portable folder")
     parser.add_argument("--makepri", type=Path, help="MakePri.exe (default: the newest Windows 10 SDK x64 one)")
-    parser.add_argument("--skip-mrt-check", action="store_true", help="for a layout of another architecture")
+    parser.add_argument("--skip-mrt-check", action="store_true",
+                        help="for a layout of another architecture; the result is not release-qualified")
     args = parser.parse_args(argv)
+    if args.skip_mrt_check:
+        print("warning: --skip-mrt-check: not release-qualified until MRT reads it back on the layout's architecture",
+              file=sys.stderr)
     print(json.dumps(convert(args.layout, args.makepri or find_makepri(), not args.skip_mrt_check), indent=2))
 
 
