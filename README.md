@@ -5,6 +5,8 @@
 # Welcome to the Windows Terminal, Console and Command-Line repo
 
 > **This fork:** [WinUI 3 preview builds](https://github.com/crutkas/WinUI3_Terminal/releases) and the [performance improvement tally](doc/performance/IMPROVEMENTS.md).
+>
+> Portable: `WT3-portable-sc-<version>-<arch>.zip` is self-contained: it carries the Windows App Runtime it needs, so nothing has to be installed. `WT3-<version>-portable-<arch>.zip` is smaller but needs the Windows App Runtime 2.6 installed, which the MSIX's `Install.ps1` adds.
 
 <details>
   <summary><strong>Table of Contents</strong></summary>
