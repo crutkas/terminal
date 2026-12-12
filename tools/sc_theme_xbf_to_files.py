@@ -17,6 +17,8 @@ unless every check passes:
   (embedded), from the rebuilt one (a path to the loose file), from the rebuilt one in a moved folder, and from
   the installed layout. That needs a Python of the layout's architecture. Elsewhere, --skip-mrt-check skips it;
   such a result is not release-qualified until the MRT readback has run on that architecture.
+If the conversion fails after it started changing the layout, it undoes its changes. If undoing fails too, it says
+so and the layout must be discarded and recreated, not retried or packaged.
 Prints a JSON summary.
 """
 
@@ -290,14 +292,20 @@ def convert(layout, tool, mrt_check):
             replaced = True
             if mrt_check:
                 run_mrt_child(mrm, pri, uris, pins, True)
-        except BaseException:
-            if replaced:
-                os.replace(backup, pri)
-            for target in installed:
-                target.unlink(missing_ok=True)
-            for d in reversed(new_dirs):
-                if d.exists() and not any(d.iterdir()):
-                    d.rmdir()
+        except BaseException as error:
+            # Every step is tried even if an earlier one fails. If any fails, the layout is in an unknown state.
+            failures = []
+            steps = [lambda: os.replace(backup, pri)] if replaced else []
+            steps += [lambda t=t: t.unlink(missing_ok=True) for t in installed]
+            steps += [lambda d=d: d.exists() and not any(d.iterdir()) and d.rmdir() for d in reversed(new_dirs)]
+            for step in steps:
+                try:
+                    step()
+                except OSError as e:
+                    failures.append(str(e))
+            if failures:
+                raise RuntimeError(f"{layout}: rollback failed ({'; '.join(failures)}). The layout is unusable: discard and "
+                                   "recreate it; don't retry on it or package it.") from error
             raise
 
         return {
