@@ -39,6 +39,8 @@ namespace Microsoft.Terminal.Settings.Model
         Boolean HasKeySequences();
         Boolean IsKeySequencePrefix(Microsoft.Terminal.Control.KeyChord[] keys);
         Command GetActionByKeySequence(Microsoft.Terminal.Control.KeyChord[] keys);
+        // The bound key sequences that run the command, in a stable order (for the settings UI).
+        IVector<IVector<Microsoft.Terminal.Control.KeyChord> > AllKeySequencesForAction(String cmdID);
     };
 
     runtimeclass ActionMap : IActionMapView

@@ -106,7 +106,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         bool IsKeySequencePrefix(winrt::array_view<const Control::KeyChord> keys);
         Model::Command GetActionByKeySequence(winrt::array_view<const Control::KeyChord> keys);
         bool HasShadowedKeyBindings();
-
+        winrt::Windows::Foundation::Collections::IVector<winrt::Windows::Foundation::Collections::IVector<Control::KeyChord>> AllKeySequencesForAction(const winrt::hstring& cmdID);
         // population
         void AddAction(const Model::Command& cmd, const Control::KeyChord& keys);
 

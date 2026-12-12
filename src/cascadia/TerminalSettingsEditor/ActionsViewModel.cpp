@@ -148,7 +148,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto size = _KeyChordList.Size();
         if (size == 0)
         {
-            return DisplayName();
+            return KeySequenceViewModel::AppendToAutomationName(DisplayName(), _KeySequenceList);
         }
 
         // Read out every key chord, with each key spoken separately: replace '+' with ' '
@@ -176,7 +176,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
         }
 
-        return DisplayName() + L", " + winrt::hstring{ joined };
+        return KeySequenceViewModel::AppendToAutomationName(DisplayName() + L", " + winrt::hstring{ joined }, _KeySequenceList);
     }
 
     winrt::hstring CommandViewModel::FirstKeyChordText() const
@@ -206,7 +206,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // command name is top-aligned to line up with the first chord. Otherwise, it's centered.
     Microsoft::UI::Xaml::VerticalAlignment CommandViewModel::NameVerticalAlignment() const noexcept
     {
-        return _KeyChordList.Size() > 1 ? Microsoft::UI::Xaml::VerticalAlignment::Top : Microsoft::UI::Xaml::VerticalAlignment::Center;
+        return _KeyChordList.Size() + (_KeySequenceList ? _KeySequenceList.Size() : 0) > 1 ? Microsoft::UI::Xaml::VerticalAlignment::Top : Microsoft::UI::Xaml::VerticalAlignment::Center;
     }
 
     winrt::hstring CommandViewModel::ID() const noexcept
@@ -1358,7 +1358,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             {
                 std::vector<Control::KeyChord> keyChordList = wil::to_vector(_Settings.ActionMap().AllKeyBindingsForAction(cmd.ID()));
                 auto cmdVM{ make_self<CommandViewModel>(cmd, std::move(keyChordList), *this, _AvailableActionsAndNamesMap, _NameToActionMap) };
-                _RegisterCmdVMEvents(cmdVM);
+                _RegisterCmdVMEvents(cmdVM); cmdVM->KeySequenceList(KeySequenceViewModel::ForCommand(_Settings.ActionMap(), cmd.ID()));
                 cmdVM->Initialize();
                 commandList.push_back(*cmdVM);
             }
@@ -1713,5 +1713,71 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             return get_self<CommandViewModel>(current)->_CommittedCommand().ID();
         }
         return {};
+    }
+
+    KeySequenceViewModel::KeySequenceViewModel(const IVector<Control::KeyChord>& chords) :
+        _chords{ chords }
+    {
+        // Each chord's keys are spoken separately ("ctrl+b" -> "ctrl b", see DisplayNameAndKeyChordAutomationPropName),
+        // with "then" between chords.
+        const auto then = L" " + std::wstring{ RS_(L"Actions_KeySequenceThen") } + L" ";
+        std::wstring text;
+        std::wstring spoken;
+        for (const auto& chord : chords)
+        {
+            const std::wstring chordText{ Model::KeyChordSerialization::ToString(chord) };
+            auto chordSpoken = chordText;
+            std::replace(chordSpoken.begin(), chordSpoken.end(), L'+', L' ');
+            text += text.empty() ? chordText : L" " + chordText;
+            spoken += spoken.empty() ? chordSpoken : then + chordSpoken;
+        }
+        _text = winrt::hstring{ text };
+        _automationName = winrt::hstring{ spoken };
+    }
+
+    winrt::hstring KeySequenceViewModel::DisplayLabel() const
+    {
+        return RS_(L"Actions_KeySequenceLabel");
+    }
+
+    winrt::hstring KeySequenceViewModel::ReadOnlyHelpText() const
+    {
+        return RS_(L"Actions_KeySequenceReadOnlyHelpText");
+    }
+
+    IVector<Editor::KeySequenceViewModel> KeySequenceViewModel::ForCommand(const Model::IActionMapView& actionMap, const winrt::hstring& cmdID)
+    {
+        const auto sequences = actionMap.AllKeySequencesForAction(cmdID);
+        if (sequences.Size() == 0)
+        {
+            return nullptr;
+        }
+        std::vector<Editor::KeySequenceViewModel> vms;
+        vms.reserve(sequences.Size());
+        for (const auto& chords : sequences)
+        {
+            vms.emplace_back(winrt::make<KeySequenceViewModel>(chords));
+        }
+        return single_threaded_vector(std::move(vms));
+    }
+
+    winrt::hstring KeySequenceViewModel::AppendToAutomationName(const winrt::hstring& name, const IVector<Editor::KeySequenceViewModel>& sequences)
+    {
+        if (!sequences)
+        {
+            return name;
+        }
+        std::wstring result{ name };
+        for (const auto& sequence : sequences)
+        {
+            result += L", ";
+            result += sequence.AutomationName();
+        }
+        return winrt::hstring{ result };
+    }
+
+    bool CommandViewModel::HasNoKeySequences() const noexcept
+    {
+        return !_KeySequenceList || _KeySequenceList.Size() == 0;
     }
 }
