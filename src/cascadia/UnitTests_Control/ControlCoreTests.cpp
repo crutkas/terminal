@@ -61,6 +61,7 @@ namespace ControlUnitTests
         TEST_METHOD(TestScrollPositionChangedIsThrottled);
         TEST_METHOD(TestUserScrollPositionChangedIsThrottled);
         TEST_METHOD(TestScrollToMarkRaisesVisibleViewport);
+        TEST_METHOD(TestIdleColorSchemeReplyIsSentWithoutOutput);
 
         TEST_CLASS_SETUP(ModuleSetup)
         {
@@ -1252,5 +1253,49 @@ namespace ControlUnitTests
         scrollToMark(Control::ScrollToMarkDirection::Next, 10);
         Log::Comment(L"Next: the mark on row 95 is on the last page, so the viewport stops at row 81");
         scrollToMark(Control::ScrollToMarkDirection::Next, 81);
+    }
+
+    // #17: a ?2031 report for a dark/light scheme change (like a ?2048 report after a resize) is made outside
+    // connection output. It used to wait for the app's next output, so an idle app never heard about it.
+    void ControlCoreTests::TestIdleColorSchemeReplyIsSentWithoutOutput()
+    {
+        // Declared before the core, so that they outlive it.
+        std::mutex mutex;
+        std::wstring replies;
+
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        VERIFY_IS_NOT_NULL(core);
+        _standardInit(core);
+
+        Log::Comment(L"The app asks for ?2031 dark/light reports, then goes quiet");
+        conn->WriteInput(winrt_wstring_to_array_view(std::wstring_view{ L"\x1b[?2031h" }));
+
+        // MockConnection echoes what the core sends it as output: collect that.
+        const auto token = conn->TerminalOutput([&](const winrt::array_view<const char16_t> data) {
+            const std::lock_guard guard{ mutex };
+            replies.append(reinterpret_cast<const wchar_t*>(data.data()), data.size());
+        });
+
+        Log::Comment(L"Switch from the default dark scheme to a light one, with no output after it");
+        const auto light = winrt::make_self<MockControlSettings>();
+        light->DefaultBackground(til::color{ 0xFF, 0xFF, 0xFF });
+        light->DefaultForeground(til::color{ 0x00, 0x00, 0x00 });
+        core->SetOverrideColorScheme(light.as<Core::ICoreScheme>());
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{ 5 };
+        auto received = false;
+        while (!received && std::chrono::steady_clock::now() < deadline)
+        {
+            Sleep(1);
+            const std::lock_guard guard{ mutex };
+            received = !replies.empty();
+        }
+        // A second copy would arrive right behind the first.
+        Sleep(100);
+        conn->TerminalOutput(token);
+
+        const std::lock_guard guard{ mutex };
+        VERIFY_ARE_EQUAL(std::wstring{ L"\x1b[?997;2n" }, replies);
     }
 }

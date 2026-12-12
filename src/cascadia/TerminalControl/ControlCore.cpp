@@ -105,7 +105,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         Connection(connection);
 
         _terminal->SetWriteInputCallback([this](std::wstring_view wstr) {
-            _pendingResponses.append(wstr);
+            (_idleResponsesOnly ? _idleResponses : _pendingResponses).append(wstr); // outside output, they're sent at once (#17)
         });
 
         // GH#8969: pre-seed working directory to prevent potential races
@@ -982,7 +982,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         _unfocusedAppearance = _hasUnfocusedAppearance ? newAppearance : settings;
 
         {
-            const auto lock = _terminal->LockForWriting();
+            const auto lock = _terminal->LockForWriting(); const IdleResponsesScope idle{ *this }; // ?2031 and ?2048 replies (#17)
 
             _builtinGlyphs = _settings.EnableBuiltinGlyphs();
             _colorGlyphs = _settings.EnableColorGlyphs();
@@ -1035,7 +1035,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - INVARIANT: This method can only be called if the caller DOES NOT HAVE writing lock on the terminal.
     void ControlCore::ApplyAppearance(const bool focused)
     {
-        const auto lock = _terminal->LockForWriting();
+        const auto lock = _terminal->LockForWriting(); const IdleResponsesScope idle{ *this }; // ?2031 replies (#17)
         const IControlAppearance newAppearance{ focused ? _settings : _unfocusedAppearance };
         // Update the terminal core with its new Core settings
         _terminal->UpdateAppearance(newAppearance);
@@ -1100,7 +1100,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void ControlCore::ApplyPreviewColorScheme(const Core::ICoreScheme& scheme)
     {
-        const auto lock = _terminal->LockForReading();
+        const auto lock = _terminal->LockForReading(); const IdleResponsesScope idle{ *this }; // ?2031 replies (#17)
         auto& renderSettings = _terminal->GetRenderSettings();
         if (!_stashedColorScheme)
         {
@@ -1135,7 +1135,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void ControlCore::SetOverrideColorScheme(const Core::ICoreScheme& scheme)
     {
-        const auto lock = _terminal->LockForWriting();
+        const auto lock = _terminal->LockForWriting(); const IdleResponsesScope idle{ *this }; // ?2031 replies (#17)
         _focusedColorSchemeOverride = scheme;
 
         _terminal->UpdateColorScheme(scheme ? scheme : _settings.as<Core::ICoreScheme>());
@@ -1324,7 +1324,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             _connection.Resize(rows, cols);
         }
 
-        _terminal->NotifyInBandResize();
+        { const IdleResponsesScope idle{ *this }; _terminal->NotifyInBandResize(); } // its ?2048 reply goes out now, not with the next output (#17)
 
         // TermControl will call Search() once the OutputIdle even fires after 100ms.
         // Until then we need to hide the now-stale search results from the renderer.
@@ -3129,5 +3129,43 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             newSize.Width * _compositionScale,
             newSize.Height * _compositionScale,
         };
+    }
+}
+
+namespace winrt::Microsoft::Terminal::Control::implementation
+{
+    // A reply the terminal makes outside connection output (a ?2048 report after a resize or zoom, a ?2031
+    // report after a dark/light scheme change) used to wait in _pendingResponses for the next output, so an
+    // idle app didn't hear about it until it printed something (#17). Those paths hold the terminal lock, and
+    // the connection may block, so the reply is sent from the dispatcher once the lock is free. Under the lock.
+    void ControlCore::_queueIdleResponses() noexcept
+    try
+    {
+        if (_idleResponses.empty() || _idleResponsesQueued || !_dispatcher)
+        {
+            return;
+        }
+        _idleResponsesQueued = _dispatcher.TryEnqueue([weakThis{ get_weak() }]() {
+            if (const auto self{ weakThis.get() })
+            {
+                self->_sendIdleResponses();
+            }
+        });
+    }
+    CATCH_LOG()
+
+    // Sends the replies queued by _queueIdleResponses, in order, without holding the terminal lock.
+    void ControlCore::_sendIdleResponses()
+    {
+        std::wstring responses;
+        {
+            const auto lock = _terminal->LockForWriting();
+            responses = std::exchange(_idleResponses, {});
+            _idleResponsesQueued = false;
+        }
+        if (!responses.empty() && !_IsClosing())
+        {
+            _sendInputToConnection(responses);
+        }
     }
 }
