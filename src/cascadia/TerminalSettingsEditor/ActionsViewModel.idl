@@ -49,6 +49,8 @@ namespace Microsoft.Terminal.Settings.Editor
         Boolean IsUserAction { get; };
         // keybindings
         IObservableVector<KeyChordViewModel> KeyChordList { get; };
+        // key sequences ("ctrl+b x"): listed, not editable here yet
+        IVector<KeySequenceViewModel> KeySequenceList { get; };
         // action args
         ActionArgsViewModel ActionArgsVM { get; };
 
@@ -57,6 +59,7 @@ namespace Microsoft.Terminal.Settings.Editor
         String FirstKeyChordText { get; };
         Microsoft.Terminal.Control.KeyChord FirstKeyChord { get; };
         Boolean HasNoKeyChords { get; };
+        Boolean HasNoKeySequences { get; };
         Microsoft.UI.Xaml.VerticalAlignment NameVerticalAlignment { get; };
         String DisplayNameAndKeyChordAutomationPropName { get; };
 
@@ -157,6 +160,20 @@ namespace Microsoft.Terminal.Settings.Editor
         event Windows.Foundation.TypedEventHandler<KeyChordViewModel, Microsoft.Terminal.Control.KeyChord> AddKeyChordRequested;
         event Windows.Foundation.TypedEventHandler<KeyChordViewModel, ModifyKeyChordEventArgs> ModifyKeyChordRequested;
         event Windows.Foundation.TypedEventHandler<KeyChordViewModel, Microsoft.Terminal.Control.KeyChord> DeleteKeyChordRequested;
+    }
+
+    // A key sequence ("ctrl+b x") that runs a command. Read-only: they're changed in settings.json.
+    runtimeclass KeySequenceViewModel
+    {
+        IVector<Microsoft.Terminal.Control.KeyChord> Chords { get; };
+        // "ctrl+b x"
+        String Text { get; };
+        // "Key sequence"
+        String DisplayLabel { get; };
+        // The chords spoken one after another ("ctrl b then x").
+        String AutomationName { get; };
+        // Where to change it.
+        String ReadOnlyHelpText { get; };
     }
 
     enum ActionsSubPage

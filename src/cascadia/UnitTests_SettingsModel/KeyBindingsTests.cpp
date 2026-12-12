@@ -52,6 +52,7 @@ namespace SettingsModelUnitTests
         TEST_METHOD(KeySequenceDispatch);
         TEST_METHOD(KeySequenceConflicts);
         TEST_METHOD(SingleChordsUnchangedWithoutKeySequences);
+        TEST_METHOD(KeySequencesForAction);
     };
 
     void KeyBindingsTests::KeyChords()
@@ -1130,5 +1131,54 @@ namespace SettingsModelUnitTests
             VERIFY_ARE_EQUAL(KeySequenceOutcome::NotASequence, matcher.Process(view, keys, KeySequenceMatcher::Clock::now()).outcome);
             VERIFY_IS_FALSE(matcher.IsPending());
         }
+    }
+
+    // What the settings UI lists under a command: every key sequence that runs it, across layers, in a stable order.
+    void KeyBindingsTests::KeySequencesForAction()
+    {
+        const auto parent = winrt::make_self<implementation::ActionMap>();
+        parent->LayerJson(VerifyParseSucceeded(R"([
+            { "command": "closePane", "id": "Test.ClosePane", "keys": "ctrl+w" },
+            { "keys": "ctrl+b x", "id": "Test.ClosePane" },
+            { "keys": "ctrl+a x", "id": "Test.ClosePane" }
+        ])"),
+                          OriginTag::InBox);
+        const auto child = winrt::make_self<implementation::ActionMap>();
+        child->LayerJson(VerifyParseSucceeded(R"([
+            { "keys": "ctrl+a x", "id": null },
+            { "keys": "ctrl+b ctrl+x", "id": "Test.ClosePane" },
+            { "command": "nextTab", "id": "Test.NextTab", "keys": "ctrl+b n" },
+            { "keys": "ctrl+b q", "id": "Test.Missing" }
+        ])"),
+                         OriginTag::User);
+        child->AddLeastImportantParent(parent);
+
+        const auto ctrlA = Chord(VirtualKeyModifiers::Control, 'A');
+        const auto ctrlB = Chord(VirtualKeyModifiers::Control, 'B');
+        const auto ctrlX = Chord(VirtualKeyModifiers::Control, 'X');
+        const auto x = Chord(VirtualKeyModifiers::None, 'X');
+        const auto verifySequences = [](const IVector<IVector<KeyChord>>& actual, const std::vector<KeySequence>& expected) {
+            VERIFY_ARE_EQUAL(expected.size(), static_cast<size_t>(actual.Size()));
+            for (uint32_t i = 0; i < actual.Size(); ++i)
+            {
+                const auto keys = actual.GetAt(i);
+                VERIFY_ARE_EQUAL(expected[i].size(), static_cast<size_t>(keys.Size()));
+                for (uint32_t j = 0; j < keys.Size(); ++j)
+                {
+                    VERIFY_IS_TRUE(keys.GetAt(j).Equals(expected[i][j]));
+                }
+            }
+        };
+
+        Log::Comment(L"Inherited and own sequences, minus the one the child unbound, ordered chord by chord");
+        verifySequences(child->AllKeySequencesForAction(L"Test.ClosePane"), { { ctrlB, x }, { ctrlB, ctrlX } });
+        VERIFY_ARE_EQUAL(1u, child->AllKeySequencesForAction(L"Test.NextTab").Size());
+
+        Log::Comment(L"A sequence whose command doesn't exist isn't listed anywhere, and single chords aren't sequences");
+        VERIFY_ARE_EQUAL(0u, child->AllKeySequencesForAction(L"Test.Missing").Size());
+        VERIFY_ARE_EQUAL(1u, child->AllKeyBindingsForAction(L"Test.ClosePane").Size());
+
+        Log::Comment(L"The parent alone still lists the sequence the child unbound");
+        verifySequences(parent->AllKeySequencesForAction(L"Test.ClosePane"), { { ctrlA, x }, { ctrlB, x } });
     }
 }

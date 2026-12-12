@@ -8,6 +8,7 @@
       xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
       xmlns:local="using:Microsoft.Terminal.Settings.Editor"
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:mtcontrol="using:Microsoft.Terminal.Control"
       xmlns:mtu="using:Microsoft.Terminal.UI"
       mc:Ignorable="d">
 
@@ -183,6 +184,46 @@
                 </Grid>
             </DataTemplate>
 
+            <!--  One chord of a key sequence  -->
+            <DataTemplate x:Key="KeySequenceChordTemplate"
+                          x:DataType="mtcontrol:KeyChord">
+                <local:KeyChordVisual KeyChord="{x:Bind}" />
+            </DataTemplate>
+
+            <!--  A key sequence ("ctrl+b x"): read-only, so a lock sits where a key chord's edit button is  -->
+            <DataTemplate x:Key="KeySequenceRowTemplate"
+                          x:DataType="local:KeySequenceViewModel">
+                <Grid AutomationProperties.HelpText="{x:Bind ReadOnlyHelpText}"
+                      AutomationProperties.Name="{x:Bind AutomationName}"
+                      ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ItemsControl Grid.Column="0"
+                                  HorizontalAlignment="Right"
+                                  VerticalAlignment="Center"
+                                  IsTabStop="False"
+                                  ItemTemplate="{StaticResource KeySequenceChordTemplate}"
+                                  ItemsSource="{x:Bind Chords}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"
+                                            Spacing="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <FontIcon Grid.Column="1"
+                              Width="28"
+                              Height="28"
+                              AutomationProperties.AccessibilityView="Raw"
+                              FontSize="14"
+                              Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                              Glyph="&#xE72E;"
+                              ToolTipService.ToolTip="{x:Bind ReadOnlyHelpText}" />
+                </Grid>
+            </DataTemplate>
+
             <DataTemplate x:Key="CommandTemplate"
                           x:DataType="local:CommandViewModel">
                 <Grid AutomationProperties.Name="{x:Bind DisplayNameAndKeyChordAutomationPropName, Mode=OneWay}"
@@ -200,20 +241,36 @@
                                Style="{StaticResource ActionRowNameTextStyle}"
                                Text="{x:Bind DisplayName, Mode=OneWay}" />
 
-                    <!--  Key chords, stacked vertically (empty when there are none)  -->
-                    <ItemsControl Grid.Column="1"
-                                  HorizontalAlignment="Right"
-                                  VerticalAlignment="Center"
-                                  IsTabStop="False"
-                                  ItemTemplate="{StaticResource KeyChordRowTemplate}"
-                                  ItemsSource="{x:Bind KeyChordList, Mode=OneWay}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Vertical"
-                                            Spacing="4" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
+                    <!--  Key chords, then key sequences, stacked vertically (empty when there are none)  -->
+                    <StackPanel Grid.Column="1"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Spacing="4">
+                        <ItemsControl HorizontalAlignment="Right"
+                                      IsTabStop="False"
+                                      ItemTemplate="{StaticResource KeyChordRowTemplate}"
+                                      ItemsSource="{x:Bind KeyChordList, Mode=OneWay}"
+                                      Visibility="{x:Bind mtu:Converters.InvertedBooleanToVisibility(HasNoKeyChords), Mode=OneWay}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Vertical"
+                                                Spacing="4" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                        <ItemsControl HorizontalAlignment="Right"
+                                      IsTabStop="False"
+                                      ItemTemplate="{StaticResource KeySequenceRowTemplate}"
+                                      ItemsSource="{x:Bind KeySequenceList}"
+                                      Visibility="{x:Bind mtu:Converters.InvertedBooleanToVisibility(HasNoKeySequences)}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Vertical"
+                                                Spacing="4" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </StackPanel>
                 </Grid>
             </DataTemplate>
         </ResourceDictionary>

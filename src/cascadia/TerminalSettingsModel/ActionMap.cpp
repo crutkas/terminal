@@ -1519,5 +1519,38 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
         _KeySequenceCachesValid = true;
     }
+
+    // Method Description:
+    // - Returns the bound key sequences that run the given command (explicitly unbound ones and ones
+    //   whose command doesn't exist are left out, like for dispatch). They're ordered chord by chord
+    //   (modifiers, then key), so the settings UI lists them the same way every time.
+    IVector<IVector<Control::KeyChord>> ActionMap::AllKeySequencesForAction(const winrt::hstring& cmdID)
+    {
+        _RefreshKeySequenceCaches();
+        std::vector<KeySequence> sequences;
+        for (const auto& [keys, id] : _CumulativeKeySequenceCache)
+        {
+            if (id == cmdID)
+            {
+                sequences.emplace_back(keys);
+            }
+        }
+
+        const auto chordLess = [](const Control::KeyChord& lhs, const Control::KeyChord& rhs) {
+            return std::tuple{ static_cast<uint32_t>(lhs.Modifiers()), lhs.Vkey(), lhs.ScanCode() } <
+                   std::tuple{ static_cast<uint32_t>(rhs.Modifiers()), rhs.Vkey(), rhs.ScanCode() };
+        };
+        std::sort(sequences.begin(), sequences.end(), [&](const KeySequence& lhs, const KeySequence& rhs) {
+            return std::lexicographical_compare(lhs.begin(), lhs.end(), rhs.begin(), rhs.end(), chordLess);
+        });
+
+        std::vector<IVector<Control::KeyChord>> result;
+        result.reserve(sequences.size());
+        for (auto& keys : sequences)
+        {
+            result.emplace_back(single_threaded_vector(std::move(keys)));
+        }
+        return single_threaded_vector(std::move(result));
+    }
 #pragma endregion
 }

@@ -8,6 +8,7 @@
       xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
       xmlns:local="using:Microsoft.Terminal.Settings.Editor"
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:mtcontrol="using:Microsoft.Terminal.Control"
       xmlns:mtu="using:Microsoft.Terminal.UI"
       xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
       mc:Ignorable="d">
@@ -46,6 +47,32 @@
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="MinWidth" Value="160" />
             </Style>
+
+            <!--  One chord of a key sequence  -->
+            <DataTemplate x:Key="KeySequenceChordTemplate"
+                          x:DataType="mtcontrol:KeyChord">
+                <local:KeyChordVisual KeyChord="{x:Bind}" />
+            </DataTemplate>
+
+            <!--  "Key sequence" template: read-only, key sequences are changed in settings.json  -->
+            <DataTemplate x:Key="KeySequenceTemplate"
+                          x:DataType="local:KeySequenceViewModel">
+                <local:SettingsCard Description="{x:Bind ReadOnlyHelpText}"
+                                    Header="{x:Bind DisplayLabel}">
+                    <ItemsControl VerticalAlignment="Center"
+                                  AutomationProperties.Name="{x:Bind AutomationName}"
+                                  IsTabStop="False"
+                                  ItemTemplate="{StaticResource KeySequenceChordTemplate}"
+                                  ItemsSource="{x:Bind Chords}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"
+                                            Spacing="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </local:SettingsCard>
+            </DataTemplate>
 
             <!--  "Key Binding #N" template  -->
             <DataTemplate x:Key="KeyChordTemplate"
@@ -473,6 +500,23 @@
                               ItemTemplate="{StaticResource KeyChordTemplate}"
                               ItemsSource="{x:Bind ViewModel.KeyChordList, Mode=OneWay}"
                               Visibility="{x:Bind mtu:Converters.InvertedBooleanToVisibility(ViewModel.HasNoKeyChords), Mode=OneWay}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Vertical"
+                                        Spacing="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <!--  Key sequences ("ctrl+b x"), listed read-only  -->
+                <ItemsControl x:Name="KeySequenceItems"
+                              Margin="0,2,0,0"
+                              HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch"
+                              IsTabStop="False"
+                              ItemTemplate="{StaticResource KeySequenceTemplate}"
+                              ItemsSource="{x:Bind ViewModel.KeySequenceList}"
+                              Visibility="{x:Bind mtu:Converters.InvertedBooleanToVisibility(ViewModel.HasNoKeySequences)}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <StackPanel Orientation="Vertical"
