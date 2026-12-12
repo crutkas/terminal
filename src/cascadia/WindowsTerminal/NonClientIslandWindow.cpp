@@ -1065,7 +1065,7 @@ void NonClientIslandWindow::_UpdateFrameMargins() const noexcept
         //   use NCHITTEST to determine where to place the Snap Flyout. The drag
         //   rect will handle that.
 
-        margins.cyTopHeight = (_useMica || _titlebarOpacity < 1.0) ? 0 : -frame.top;
+        margins.cyTopHeight = (_useMica || _acrylicBackdrop || _titlebarOpacity < 1.0) ? 0 : -frame.top;
     }
 
     // Extend the frame into the client area. microsoft/terminal#2735 - Just log

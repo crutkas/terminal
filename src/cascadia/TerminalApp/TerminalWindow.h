@@ -135,7 +135,7 @@ namespace winrt::TerminalApp::implementation
         void WindowVisibilityChanged(const bool showOrHide);
 
         winrt::TerminalApp::TaskbarState TaskbarState();
-        winrt::Microsoft::UI::Xaml::Media::Brush TitlebarBrush();
+        winrt::Microsoft::UI::Xaml::Media::Brush TitlebarBrush(); bool WindowAcrylic();
         winrt::Microsoft::UI::Xaml::Media::Brush FrameBrush();
         void WindowActivated(const bool activated);
 

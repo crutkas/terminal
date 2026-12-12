@@ -1070,7 +1070,7 @@ AppHost::WindowThemeState AppHost::_windowThemeState() const
     const auto colorOpacity = b ? color.A / 255.0 : 0.0;
     const auto brushOpacity = _opacityFromBrush(b);
     state.titlebarOpacity = std::min(colorOpacity, brushOpacity);
-    state.useMica = windowTheme ? windowTheme.UseMica() : false;
+    state.useMica = windowTheme ? windowTheme.UseMica() : false; state.acrylic = _windowLogic.WindowAcrylic();
     state.dark = _isActuallyDarkTheme(state.requestedTheme);
 
     // Update the window frame. If `rainbowFrame:true` is enabled, then that
@@ -1104,7 +1104,7 @@ void AppHost::_updateTheme()
 
     _window->OnApplicationThemeChanged(state.requestedTheme);
 
-    _window->UseMica(state.useMica, state.titlebarOpacity);
+    _window->UseAcrylicBackdrop(state.acrylic); _window->UseMica(state.useMica, state.titlebarOpacity);
 
     // This is a hack to make the window borders dark instead of light.
     // It must be done before WM_NCPAINT so that the borders are rendered with
@@ -1376,7 +1376,7 @@ void AppHost::_PropertyChangedHandler(const winrt::Windows::Foundation::IInspect
             _updateThemeIfChanged();
         }
     }
-    else if (e.PropertyName() == L"FrameBrush")
+    else if (e.PropertyName() == L"FrameBrush" || e.PropertyName() == L"WindowAcrylic")
     {
         _updateThemeIfChanged();
     }

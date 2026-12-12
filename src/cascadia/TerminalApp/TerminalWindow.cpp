@@ -1568,3 +1568,12 @@ namespace winrt::TerminalApp::implementation
         return _root ? _root->TabRowNonClientClick(position, kind) : false;
     }
 }
+
+namespace winrt::TerminalApp::implementation
+{
+    // Whether the focused pane uses acrylic: the window then supplies its blur (#7).
+    bool TerminalWindow::WindowAcrylic()
+    {
+        return _root ? _root->WindowAcrylic() : false;
+    }
+}

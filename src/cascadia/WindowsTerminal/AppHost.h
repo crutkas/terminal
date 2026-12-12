@@ -134,7 +134,7 @@ private:
     struct WindowThemeState
     {
         winrt::Microsoft::UI::Xaml::ElementTheme requestedTheme{};
-        bool useMica{ false };
+        bool useMica{ false }; bool acrylic{ false }; // acrylic: the focused pane's acrylic blur comes from the window (#7)
         double titlebarOpacity{ 0 };
         bool dark{ false };
         bool rainbowFrame{ false };

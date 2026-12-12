@@ -114,6 +114,7 @@ namespace TerminalApp
 
         TaskbarState TaskbarState{ get; };
         Microsoft.UI.Xaml.Media.Brush TitlebarBrush { get; };
+        Boolean WindowAcrylic { get; };
         Microsoft.UI.Xaml.Media.Brush FrameBrush { get; };
         Microsoft.Terminal.Settings.Model.Theme Theme { get; };
         void WindowActivated(Boolean activated);

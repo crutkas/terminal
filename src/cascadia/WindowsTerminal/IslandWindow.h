@@ -70,7 +70,7 @@ public:
     void RemoveFromSystemMenu(const winrt::hstring& itemLabel);
 
     void UseDarkTheme(const bool v);
-    virtual void UseMica(const bool newValue, const double titlebarOpacity);
+    virtual void UseMica(const bool newValue, const double titlebarOpacity); void UseAcrylicBackdrop(const bool v) noexcept { _acrylicBackdrop = v; } // #7: set before UseMica, which applies it
     std::function<bool(winrt::Windows::Foundation::Point, uint32_t)> TabRowNonClientClick; // NC tab-row pointer: kind 0 right up, 1 middle down, 2 middle up, 3 middle lost; XAML host DIPs; true = taken
     til::event<winrt::delegate<>> DragRegionClicked;
     til::event<winrt::delegate<>> WindowCloseButtonClicked;
@@ -108,7 +108,7 @@ protected:
     [[nodiscard]] LRESULT _OnSizing(const WPARAM wParam, const LPARAM lParam);
     [[nodiscard]] LRESULT _OnMoving(const WPARAM wParam, const LPARAM lParam);
 
-    bool _borderless{ false };
+    bool _borderless{ false }; bool _acrylicBackdrop{ false }; // the latter: the window's backdrop is acrylic, for an acrylic profile's blur (#7)
     bool _alwaysOnTop{ false };
     bool _fullscreen{ false };
     bool _showTabsFullscreen{ false };

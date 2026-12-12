@@ -1019,7 +1019,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             }
 
             // WinUI 3's AcrylicBrush is always in-app (Backdrop) acrylic. HostBackdrop
-            // blur moved to the window-level SystemBackdrop (DesktopAcrylicController).
+            // blur comes from the window's DWM acrylic backdrop, which follows the focused pane (IslandWindow::UseMica, #7).
 
             // see GH#1082: Initialize background color so we don't get a
             // fade/flash when _BackgroundColorChanged is called
@@ -1027,7 +1027,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             acrylic.TintColor(bgColor);
 
             // Apply brush settings
-            acrylic.TintOpacity(_core->Opacity());
+            acrylic.TintOpacity(_core->Opacity()); acrylic.AlwaysUseFallback(true); // the window supplies the blur (#7): the padding is the background at the body's opacity (#8)
 
             // Apply brush to control if it's not already there
             if (RootGrid().Background() != acrylic)

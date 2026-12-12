@@ -5712,7 +5712,7 @@ namespace winrt::TerminalApp::implementation
                 }
             }
         }
-
+        WindowAcrylic(terminalBrush && terminalBrush.try_as<Media::AcrylicBrush>()); // the window blurs behind the focused pane's acrylic (#7)
         // GH#19604: Get the theme's tabRow color to use as the acrylic tint.
         const auto tabRowBg{ theme.TabRow() ? (_activated ? theme.TabRow().Background() :
                                                             theme.TabRow().UnfocusedBackground()) :

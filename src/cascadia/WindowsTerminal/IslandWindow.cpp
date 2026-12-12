@@ -1871,7 +1871,7 @@ void IslandWindow::UseMica(const bool newValue, const double /*titlebarOpacity*/
     // This API was only publicly supported as of Windows 11 SV2, 22621. Before
     // that version, this API will just return an error and do nothing silently.
 
-    const int attribute = newValue ? DWMSBT_MAINWINDOW : DWMSBT_NONE;
+    const int attribute = _acrylicBackdrop ? DWMSBT_TRANSIENTWINDOW : newValue ? DWMSBT_MAINWINDOW : DWMSBT_NONE; // acrylic: WinUI 3's AcrylicBrush can't blur the desktop (#7)
     std::ignore = DwmSetWindowAttribute(GetHandle(), DWMWA_SYSTEMBACKDROP_TYPE, &attribute, sizeof(attribute));
 }
 
