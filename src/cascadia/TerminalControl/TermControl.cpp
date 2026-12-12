@@ -81,7 +81,7 @@ static Microsoft::Console::TSF::Handle& GetTSFHandle()
 {
     // NOTE: If we ever go back to 1 thread per 1 window,
     // you need to swap the `static` with a `thread_local`.
-    static auto s_tsf = ::Microsoft::Console::TSF::Handle::Create();
+    static auto s_tsf = (GetEnvironmentVariableW(L"WT_TSF_NO_CONSOLE_FLAG", nullptr, 0) ? ::Microsoft::Console::TSF::Handle::AvoidBuggyTSFConsoleFlags() : void(), ::Microsoft::Console::TSF::Handle::Create()); // #23 A/B: without TF_TMAE_CONSOLE
     return s_tsf;
 }
 
