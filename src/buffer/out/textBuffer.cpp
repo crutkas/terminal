@@ -251,7 +251,7 @@ ROW& TextBuffer::_getRowByOffsetDirect(size_t offset)
     return *reinterpret_cast<ROW*>(row);
 }
 
-static size_t physicalRowOffset(til::CoordType y, const til::CoordType firstRow, const uint16_t height) noexcept
+static __forceinline size_t physicalRowOffset(til::CoordType y, const til::CoordType firstRow, const uint16_t height) noexcept
 {
     // Reduce out-of-range coordinates before adding firstRow so the sum cannot overflow.
     if (y < 0 || y >= height) [[unlikely]]
