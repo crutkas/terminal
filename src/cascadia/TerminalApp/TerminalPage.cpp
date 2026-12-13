@@ -10490,7 +10490,7 @@ namespace winrt::TerminalApp::implementation
     //   that same tab, under the same rule as the XAML paths (TabViewItem closes
     //   when IsClosable; our own hook when close buttons are hidden). A release
     //   over another tab, or without a press on a tab, closes nothing.
-    // - kind 3, middle gesture lost (capture taken away): forgets the press.
+    // - kind 3, middle gesture lost (capture taken away): forgets the press. Kind 4, a hit test only: true where kind 0 would show a menu (#18).
     // Arguments:
     // - position: the point in XAML host coordinates
     // - kind: see above
@@ -10501,7 +10501,7 @@ namespace winrt::TerminalApp::implementation
         // Owned by this page: WindowEmperor runs every window on one thread, so no thread_local here.
         auto& middlePressed = _tabRowMiddlePressed;
         const auto pressed = middlePressed.get();
-        if (kind != 0)
+        if (kind != 0 && kind != 4)
         {
             middlePressed = nullptr;
         }
@@ -10528,7 +10528,7 @@ namespace winrt::TerminalApp::implementation
         {
             return false;
         }
-        if (kind == 1)
+        if (kind == 4) { return static_cast<bool>(flyoutOwner); } if (kind == 1)
         {
             middlePressed = winrt::make_weak(item);
             return true;

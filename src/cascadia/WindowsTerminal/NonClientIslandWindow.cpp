@@ -38,7 +38,7 @@ void NonClientIslandWindow::Close()
 {
     // Avoid further callbacks into XAML/WinUI-land after we've Close()d the DesktopWindowXamlSource
     // inside `IslandWindow::Close()`. XAML thanks us for doing that by not crashing. Thank you XAML.
-    SetWindowLongPtr(_dragBarWindow.get(), GWLP_USERDATA, 0);
+    SetWindowLongPtr(_dragBarWindow.get(), GWLP_USERDATA, 0); _UnhookNcInputWindow();
     IslandWindow::Close();
 }
 
@@ -1093,10 +1093,10 @@ void NonClientIslandWindow::_UpdateFrameMargins() const noexcept
     case WM_NCACTIVATE:
     {
         const bool activated = LOWORD(wParam) != 0;
-        _titlebar.Focused(activated);
+        _titlebar.Focused(activated); _HookNcInputWindow(); // #18: see _HookNcInputWindow
         break;
     }
-    case WM_SETCURSOR:
+    case WM_PARENTNOTIFY: if (LOWORD(wParam) == WM_CREATE) { _HookNcInputWindow(); } break; case WM_SETCURSOR: if (LOWORD(lParam) == HTCAPTION) { _HookNcInputWindow(); } // #18: hooks the tab row's input window when WinUI creates it (no WS_EX_NOPARENTNOTIFY), else over the caption
         return _OnSetCursor(wParam, lParam);
     case WM_DISPLAYCHANGE:
         // GH#4166: When the DPI of the monitor changes out from underneath us,
@@ -1648,4 +1648,169 @@ bool NonClientIslandWindow::_TabRowNonClientClick(const UINT message, const WPAR
         }
     }
     return taken && (kind == 0 || kind == 2);
+}
+
+// #18: with tab tear-out on, WinUI covers the tab row with an InputNonClientPointerSource child
+// window that answers WM_NCHITTEST with HTCAPTION itself. Right and middle clicks on a tab then go
+// to that child and never reach MessageHandler above, so a right click became the system menu and
+// a middle click did nothing. Once WinUI has created the child, we subclass it (it lives on this
+// window's thread) and offer those clicks to the tab row first:
+// - a right press is swallowed where its release will open a tab's (or rename box's) menu;
+// - right release, middle press and middle release go through _TabRowNonClientClick, as here.
+// Anything the tab row doesn't take, and every other message, goes on to the child's own procedure.
+static constexpr const wchar_t* ncInputClassName{ L"InputNonClientPointerSource" };
+static constexpr const wchar_t* ncInputOwnerProp{ L"WT3.NcInputOwner" };
+static constexpr const wchar_t* ncInputPrevProp{ L"WT3.NcInputPrev" };
+
+static const wchar_t* ncModuleName(const void* address) noexcept
+{
+    static thread_local wchar_t name[MAX_PATH];
+    HMODULE module{};
+    name[0] = L'\0';
+    if (address && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCWSTR>(address), &module))
+    {
+        wchar_t path[MAX_PATH];
+        if (GetModuleFileNameW(module, &path[0], MAX_PATH))
+        {
+            const auto slash = wcsrchr(&path[0], L'\\');
+            wcscpy_s(&name[0], MAX_PATH, slash ? slash + 1 : &path[0]);
+        }
+    }
+    return &name[0];
+}
+
+void NonClientIslandWindow::_HookNcInputWindow() noexcept
+{
+    if (_ncInputWindow && IsWindow(_ncInputWindow))
+    {
+        return;
+    }
+    _ncInputWindow = nullptr;
+    HWND found{ nullptr };
+    EnumChildWindows(
+        GetHandle(), [](HWND child, LPARAM out) -> BOOL {
+            wchar_t cls[64]{};
+            if (GetClassNameW(child, &cls[0], 64) && wcscmp(&cls[0], ncInputClassName) == 0)
+            {
+                *reinterpret_cast<HWND*>(out) = child;
+                return FALSE;
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&found));
+    if (!found || GetWindowThreadProcessId(found, nullptr) != GetCurrentThreadId())
+    {
+        return;
+    }
+    if (GetPropW(found, ncInputPrevProp))
+    {
+        // Already ours (e.g. _ncInputWindow was reset by a recreated child elsewhere).
+        SetPropW(found, ncInputOwnerProp, this);
+        _ncInputWindow = found;
+        return;
+    }
+    const auto prev = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(found, GWLP_WNDPROC));
+    if (!prev || !SetPropW(found, ncInputPrevProp, reinterpret_cast<HANDLE>(prev)) || !SetPropW(found, ncInputOwnerProp, this))
+    {
+        RemovePropW(found, ncInputPrevProp);
+        RemovePropW(found, ncInputOwnerProp);
+        return;
+    }
+    SetWindowLongPtrW(found, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&NonClientIslandWindow::_NcInputWndProc));
+    _ncInputWindow = found;
+    _ncInputPrevProc = prev;
+    if (::Microsoft::Console::Utils::StartupTrace::File() != INVALID_HANDLE_VALUE)
+    {
+        // Also records which module owns this window's own procedure: something other than
+        // WindowsTerminal.exe means the window is subclassed ahead of MessageHandler.
+        const auto own = reinterpret_cast<const void*>(GetWindowLongPtrW(GetHandle(), GWLP_WNDPROC));
+        char line[200];
+        std::wstring prevModule{ ncModuleName(reinterpret_cast<const void*>(prev)) };
+        if (sprintf_s(&line[0], sizeof(line), "tabrowNcHook child=0x%p childProc=%ls windowProc=%ls", found, prevModule.c_str(), ncModuleName(own)) > 0)
+        {
+            WT_STARTUP_MARK(&line[0]);
+        }
+    }
+}
+
+void NonClientIslandWindow::_UnhookNcInputWindow() noexcept
+{
+    const auto child = std::exchange(_ncInputWindow, nullptr);
+    _ncInputPrevProc = nullptr;
+    if (!child || !IsWindow(child))
+    {
+        return;
+    }
+    // Without the owner, _NcInputWndProc only forwards. Put the original procedure back if
+    // nobody has subclassed the child after us; otherwise keep forwarding to it.
+    RemovePropW(child, ncInputOwnerProp);
+    if (GetWindowLongPtrW(child, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(&NonClientIslandWindow::_NcInputWndProc))
+    {
+        if (const auto prev = GetPropW(child, ncInputPrevProp))
+        {
+            SetWindowLongPtrW(child, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(prev));
+            RemovePropW(child, ncInputPrevProp);
+        }
+    }
+}
+
+// Whether a right release at this screen point would open a tab's menu (kind 4: a hit test only).
+bool NonClientIslandWindow::_TabRowOverTab(const LPARAM lParam) noexcept
+{
+    POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+    if (!TabRowNonClientClick || !ScreenToClient(_interopWindowHandle, &pt))
+    {
+        return false;
+    }
+    const auto scale = GetCurrentDpiScale();
+    try
+    {
+        return TabRowNonClientClick(winrt::Windows::Foundation::Point{ pt.x / scale, pt.y / scale }, 4);
+    }
+    CATCH_LOG();
+    return false;
+}
+
+LRESULT __stdcall NonClientIslandWindow::_NcInputWndProc(HWND const window, UINT const message, WPARAM const wparam, LPARAM const lparam) noexcept
+{
+    const auto prev = reinterpret_cast<WNDPROC>(GetPropW(window, ncInputPrevProp));
+    if (const auto self = static_cast<NonClientIslandWindow*>(GetPropW(window, ncInputOwnerProp)))
+    {
+        switch (message)
+        {
+        case WM_NCRBUTTONDOWN:
+        case WM_NCRBUTTONDBLCLK:
+            if (wparam == HTCAPTION && self->_TabRowOverTab(lparam))
+            {
+                if (::Microsoft::Console::Utils::StartupTrace::File() != INVALID_HANDLE_VALUE)
+                {
+                    char line[96];
+                    if (sprintf_s(&line[0], sizeof(line), "tabrowNc msg=0x%X ht=%u screen=%ld,%ld kind=4 handled=1", message, static_cast<unsigned>(wparam), GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)) > 0)
+                    {
+                        WT_STARTUP_MARK(&line[0]);
+                    }
+                }
+                return 0;
+            }
+            break;
+        case WM_NCRBUTTONUP:
+        case WM_NCMBUTTONDOWN:
+        case WM_NCMBUTTONUP:
+            if (self->_TabRowNonClientClick(message, wparam, lparam) || (message == WM_NCMBUTTONDOWN && self->_tabRowMiddleCaptured))
+            {
+                return 0;
+            }
+            break;
+        case WM_NCDESTROY:
+            self->_UnhookNcInputWindow();
+            break;
+        default:
+            break;
+        }
+    }
+    else if (message == WM_NCDESTROY)
+    {
+        RemovePropW(window, ncInputPrevProp);
+    }
+    return prev ? CallWindowProcW(prev, window, message, wparam, lparam) : DefWindowProcW(window, message, wparam, lparam);
 }
