@@ -5217,8 +5217,8 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::OpenSettingsUI()
     {
         WT_STARTUP_MARK("sui.open.begin");
-        // (A Settings tab opened before the style changed stays in use.)
-        if (!_settingsTab && _settings.GlobalSettings().SettingsUiStyle() == SettingsUiStyle::GitHub)
+        // (A Settings tab opened before the style changed stays in use. With no tab for the sheet to cover, e.g. a restored layout that starts with Settings, it opens as a tab, or the window closes with zero tabs: #48.)
+        if (!_settingsTab && _settings.GlobalSettings().SettingsUiStyle() == SettingsUiStyle::GitHub && _tabs.Size() > 0)
         {
             _OpenSettingsSheet();
             return;
