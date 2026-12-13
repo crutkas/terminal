@@ -1659,9 +1659,47 @@ bool NonClientIslandWindow::_TabRowNonClientClick(const UINT message, const WPAR
 // - right release, middle press and middle release go through _TabRowNonClientClick, as here.
 // Anything the tab row doesn't take, and every other message, goes on to the child's own procedure.
 static constexpr const wchar_t* ncInputClassName{ L"InputNonClientPointerSource" };
-static constexpr const wchar_t* ncInputOwnerProp{ L"WT3.NcInputOwner" };
 static constexpr const wchar_t* ncInputPrevProp{ L"WT3.NcInputPrev" };
 
+// The owner of each hooked child, by child window. Detaching an owner is an erase, which can't
+// fail, so _NcInputWndProc can never reach a destroyed NonClientIslandWindow. The child's own
+// property only holds the procedure it forwards to.
+static SRWLOCK ncInputOwnersLock = SRWLOCK_INIT;
+static std::unordered_map<HWND, NonClientIslandWindow*>& ncInputOwners() noexcept
+{
+    static std::unordered_map<HWND, NonClientIslandWindow*> owners;
+    return owners;
+}
+static NonClientIslandWindow* ncInputOwner(const HWND child) noexcept
+{
+    AcquireSRWLockShared(&ncInputOwnersLock);
+    const auto& owners = ncInputOwners();
+    const auto it = owners.find(child);
+    const auto owner = it == owners.end() ? nullptr : it->second;
+    ReleaseSRWLockShared(&ncInputOwnersLock);
+    return owner;
+}
+static bool ncInputAttach(const HWND child, NonClientIslandWindow* owner) noexcept
+{
+    auto attached = false;
+    AcquireSRWLockExclusive(&ncInputOwnersLock);
+    try
+    {
+        ncInputOwners()[child] = owner;
+        attached = true;
+    }
+    catch (...)
+    {
+    }
+    ReleaseSRWLockExclusive(&ncInputOwnersLock);
+    return attached;
+}
+static void ncInputDetach(const HWND child) noexcept
+{
+    AcquireSRWLockExclusive(&ncInputOwnersLock);
+    ncInputOwners().erase(child);
+    ReleaseSRWLockExclusive(&ncInputOwnersLock);
+}
 static const wchar_t* ncModuleName(const void* address) noexcept
 {
     static thread_local wchar_t name[MAX_PATH];
@@ -1708,10 +1746,10 @@ void NonClientIslandWindow::_HookNcInputWindow() noexcept
     {
         // Our procedure is still in the child's chain (an earlier unhook couldn't restore it, or
         // something subclassed the child after us): attach as its owner again.
-        if (!SetPropW(found, ncInputOwnerProp, this))
+        if (!ncInputAttach(found, this))
         {
             _ncInputFailed = found;
-            _NcInputTrace("tabrowNcHook reattach failed child=0x%p err=%lu", found, GetLastError());
+            _NcInputTrace("tabrowNcHook reattach failed child=0x%p err=%lu", found, 0);
             return;
         }
         _ncInputWindow = found;
@@ -1719,37 +1757,56 @@ void NonClientIslandWindow::_HookNcInputWindow() noexcept
         _NcInputTrace("tabrowNcHook reattached child=0x%p err=%lu", found, 0);
         return;
     }
-    const auto prev = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(found, GWLP_WNDPROC));
-    if (!prev || !SetPropW(found, ncInputPrevProp, reinterpret_cast<HANDLE>(prev)) || !SetPropW(found, ncInputOwnerProp, this))
+    const auto prev = GetWindowLongPtrW(found, GWLP_WNDPROC);
+    if (!prev || !SetPropW(found, ncInputPrevProp, reinterpret_cast<HANDLE>(prev)))
     {
         const auto err = GetLastError();
         RemovePropW(found, ncInputPrevProp);
-        RemovePropW(found, ncInputOwnerProp);
         _ncInputFailed = found;
-        _NcInputTrace("tabrowNcHook props failed child=0x%p err=%lu", found, err);
+        _NcInputTrace("tabrowNcHook prop failed child=0x%p err=%lu", found, err);
+        return;
+    }
+    // The owner is attached before the install, so the first message our procedure sees has it.
+    if (!ncInputAttach(found, this))
+    {
+        RemovePropW(found, ncInputPrevProp);
+        _ncInputFailed = found;
+        _NcInputTrace("tabrowNcHook attach failed child=0x%p err=%lu", found, 0);
         return;
     }
     SetLastError(0);
-    SetWindowLongPtrW(found, GWLP_WNDPROC, ours);
+    const auto replaced = SetWindowLongPtrW(found, GWLP_WNDPROC, ours);
     const auto err = GetLastError();
-    if (GetWindowLongPtrW(found, GWLP_WNDPROC) != ours)
+    if (!replaced && err)
     {
-        // Not installed: nothing of ours is in the chain, so the props go and nothing is published.
+        // Documented failure (returns 0 and sets the last error; the old procedure wasn't 0):
+        // nothing of ours is in the chain.
+        ncInputDetach(found);
         RemovePropW(found, ncInputPrevProp);
-        RemovePropW(found, ncInputOwnerProp);
         _ncInputFailed = found;
         _NcInputTrace("tabrowNcHook install failed child=0x%p err=%lu", found, err);
         return;
     }
+    // Installed. Forward to what the install actually replaced.
+    if (replaced && replaced != prev && !SetPropW(found, ncInputPrevProp, reinterpret_cast<HANDLE>(replaced)))
+    {
+        // Keep the earlier saved procedure rather than none; say so.
+        _NcInputTrace("tabrowNcHook prev update failed child=0x%p err=%lu", found, GetLastError());
+    }
     _ncInputWindow = found;
-    _ncInputPrevProc = prev;
+    _ncInputPrevProc = reinterpret_cast<WNDPROC>(replaced ? replaced : prev);
+    if (GetWindowLongPtrW(found, GWLP_WNDPROC) != ours)
+    {
+        // Installed, but no longer first in the chain (or the readback failed): ours still forwards.
+        _NcInputTrace("tabrowNcHook readback differs child=0x%p err=%lu", found, GetLastError());
+    }
     if (::Microsoft::Console::Utils::StartupTrace::File() != INVALID_HANDLE_VALUE)
     {
         // Also records which module owns this window's own procedure: something other than
         // WindowsTerminal.exe means the window is subclassed ahead of MessageHandler.
         const auto own = reinterpret_cast<const void*>(GetWindowLongPtrW(GetHandle(), GWLP_WNDPROC));
         char line[200];
-        std::wstring prevModule{ ncModuleName(reinterpret_cast<const void*>(prev)) };
+        std::wstring prevModule{ ncModuleName(reinterpret_cast<const void*>(_ncInputPrevProc)) };
         if (sprintf_s(&line[0], sizeof(line), "tabrowNcHook child=0x%p childProc=%ls windowProc=%ls", found, prevModule.c_str(), ncModuleName(own)) > 0)
         {
             WT_STARTUP_MARK(&line[0]);
@@ -1761,16 +1818,15 @@ void NonClientIslandWindow::_UnhookNcInputWindow() noexcept
 {
     const auto child = std::exchange(_ncInputWindow, nullptr);
     _ncInputPrevProc = nullptr;
-    if (!child || !IsWindow(child))
+    if (!child)
     {
         return;
     }
-    // Without the owner, _NcInputWndProc only forwards to the saved procedure, so the owner goes
-    // first (and must really be gone: this object may be destroyed next).
-    RemovePropW(child, ncInputOwnerProp);
-    if (GetPropW(child, ncInputOwnerProp))
+    // First the owner: from here on _NcInputWndProc only forwards and never touches this object.
+    ncInputDetach(child);
+    if (!IsWindow(child))
     {
-        SetPropW(child, ncInputOwnerProp, nullptr);
+        return;
     }
     const auto ours = reinterpret_cast<LONG_PTR>(&NonClientIslandWindow::_NcInputWndProc);
     const auto prev = GetPropW(child, ncInputPrevProp);
@@ -1780,17 +1836,16 @@ void NonClientIslandWindow::_UnhookNcInputWindow() noexcept
         return;
     }
     SetLastError(0);
-    SetWindowLongPtrW(child, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(prev));
+    const auto replaced = SetWindowLongPtrW(child, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(prev));
     const auto err = GetLastError();
-    if (GetWindowLongPtrW(child, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(prev))
+    if (replaced == ours && GetWindowLongPtrW(child, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(prev))
     {
         RemovePropW(child, ncInputPrevProp);
         return;
     }
-    // Not restored: keep the saved procedure so the ownerless hook still forwards to it.
-    _NcInputTrace("tabrowNcHook restore failed child=0x%p err=%lu", child, err);
+    // Not confirmed restored: keep the saved procedure so the ownerless hook still forwards to it.
+    _NcInputTrace("tabrowNcHook restore unconfirmed child=0x%p err=%lu", child, err);
 }
-
 void NonClientIslandWindow::_NcInputTrace(const char* format, const HWND child, const unsigned long err) noexcept
 {
     if (::Microsoft::Console::Utils::StartupTrace::File() != INVALID_HANDLE_VALUE)
@@ -1823,7 +1878,7 @@ bool NonClientIslandWindow::_TabRowOverTab(const LPARAM lParam) noexcept
 LRESULT __stdcall NonClientIslandWindow::_NcInputWndProc(HWND const window, UINT const message, WPARAM const wparam, LPARAM const lparam) noexcept
 {
     const auto prev = reinterpret_cast<WNDPROC>(GetPropW(window, ncInputPrevProp));
-    if (const auto self = static_cast<NonClientIslandWindow*>(GetPropW(window, ncInputOwnerProp)))
+    if (const auto self = ncInputOwner(window))
     {
         switch (message)
         {
@@ -1861,5 +1916,6 @@ LRESULT __stdcall NonClientIslandWindow::_NcInputWndProc(HWND const window, UINT
     {
         RemovePropW(window, ncInputPrevProp);
     }
+    // prev is only missing if the property itself was lost; DefWindowProcW is then all that's left.
     return prev ? CallWindowProcW(prev, window, message, wparam, lparam) : DefWindowProcW(window, message, wparam, lparam);
 }
