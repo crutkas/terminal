@@ -1698,25 +1698,49 @@ void NonClientIslandWindow::_HookNcInputWindow() noexcept
             return TRUE;
         },
         reinterpret_cast<LPARAM>(&found));
-    if (!found || GetWindowThreadProcessId(found, nullptr) != GetCurrentThreadId())
+    // A child we already failed to hook isn't retried; a new child (WinUI recreated it) is.
+    if (!found || found == _ncInputFailed || GetWindowThreadProcessId(found, nullptr) != GetCurrentThreadId())
     {
         return;
     }
-    if (GetPropW(found, ncInputPrevProp))
+    const auto ours = reinterpret_cast<LONG_PTR>(&NonClientIslandWindow::_NcInputWndProc);
+    if (const auto saved = GetPropW(found, ncInputPrevProp))
     {
-        // Already ours (e.g. _ncInputWindow was reset by a recreated child elsewhere).
-        SetPropW(found, ncInputOwnerProp, this);
+        // Our procedure is still in the child's chain (an earlier unhook couldn't restore it, or
+        // something subclassed the child after us): attach as its owner again.
+        if (!SetPropW(found, ncInputOwnerProp, this))
+        {
+            _ncInputFailed = found;
+            _NcInputTrace("tabrowNcHook reattach failed child=0x%p err=%lu", found, GetLastError());
+            return;
+        }
         _ncInputWindow = found;
+        _ncInputPrevProc = reinterpret_cast<WNDPROC>(saved);
+        _NcInputTrace("tabrowNcHook reattached child=0x%p err=%lu", found, 0);
         return;
     }
     const auto prev = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(found, GWLP_WNDPROC));
     if (!prev || !SetPropW(found, ncInputPrevProp, reinterpret_cast<HANDLE>(prev)) || !SetPropW(found, ncInputOwnerProp, this))
     {
+        const auto err = GetLastError();
         RemovePropW(found, ncInputPrevProp);
         RemovePropW(found, ncInputOwnerProp);
+        _ncInputFailed = found;
+        _NcInputTrace("tabrowNcHook props failed child=0x%p err=%lu", found, err);
         return;
     }
-    SetWindowLongPtrW(found, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&NonClientIslandWindow::_NcInputWndProc));
+    SetLastError(0);
+    SetWindowLongPtrW(found, GWLP_WNDPROC, ours);
+    const auto err = GetLastError();
+    if (GetWindowLongPtrW(found, GWLP_WNDPROC) != ours)
+    {
+        // Not installed: nothing of ours is in the chain, so the props go and nothing is published.
+        RemovePropW(found, ncInputPrevProp);
+        RemovePropW(found, ncInputOwnerProp);
+        _ncInputFailed = found;
+        _NcInputTrace("tabrowNcHook install failed child=0x%p err=%lu", found, err);
+        return;
+    }
     _ncInputWindow = found;
     _ncInputPrevProc = prev;
     if (::Microsoft::Console::Utils::StartupTrace::File() != INVALID_HANDLE_VALUE)
@@ -1741,15 +1765,40 @@ void NonClientIslandWindow::_UnhookNcInputWindow() noexcept
     {
         return;
     }
-    // Without the owner, _NcInputWndProc only forwards. Put the original procedure back if
-    // nobody has subclassed the child after us; otherwise keep forwarding to it.
+    // Without the owner, _NcInputWndProc only forwards to the saved procedure, so the owner goes
+    // first (and must really be gone: this object may be destroyed next).
     RemovePropW(child, ncInputOwnerProp);
-    if (GetWindowLongPtrW(child, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(&NonClientIslandWindow::_NcInputWndProc))
+    if (GetPropW(child, ncInputOwnerProp))
     {
-        if (const auto prev = GetPropW(child, ncInputPrevProp))
+        SetPropW(child, ncInputOwnerProp, nullptr);
+    }
+    const auto ours = reinterpret_cast<LONG_PTR>(&NonClientIslandWindow::_NcInputWndProc);
+    const auto prev = GetPropW(child, ncInputPrevProp);
+    if (!prev || GetWindowLongPtrW(child, GWLP_WNDPROC) != ours)
+    {
+        // Something subclassed the child after us: ours stays in its chain and keeps forwarding.
+        return;
+    }
+    SetLastError(0);
+    SetWindowLongPtrW(child, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(prev));
+    const auto err = GetLastError();
+    if (GetWindowLongPtrW(child, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(prev))
+    {
+        RemovePropW(child, ncInputPrevProp);
+        return;
+    }
+    // Not restored: keep the saved procedure so the ownerless hook still forwards to it.
+    _NcInputTrace("tabrowNcHook restore failed child=0x%p err=%lu", child, err);
+}
+
+void NonClientIslandWindow::_NcInputTrace(const char* format, const HWND child, const unsigned long err) noexcept
+{
+    if (::Microsoft::Console::Utils::StartupTrace::File() != INVALID_HANDLE_VALUE)
+    {
+        char line[120];
+        if (sprintf_s(&line[0], sizeof(line), format, child, err) > 0)
         {
-            SetWindowLongPtrW(child, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(prev));
-            RemovePropW(child, ncInputPrevProp);
+            WT_STARTUP_MARK(&line[0]);
         }
     }
 }
