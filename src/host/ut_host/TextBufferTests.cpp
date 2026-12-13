@@ -99,6 +99,7 @@ class TextBufferTests
     TEST_METHOD(TestGetLastNonSpaceCharacter);
 
     TEST_METHOD(TestIncrementCircularBuffer);
+    TEST_METHOD(WidthQueriesKeepUntouchedLastRowUncommitted);
     TEST_METHOD(ClearScrollbackReclaimsWrappedRows);
 
     TEST_METHOD(TestMixedRgbAndLegacyForeground);
@@ -470,6 +471,41 @@ void TextBufferTests::TestIncrementCircularBuffer()
         // ensure old first row has been emptied
         VERIFY_IS_FALSE(FirstRow.ContainsText());
     }
+}
+
+void TextBufferTests::WidthQueriesKeepUntouchedLastRowUncommitted()
+{
+    constexpr til::CoordType height = 9032;
+    constexpr auto last = height - 1;
+    TextBuffer buffer{ { 88, height }, TextAttribute{}, 12, false, &_renderer };
+    buffer.SetCurrentLineRendition(LineRendition::DoubleWidth, TextAttribute{});
+    VERIFY_IS_TRUE(buffer.IsDoubleWidthLine(0));
+
+    // Inspect the last data row's page without going through either row lookup.
+    const auto verifyLastPage = [&](DWORD expected) {
+        MEMORY_BASIC_INFORMATION info{};
+        VERIFY_ARE_EQUAL(sizeof(info), VirtualQuery(buffer._bufferEnd - 1, &info, sizeof(info)));
+        VERIFY_ARE_EQUAL(expected, info.State);
+    };
+    verifyLastPage(MEM_RESERVE);
+    VERIFY_IS_FALSE(buffer.IsGlyphDoubleWidthAt({ 2, last }));
+    VERIFY_IS_FALSE(buffer.IsDoubleWidthLine(last));
+    VERIFY_IS_FALSE(buffer.IsGlyphDoubleWidthAt({ 2, -1 }));
+    verifyLastPage(MEM_RESERVE);
+
+    buffer.IncrementCircularBuffer();
+    VERIFY_IS_FALSE(buffer.IsGlyphDoubleWidthAt({ 2, last - 1 }));
+    verifyLastPage(MEM_RESERVE);
+
+    buffer.GetMutableRowByOffset(last - 1).ReplaceCharacters(2, 2, L"\x4e00");
+    verifyLastPage(MEM_COMMIT);
+    VERIFY_IS_TRUE(buffer.IsGlyphDoubleWidthAt({ 2, last - 1 }));
+    VERIFY_IS_TRUE(buffer.IsGlyphDoubleWidthAt({ 3, -2 }));
+    VERIFY_IS_FALSE(buffer.IsGlyphDoubleWidthAt({ 4, last - 1 }));
+
+    // With a nonzero first row, adding the ring origin before reducing this y would overflow.
+    buffer.GetMutableRowByOffset(til::CoordTypeMax % height).ReplaceCharacters(2, 2, L"\x4e00");
+    VERIFY_IS_TRUE(buffer.IsGlyphDoubleWidthAt({ 2, til::CoordTypeMax }));
 }
 
 void TextBufferTests::ClearScrollbackReclaimsWrappedRows()
