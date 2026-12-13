@@ -72,7 +72,7 @@ private:
     double _titlebarOpacity{ 1.0 };
 
     bool _isMaximized;
-    bool _trackingMouse{ false }; bool _tabRowMiddleCaptured{ false }; HWND _ncInputWindow{ nullptr }; WNDPROC _ncInputPrevProc{ nullptr }; HWND _ncInputFailed{ nullptr };
+    bool _trackingMouse{ false }; bool _tabRowMiddleCaptured{ false }; HWND _ncInputWindow{ nullptr }; HWND _ncInputFailed{ nullptr };
     bool _TabRowNonClientClick(const UINT message, const WPARAM wParam, const LPARAM lParam) noexcept; void _HookNcInputWindow() noexcept; void _UnhookNcInputWindow() noexcept; bool _TabRowOverTab(const LPARAM lParam) noexcept; [[nodiscard]] static LRESULT __stdcall _NcInputWndProc(HWND const window, UINT const message, WPARAM const wparam, LPARAM const lparam) noexcept; static void _NcInputTrace(const char* format, const HWND child, const unsigned long err) noexcept;
     // Full-bleed chrome: no title bar; the page's rects (DIPs) drag the window.
     bool _fullBleed{ false };
