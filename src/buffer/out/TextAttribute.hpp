@@ -20,7 +20,6 @@ Revision History:
 --*/
 
 #pragma once
-#include <span>
 #include "TextColor.h"
 #include "../../inc/conattrs.hpp"
 
@@ -39,6 +38,7 @@ enum class UnderlineStyle
     Max = DashedUnderlined
 };
 
+// We only need a few bits, but uint8_t apparently doesn't satisfy std::has_unique_object_representations_v
 enum class MarkKind : uint16_t
 {
     None = 0,
@@ -51,45 +51,49 @@ class TextAttribute final
 {
 public:
     constexpr TextAttribute() noexcept :
-        TextAttribute{ CharacterAttributes::Normal, TextColor{}, TextColor{}, 0, TextColor{} }
+        _attrs{ CharacterAttributes::Normal },
+        _foreground{},
+        _background{},
+        _hyperlinkId{ 0 },
+        _underlineColor{},
+        _markKind{ MarkKind::None }
     {
     }
 
     explicit constexpr TextAttribute(const WORD wLegacyAttr) noexcept :
-        TextAttribute{ static_cast<CharacterAttributes>(wLegacyAttr & USED_META_ATTRS),
-                       gsl::at(s_legacyForegroundColorMap, wLegacyAttr & FG_ATTRS),
-                       gsl::at(s_legacyBackgroundColorMap, (wLegacyAttr & BG_ATTRS) >> 4),
-                       0, TextColor{} }
+        _attrs{ gsl::narrow_cast<WORD>(wLegacyAttr & USED_META_ATTRS) },
+        _foreground{ gsl::at(s_legacyForegroundColorMap, wLegacyAttr & FG_ATTRS) },
+        _background{ gsl::at(s_legacyBackgroundColorMap, (wLegacyAttr & BG_ATTRS) >> 4) },
+        _hyperlinkId{ 0 },
+        _underlineColor{},
+        _markKind{ MarkKind::None }
     {
     }
 
     constexpr TextAttribute(const COLORREF rgbForeground,
                             const COLORREF rgbBackground,
                             const COLORREF rgbUnderline = INVALID_COLOR) noexcept :
-        TextAttribute{ CharacterAttributes::Normal, TextColor{ rgbForeground }, TextColor{ rgbBackground }, 0, TextColor{ rgbUnderline } }
+        _attrs{ CharacterAttributes::Normal },
+        _foreground{ rgbForeground },
+        _background{ rgbBackground },
+        _hyperlinkId{ 0 },
+        _underlineColor{ rgbUnderline },
+        _markKind{ MarkKind::None }
     {
     }
 
     constexpr TextAttribute(const CharacterAttributes attrs, const TextColor foreground, const TextColor background, const uint16_t hyperlinkId, const TextColor underlineColor) noexcept :
         _attrs{ attrs },
-        _hyperlinkId{ hyperlinkId },
         _foreground{ foreground },
         _background{ background },
+        _hyperlinkId{ hyperlinkId },
         _underlineColor{ underlineColor },
-        _meta{ static_cast<uint8_t>(static_cast<uint8_t>(foreground._meta) |
-                                   (static_cast<uint8_t>(background._meta) << 2) |
-                                   (static_cast<uint8_t>(underlineColor._meta) << 4)) }
+        _markKind{ MarkKind::None }
     {
     }
 
     static void SetLegacyDefaultAttributes(const WORD defaultAttributes) noexcept;
     WORD GetLegacyAttributes() const noexcept;
-
-    // Stable .138 layout used by in-process snapshots and saved-cursor coherence state,
-    // independent of the native storage layout. Colors retain all three payload bytes.
-    using LegacyBytes = std::array<uint8_t, 18>;
-    LegacyBytes ToLegacyBytes() const noexcept;
-    static bool FromLegacyBytes(std::span<const uint8_t, 18> bytes, TextAttribute& attributes) noexcept;
 
     bool IsTopHorizontalDisplayed() const noexcept;
     bool IsBottomHorizontalDisplayed() const noexcept;
@@ -146,12 +150,11 @@ public:
 
     constexpr void SetMarkAttributes(const MarkKind attrs) noexcept
     {
-        assert(attrs <= MarkKind::Output);
-        _meta = static_cast<uint8_t>((_meta & 0x3f) | (static_cast<uint8_t>(attrs) << 6));
+        _markKind = attrs;
     }
     constexpr MarkKind GetMarkAttributes() const noexcept
     {
-        return static_cast<MarkKind>(_meta >> 6);
+        return _markKind;
     }
 
     bool IsHyperlink() const noexcept;
@@ -198,8 +201,8 @@ public:
                !IsHyperlink() &&
                // all other attributes do not have a visual representation
                _attrs == other._attrs &&
-               ((checkForeground && ((_meta ^ other._meta) & 3) == 0 && _foreground == other._foreground) ||
-                (!checkForeground && ((_meta ^ other._meta) & 12) == 0 && _background == other._background)) &&
+               ((checkForeground && _foreground == other._foreground) ||
+                (!checkForeground && _background == other._background)) &&
                IsHyperlink() == other.IsHyperlink();
     }
 
@@ -213,51 +216,15 @@ public:
     }
 
 private:
-    struct Color
-    {
-        // Read the active union member to keep indexed colors usable in constexpr constructors.
-        constexpr Color(const TextColor color) noexcept :
-            red{ color._meta == ColorType::IsIndex16 || color._meta == ColorType::IsIndex256 ? color._index : color._red },
-            green{ color.GetG() },
-            blue{ color.GetB() }
-        {
-        }
-
-        bool operator==(const Color&) const noexcept = default;
-
-        // Like TextColor itself, keep _index active for indexed colors.
-        // It aliases _red, so arbitrary payloads are preserved unchanged.
-        constexpr TextColor Unpack(const uint8_t type) const noexcept
-        {
-            TextColor color{ RGB(red, green, blue) };
-            color._meta = static_cast<ColorType>(type & 3);
-            if (color._meta == ColorType::IsIndex16 || color._meta == ColorType::IsIndex256)
-            {
-                color._index = red;
-            }
-            return color;
-        }
-
-        uint8_t red;
-        uint8_t green;
-        uint8_t blue;
-    };
-
-    constexpr void _SetColor(Color& target, const TextColor color, const uint8_t shift) noexcept
-    {
-        target = color;
-        _meta = static_cast<uint8_t>((_meta & ~(3u << shift)) | (static_cast<uint8_t>(color._meta) << shift));
-    }
-
     static std::array<TextColor, 16> s_legacyForegroundColorMap;
     static std::array<TextColor, 16> s_legacyBackgroundColorMap;
 
     CharacterAttributes _attrs; // sizeof: 2, alignof: 2
     uint16_t _hyperlinkId; // sizeof: 2, alignof: 2
-    Color _foreground; // sizeof: 3, alignof: 1
-    Color _background; // sizeof: 3, alignof: 1
-    Color _underlineColor; // sizeof: 3, alignof: 1
-    uint8_t _meta; // Two bits each: foreground, background, underline, mark.
+    TextColor _foreground; // sizeof: 4, alignof: 1
+    TextColor _background; // sizeof: 4, alignof: 1
+    TextColor _underlineColor; // sizeof: 4, alignof: 1
+    MarkKind _markKind; // sizeof: 2, alignof: 1
 
 #ifdef UNIT_TESTING
     friend class TextBufferTests;
@@ -291,8 +258,8 @@ namespace WEX
             {
                 return WEX::Common::NoThrowString().Format(
                     L"{FG:%s,BG:%s,intense:%d,attrs:(0x%02x)}",
-                    VerifyOutputTraits<TextColor>::ToString(attr.GetForeground()).GetBuffer(),
-                    VerifyOutputTraits<TextColor>::ToString(attr.GetBackground()).GetBuffer(),
+                    VerifyOutputTraits<TextColor>::ToString(attr._foreground).GetBuffer(),
+                    VerifyOutputTraits<TextColor>::ToString(attr._background).GetBuffer(),
                     attr.IsIntense(),
                     static_cast<DWORD>(attr._attrs));
             }

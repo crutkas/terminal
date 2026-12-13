@@ -43,8 +43,8 @@ typedef HRESULT(WINAPI* PFN_InprocConptySetOutputSink)(void* context, PFN_Inproc
 // unparsed and only applies it when an API depends on its own buffer. To bound that work for write-only
 // workloads it may, at a point where it holds no locks, ask the terminal for its visible viewport and
 // adopt it instead of parsing. Everything is plain data; buffer types never cross the module boundary.
-// Attribute blobs use the explicit 18-byte .138 TextAttribute legacy encoding, zero-padded to 24 bytes.
-// Native TextAttribute storage may differ; conhost refuses snapshots whose attributeSize or version differs.
+// Text/attribute blobs are the terminal's own TextAttribute bytes: both sides are built from the same
+// source, and conhost refuses snapshots whose attributeSize or version differs.
 #define INPROC_CONPTY_SNAPSHOT_VERSION 1u
 
 typedef struct INPROC_CONPTY_SNAPSHOT_CELL

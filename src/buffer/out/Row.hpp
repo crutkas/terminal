@@ -17,7 +17,6 @@ class TextBuffer;
 // most rows will end up having at least 2 runs: The start of the line
 // with MarkKind::Output and the rest of the line with MarkKind::None.
 using RowAttributes = til::small_rle<TextAttribute, uint16_t, 2>;
-static_assert(sizeof(RowAttributes::rle_type) == 16);
 
 enum class DelimiterClass
 {

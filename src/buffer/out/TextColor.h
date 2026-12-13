@@ -152,8 +152,6 @@ public:
     }
 
 private:
-    friend class TextAttribute;
-
     union
     {
         BYTE _red, _index;

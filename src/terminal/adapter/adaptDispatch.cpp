@@ -5708,9 +5708,10 @@ bool AdaptDispatch::GetCoherenceState(std::wstring& state, til::inclusive_rect& 
         }
     };
     const auto putAttributes = [&](const TextAttribute& attributes) {
-        const auto bytes = attributes.ToLegacyBytes();
+        static_assert(sizeof(TextAttribute) <= 24);
+        static_assert(std::is_trivially_copyable_v<TextAttribute>);
         std::array<uint64_t, 3> raw{};
-        memcpy(raw.data(), bytes.data(), bytes.size());
+        memcpy(raw.data(), &attributes, sizeof(TextAttribute));
         put(raw[0]);
         put(raw[1]);
         put(raw[2]);

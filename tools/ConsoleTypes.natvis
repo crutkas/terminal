@@ -10,23 +10,8 @@
     </Type>
 
     <Type Name="TextAttribute">
-        <DisplayString Condition="_hyperlinkId == 0">{{FG: {(ColorType)(_meta &amp; 3)} {_foreground}, BG: {(ColorType)((_meta &gt;&gt; 2) &amp; 3)} {_background}, Attr: {_attrs}}</DisplayString>
-        <DisplayString Condition="_hyperlinkId != 0">{{FG: {(ColorType)(_meta &amp; 3)} {_foreground}, BG: {(ColorType)((_meta &gt;&gt; 2) &amp; 3)} {_background}, Attr: {_attrs}, Hyperlink: {_hyperlinkId}}</DisplayString>
-        <Expand>
-            <Item Name="Attributes">_attrs</Item>
-            <Item Name="Hyperlink">_hyperlinkId</Item>
-            <Item Name="Foreground">_foreground</Item>
-            <Item Name="Foreground type">(ColorType)(_meta &amp; 3)</Item>
-            <Item Name="Background">_background</Item>
-            <Item Name="Background type">(ColorType)((_meta &gt;&gt; 2) &amp; 3)</Item>
-            <Item Name="Underline">_underlineColor</Item>
-            <Item Name="Underline type">(ColorType)((_meta &gt;&gt; 4) &amp; 3)</Item>
-            <Item Name="Mark">(MarkKind)(_meta &gt;&gt; 6)</Item>
-        </Expand>
-    </Type>
-
-    <Type Name="TextAttribute::Color">
-        <DisplayString>{{{red},{green},{blue}}}</DisplayString>
+        <DisplayString Condition="_hyperlinkId == 0">{{FG: {_foreground}, BG: {_background}, Attr: {_attrs}}</DisplayString>
+        <DisplayString Condition="_hyperlinkId != 0">{{FG: {_foreground}, BG: {_background}, Attr: {_attrs}, Hyperlink: {_hyperlinkId}}</DisplayString>
     </Type>
 
     <Type Name="Microsoft::Console::Types::Viewport">
