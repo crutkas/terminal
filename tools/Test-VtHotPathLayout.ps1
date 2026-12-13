@@ -8,6 +8,7 @@
 # of the function. Without it, the legacy block (a loop head just before a digit test, through the branch after the ';'
 # compare, cmp r32,3Bh; jcc) must span at most MaxLines at its actual address. Both are reported.
 # If code changes so the legacy shape isn't found, this only warns (and fails in -RequireRobust mode if no digit loop is found).
+# A missing ProcessString fails -RequireRobust, and a non-zero dumpbin exit fails in every mode: an unchecked layout never passes.
 param(
     [Parameter(Mandatory)][string]$MapFile,
     [Parameter(Mandatory)][string]$Dll,
@@ -30,13 +31,25 @@ foreach ($line in [System.IO.File]::ReadLines($MapFile)) {
     }
 }
 if ($null -eq $start) {
+    if ($RequireRobust) {
+        Write-Output "${MapFile}: error ${tag}: StateMachine::ProcessString not found in the map; the required layout can't be checked."
+        exit 1
+    }
     Write-Output "${MapFile}: warning ${tag}: StateMachine::ProcessString not found in the map; layout not checked."
     exit 0
 }
 $end = [uint64](($addrs | Where-Object { $_ -gt $start } | Measure-Object -Minimum).Minimum)
 if (-not $end) { $end = $start + 0x2000 }
 
-$instructions = @(foreach ($l in & $Dumpbin /nologo /disasm:nobytes ('/range:0x{0:x},0x{1:x}' -f $start, ($end - 1)) $Dll) {
+# A failed or partial disassembly must not be evaluated: dumpbin's exit code is checked before its output is parsed.
+$global:LASTEXITCODE = 0
+$disasm = @(& $Dumpbin /nologo /disasm:nobytes ('/range:0x{0:x},0x{1:x}' -f $start, ($end - 1)) $Dll)
+$dumpExit = $LASTEXITCODE
+if ($dumpExit -ne 0) {
+    Write-Output "${Dll}: error ${tag}: dumpbin exited with $dumpExit; layout not checked."
+    exit 1
+}
+$instructions = @(foreach ($l in $disasm) {
     if ($l -match '^\s+([0-9A-F]{16}): (\S+)\s*(.*)$') {
         [pscustomobject]@{ a = [Convert]::ToUInt64($Matches[1], 16); op = $Matches[2]; args = $Matches[3].Trim() }
     }
