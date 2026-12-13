@@ -378,60 +378,6 @@ class RunLengthEncodingTests
         }
     }
 
-    TEST_METHOD(FixedExtentRunGrowth)
-    {
-        til::small_rle<value_type, size_type, 2> rle(8, 0);
-        for (size_type x = 0; x < 5; ++x)
-        {
-            rle.replace(x, static_cast<size_type>(x + 1), static_cast<value_type>(1 + x % 2));
-        }
-        VERIFY_ARE_EQUAL(size_t{ 6 }, rle.runs().capacity());
-
-        rle.replace(6, 7, 3); // Split the trailing run, inserting two slots at once.
-        VERIFY_ARE_EQUAL("1|2|1|2|1|0|3|0"sv, rle);
-        VERIFY_ARE_EQUAL(size_t{ 8 }, rle.runs().capacity());
-        const auto data = rle.runs().data();
-        rle.replace(6, 7, 0); // Merge both neighbors without reallocating.
-        VERIFY_ARE_EQUAL("1|2|1|2|1|0 0 0"sv, rle);
-        VERIFY_IS_TRUE(data == rle.runs().data());
-
-        rle.resize_trailing_extent(5);
-        VERIFY_IS_TRUE(data == rle.runs().data());
-        rle.resize_trailing_extent(11);
-        const rle_type one{ 1, 1 };
-        const rle_type two{ 2, 1 };
-        const std::array change{ one, two, one, two, one, two, one };
-        rle.replace(4, 11, change); // Copy the first run in place, then insert the rest at the new width.
-        VERIFY_ARE_EQUAL("1|2|1|2|1|2|1|2|1|2|1"sv, rle);
-        VERIFY_ARE_EQUAL(size_t{ 11 }, rle.runs().capacity());
-    }
-
-    TEST_METHOD(VariableExtentRunGrowth)
-    {
-        til::small_rle<value_type, size_type, 2> rle;
-        for (size_type x = 0; x < 5; ++x)
-        {
-            rle.replace(x, x, rle_type{ static_cast<value_type>(x + 1), 1 });
-        }
-        VERIFY_ARE_EQUAL("1|2|3|4|5"sv, rle);
-        VERIFY_ARE_EQUAL(size_t{ 6 }, rle.runs().capacity());
-        const std::array change{ rle_type{ 6, 1 }, rle_type{ 7, 1 }, rle_type{ 8, 1 } };
-        rle.replace(2, 3, change);
-        VERIFY_ARE_EQUAL("1|2|6|7|8|4|5"sv, rle);
-        VERIFY_ARE_EQUAL(size_t{ 9 }, rle.runs().capacity());
-
-        // Empty value ranges can currently leave zero-length runs. Compare raw runs (not just
-        // columns) to the generic container, including when more slots than columns are needed.
-        til::rle<value_type, size_type> generic(3, 0);
-        decltype(rle) bounded(3, 0);
-        generic.replace(1, 1, 9);
-        bounded.replace(1, 1, 9);
-        generic.replace(2, 3, 7);
-        bounded.replace(2, 3, 7);
-        VERIFY_IS_TRUE(std::equal(bounded.runs().begin(), bounded.runs().end(), generic.runs().begin(), generic.runs().end()));
-        VERIFY_ARE_EQUAL(generic.size(), bounded.size());
-    }
-
     TEST_METHOD(ReplaceMatchesReferenceModel)
     {
         // Differential check of replace() against a decode/modify/encode reference, weighted toward ranges

@@ -598,15 +598,9 @@ namespace til
 
         void reserve(size_type capacity)
         {
-            reserve_bounded(capacity, std::numeric_limits<size_type>::max());
-        }
-
-        // growth_limit bounds spare capacity, never the number of elements requested.
-        void reserve_bounded(size_type capacity, size_type growth_limit)
-        {
             if (capacity > _capacity)
             {
-                _grow(capacity, growth_limit);
+                _grow(capacity);
             }
         }
 
@@ -848,15 +842,18 @@ namespace til
             {
                 _throw_too_long();
             }
-            reserve(new_size);
+            if (new_size > _capacity)
+            {
+                _grow(new_size);
+            }
             return new_size;
         }
 
         // What use is a small_vector when you need it to heap allocate often?
         // --> _grow() is noinline because we expect this to be called in slow paths only.
-        __declspec(noinline) void _grow(size_type min_cap, size_type growth_limit)
+        __declspec(noinline) void _grow(size_type min_cap)
         {
-            const auto new_cap = std::max(min_cap, std::min(growth_limit, _capacity + _capacity / 2));
+            const auto new_cap = std::max(min_cap, _capacity + _capacity / 2);
             // Protect against overflow in the multiplication in _allocate.
             if (new_cap > max_size())
             {
