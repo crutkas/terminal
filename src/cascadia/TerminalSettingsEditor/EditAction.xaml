@@ -8,7 +8,6 @@
       xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
       xmlns:local="using:Microsoft.Terminal.Settings.Editor"
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-      xmlns:mtcontrol="using:Microsoft.Terminal.Control"
       xmlns:mtu="using:Microsoft.Terminal.UI"
       xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
       mc:Ignorable="d">
@@ -48,10 +47,19 @@
                 <Setter Property="MinWidth" Value="160" />
             </Style>
 
-            <!--  One chord of a key sequence  -->
+            <!--  One chord of a key sequence, after "then" unless it's the first  -->
             <DataTemplate x:Key="KeySequenceChordTemplate"
-                          x:DataType="mtcontrol:KeyChord">
-                <local:KeyChordVisual KeyChord="{x:Bind}" />
+                          x:DataType="local:KeySequenceChord">
+                <StackPanel Orientation="Horizontal"
+                            Spacing="8">
+                    <TextBlock VerticalAlignment="Center"
+                               AutomationProperties.AccessibilityView="Raw"
+                               FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="{x:Bind Separator}"
+                               Visibility="{x:Bind mtu:Converters.StringNotEmptyToVisibility(Separator)}" />
+                    <local:KeyChordVisual KeyChord="{x:Bind Chord}" />
+                </StackPanel>
             </DataTemplate>
 
             <!--  "Key sequence" template: read-only, key sequences are changed in settings.json  -->
@@ -59,18 +67,37 @@
                           x:DataType="local:KeySequenceViewModel">
                 <local:SettingsCard Description="{x:Bind ReadOnlyHelpText}"
                                     Header="{x:Bind DisplayLabel}">
-                    <ItemsControl VerticalAlignment="Center"
-                                  AutomationProperties.Name="{x:Bind AutomationName}"
-                                  IsTabStop="False"
-                                  ItemTemplate="{StaticResource KeySequenceChordTemplate}"
-                                  ItemsSource="{x:Bind Chords}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal"
-                                            Spacing="8" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
+                    <!--  Same columns as a key binding's card, so the key caps line up and the lock sits where its pencil is  -->
+                    <Grid VerticalAlignment="Center"
+                          ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="32" />
+                            <ColumnDefinition Width="32" />
+                        </Grid.ColumnDefinitions>
+                        <ItemsControl Grid.Column="0"
+                                      VerticalAlignment="Center"
+                                      AutomationProperties.Name="{x:Bind AutomationName}"
+                                      IsTabStop="False"
+                                      ItemTemplate="{StaticResource KeySequenceChordTemplate}"
+                                      ItemsSource="{x:Bind Chords}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"
+                                                Spacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                        <FontIcon Grid.Column="3"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  AutomationProperties.AccessibilityView="Raw"
+                                  FontSize="{StaticResource EditButtonIconSize}"
+                                  Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                  Glyph="&#xE72E;" />
+                    </Grid>
                 </local:SettingsCard>
             </DataTemplate>
 

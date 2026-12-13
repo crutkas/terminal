@@ -106,7 +106,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<hstring>, AvailableShortcutActions, nullptr);
         WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<Editor::KeyChordViewModel>, KeyChordList, nullptr);
         WINRT_PROPERTY(bool, IsNewCommand, false);
-        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IVector<Editor::KeySequenceViewModel>, KeySequenceList, nullptr);
+        WINRT_PROPERTY(winrt::Windows::Foundation::Collections::IObservableVector<Editor::KeySequenceViewModel>, KeySequenceList, nullptr);
     private:
         winrt::hstring _cachedDisplayName;
         winrt::Microsoft::Terminal::Settings::Model::Command _command;
@@ -313,27 +313,39 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::factory_implementation
 }
 
 #include "KeySequenceViewModel.g.h"
+#include "KeySequenceChord.g.h"
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
+    struct KeySequenceChord : KeySequenceChordT<KeySequenceChord>
+    {
+        KeySequenceChord(const Control::KeyChord& chord, const winrt::hstring& separator) :
+            _chord{ chord }, _separator{ separator } {}
+        Control::KeyChord Chord() const noexcept { return _chord; }
+        winrt::hstring Separator() const noexcept { return _separator; }
+
+    private:
+        Control::KeyChord _chord;
+        winrt::hstring _separator;
+    };
     // A key sequence ("ctrl+b x") that runs a command. The settings UI only lists them; they're changed in settings.json.
     struct KeySequenceViewModel : KeySequenceViewModelT<KeySequenceViewModel>
     {
         explicit KeySequenceViewModel(const winrt::Windows::Foundation::Collections::IVector<Control::KeyChord>& chords);
 
-        winrt::Windows::Foundation::Collections::IVector<Control::KeyChord> Chords() const noexcept { return _chords; }
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::KeySequenceChord> Chords() const noexcept { return _chords; }
         winrt::hstring Text() const noexcept { return _text; }
         winrt::hstring DisplayLabel() const;
         winrt::hstring AutomationName() const noexcept { return _automationName; }
         winrt::hstring ReadOnlyHelpText() const;
 
         // The command's key sequences, or nullptr if it has none (so the UI doesn't hold empty lists).
-        static winrt::Windows::Foundation::Collections::IVector<Editor::KeySequenceViewModel> ForCommand(const Model::IActionMapView& actionMap, const winrt::hstring& cmdID);
+        static winrt::Windows::Foundation::Collections::IObservableVector<Editor::KeySequenceViewModel> ForCommand(const Model::IActionMapView& actionMap, const winrt::hstring& cmdID);
         // Appends ", <sequence>" for each one to a command's narrator name.
-        static winrt::hstring AppendToAutomationName(const winrt::hstring& name, const winrt::Windows::Foundation::Collections::IVector<Editor::KeySequenceViewModel>& sequences);
+        static winrt::hstring AppendToAutomationName(const winrt::hstring& name, const winrt::Windows::Foundation::Collections::IObservableVector<Editor::KeySequenceViewModel>& sequences);
 
     private:
-        winrt::Windows::Foundation::Collections::IVector<Control::KeyChord> _chords;
+        winrt::Windows::Foundation::Collections::IObservableVector<Editor::KeySequenceChord> _chords;
         winrt::hstring _text;
         winrt::hstring _automationName;
     };

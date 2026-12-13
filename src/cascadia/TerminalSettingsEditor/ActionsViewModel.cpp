@@ -1715,16 +1715,20 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return {};
     }
 
-    KeySequenceViewModel::KeySequenceViewModel(const IVector<Control::KeyChord>& chords) :
-        _chords{ chords }
+    // XAML items controls bind only to vectors of IInspectable; the observable vector provides one (a plain
+    // IVector<KeyChord> made Settings fail when it opened Shortcuts with a key sequence bound).
+    KeySequenceViewModel::KeySequenceViewModel(const IVector<Control::KeyChord>& chords)
     {
         // Each chord's keys are spoken separately ("ctrl+b" -> "ctrl b", see DisplayNameAndKeyChordAutomationPropName),
-        // with "then" between chords.
-        const auto then = L" " + std::wstring{ RS_(L"Actions_KeySequenceThen") } + L" ";
+        // with "then" between chords; the key caps show the same "then", so a sequence can't pass for one chord.
+        const winrt::hstring thenWord{ RS_(L"Actions_KeySequenceThen") };
+        const auto then = L" " + std::wstring{ thenWord } + L" ";
+        std::vector<Editor::KeySequenceChord> parts;
         std::wstring text;
         std::wstring spoken;
         for (const auto& chord : chords)
         {
+            parts.emplace_back(winrt::make<KeySequenceChord>(chord, parts.empty() ? winrt::hstring{} : thenWord));
             const std::wstring chordText{ Model::KeyChordSerialization::ToString(chord) };
             auto chordSpoken = chordText;
             std::replace(chordSpoken.begin(), chordSpoken.end(), L'+', L' ');
@@ -1733,6 +1737,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
         _text = winrt::hstring{ text };
         _automationName = winrt::hstring{ spoken };
+        _chords = single_threaded_observable_vector(std::move(parts));
     }
 
     winrt::hstring KeySequenceViewModel::DisplayLabel() const
@@ -1745,7 +1750,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return RS_(L"Actions_KeySequenceReadOnlyHelpText");
     }
 
-    IVector<Editor::KeySequenceViewModel> KeySequenceViewModel::ForCommand(const Model::IActionMapView& actionMap, const winrt::hstring& cmdID)
+    IObservableVector<Editor::KeySequenceViewModel> KeySequenceViewModel::ForCommand(const Model::IActionMapView& actionMap, const winrt::hstring& cmdID)
     {
         const auto sequences = actionMap.AllKeySequencesForAction(cmdID);
         if (sequences.Size() == 0)
@@ -1758,10 +1763,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             vms.emplace_back(winrt::make<KeySequenceViewModel>(chords));
         }
-        return single_threaded_vector(std::move(vms));
+        return single_threaded_observable_vector(std::move(vms));
     }
 
-    winrt::hstring KeySequenceViewModel::AppendToAutomationName(const winrt::hstring& name, const IVector<Editor::KeySequenceViewModel>& sequences)
+    winrt::hstring KeySequenceViewModel::AppendToAutomationName(const winrt::hstring& name, const IObservableVector<Editor::KeySequenceViewModel>& sequences)
     {
         if (!sequences)
         {
