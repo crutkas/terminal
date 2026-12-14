@@ -10491,6 +10491,9 @@ namespace winrt::TerminalApp::implementation
     //   when IsClosable; our own hook when close buttons are hidden). A release
     //   over another tab, or without a press on a tab, closes nothing.
     // - kind 3, middle gesture lost (capture taken away): forgets the press. Kind 4, a hit test only: true where kind 0 would show a menu (#18).
+    // - kind 5, left double-click: renames the tab under the point, as TabViewItem.DoubleTapped
+    //   does without tear-out (microsoft/terminal#6628). Inside the open rename box it's only
+    //   taken, so the box keeps what's typed. Off a tab it's left to the window (maximize).
     // Arguments:
     // - position: the point in XAML host coordinates
     // - kind: see above
@@ -10501,7 +10504,7 @@ namespace winrt::TerminalApp::implementation
         // Owned by this page: WindowEmperor runs every window on one thread, so no thread_local here.
         auto& middlePressed = _tabRowMiddlePressed;
         const auto pressed = middlePressed.get();
-        if (kind != 0 && kind != 4)
+        if (kind >= 1 && kind <= 3)
         {
             middlePressed = nullptr;
         }
@@ -10528,7 +10531,18 @@ namespace winrt::TerminalApp::implementation
         {
             return false;
         }
-        if (kind == 4) { return static_cast<bool>(flyoutOwner); } if (kind == 1)
+        if (kind == 4) { return static_cast<bool>(flyoutOwner); } if (kind == 5)
+        {
+            if (!(flyoutOwner && flyoutOwner.try_as<WUX::Controls::TextBox>()))
+            {
+                if (const auto tabImpl{ _GetTabImpl(tab) })
+                {
+                    tabImpl->ActivateTabRenamer();
+                }
+            }
+            return true;
+        }
+        if (kind == 1)
         {
             middlePressed = winrt::make_weak(item);
             return true;

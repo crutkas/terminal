@@ -1861,8 +1861,9 @@ void NonClientIslandWindow::_NcInputTrace(const char* format, const HWND child, 
     }
 }
 
-// Whether a right release at this screen point would open a tab's menu (kind 4: a hit test only).
-bool NonClientIslandWindow::_TabRowOverTab(const LPARAM lParam) noexcept
+// Kind 4 (the default): whether a right release at this screen point would open a tab's menu (a
+// hit test only). Kind 5: a left double-click there renames the tab under it.
+bool NonClientIslandWindow::_TabRowOverTab(const LPARAM lParam, const uint32_t kind) noexcept
 {
     POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
     if (!TabRowNonClientClick || !ScreenToClient(_interopWindowHandle, &pt))
@@ -1872,7 +1873,7 @@ bool NonClientIslandWindow::_TabRowOverTab(const LPARAM lParam) noexcept
     const auto scale = GetCurrentDpiScale();
     try
     {
-        return TabRowNonClientClick(winrt::Windows::Foundation::Point{ pt.x / scale, pt.y / scale }, 4);
+        return TabRowNonClientClick(winrt::Windows::Foundation::Point{ pt.x / scale, pt.y / scale }, kind);
     }
     CATCH_LOG();
     return false;
@@ -1887,12 +1888,13 @@ LRESULT __stdcall NonClientIslandWindow::_NcInputWndProc(HWND const window, UINT
         {
         case WM_NCRBUTTONDOWN:
         case WM_NCRBUTTONDBLCLK:
-            if (wparam == HTCAPTION && self->_TabRowOverTab(lparam))
+        case WM_NCLBUTTONDBLCLK: // A double-click on a tab renames it (TabViewItem.DoubleTapped never fires here); elsewhere the caption maximizes.
+            if (wparam == HTCAPTION && self->_TabRowOverTab(lparam, message == WM_NCLBUTTONDBLCLK ? 5u : 4u))
             {
                 if (::Microsoft::Console::Utils::StartupTrace::File() != INVALID_HANDLE_VALUE)
                 {
                     char line[96];
-                    if (sprintf_s(&line[0], sizeof(line), "tabrowNc msg=0x%X ht=%u screen=%ld,%ld kind=4 handled=1", message, static_cast<unsigned>(wparam), GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)) > 0)
+                    if (sprintf_s(&line[0], sizeof(line), "tabrowNc msg=0x%X ht=%u screen=%ld,%ld kind=%u handled=1", message, static_cast<unsigned>(wparam), GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam), message == WM_NCLBUTTONDBLCLK ? 5u : 4u) > 0)
                     {
                         WT_STARTUP_MARK(&line[0]);
                     }
