@@ -10481,9 +10481,9 @@ namespace winrt::TerminalApp::implementation
     // - With tab tear-out on, the WinUI TabView makes its tab list a caption
     //   region, so right and middle clicks on a tab never reach XAML: the window
     //   receives them as non-client messages and hands them to us here.
-    // - kind 0, right release: shows the context flyout of the topmost element
-    //   under the point that has one, within a tab (the rename box's text menu
-    //   while renaming, else the tab's menu).
+    // - kind 0, right release: shows the tab's menu, or the rename box's text menu
+    //   while renaming. Only those two own it: the title is a TextBlock, whose
+    //   default text menu would win over the tab's and fails to open (#18).
     // - kind 1, middle press: remembers the tab under the point (the window then
     //   captures the mouse until the release).
     // - kind 2, middle release: closes the remembered tab only when released over
@@ -10513,7 +10513,7 @@ namespace winrt::TerminalApp::implementation
         MUX::Controls::TabViewItem item{ nullptr };
         for (const auto& element : Media::VisualTreeHelper::FindElementsInHostCoordinates(position, _tabView))
         {
-            if (!flyoutOwner && element.ContextFlyout())
+            if (!flyoutOwner && element.ContextFlyout() && (element.try_as<MUX::Controls::TabViewItem>() || element.try_as<WUX::Controls::TextBox>()))
             {
                 flyoutOwner = element;
             }
